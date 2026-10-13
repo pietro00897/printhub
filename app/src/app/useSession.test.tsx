@@ -83,4 +83,14 @@ describe('useSession', () => {
     await waitFor(() => expect(result.current).toBe(real))
     expect(getSession).toHaveBeenCalledTimes(2)
   })
+
+  test('INITIAL_SESSION nulo offline não derruba a sessão offline', async () => {
+    setOnline(false)
+    localStorage.setItem('printhub:lastUser', JSON.stringify({ id: 'u1', email: 'a@b.c' }))
+    const { client, emit } = fakeClient(() => Promise.resolve({ data: { session: null } }))
+    const { result } = renderHook(() => useSession(client))
+    await waitFor(() => expect(result.current?.user.id).toBe('u1'))
+    act(() => emit('INITIAL_SESSION', null))
+    expect(result.current?.user.id).toBe('u1')
+  })
 })
