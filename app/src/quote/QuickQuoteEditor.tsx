@@ -41,9 +41,9 @@ export function QuickQuoteEditor({ ctx, initial, footer }: { ctx: QuoteContext; 
 
   async function onFile(file: File) {
     const parsed = await parseSlicedFile(file)
-    const result = applyParsedSlice(form, parsed, ctx)
-    setForm(result.form)
-    setMissing(result.missing)
+    // `missing` depends only on the parsed file and ctx, not on the form, so it is safe to compute outside the updater.
+    setForm((prev) => applyParsedSlice(prev, parsed, ctx).form)
+    setMissing(applyParsedSlice(emptyForm(ctx), parsed, ctx).missing)
     setParseWarnings(parsed.warnings)
   }
 
@@ -65,6 +65,7 @@ export function QuickQuoteEditor({ ctx, initial, footer }: { ctx: QuoteContext; 
             className="sr-only"
             onChange={(e) => {
               const file = e.target.files?.[0]
+              e.target.value = ''
               if (file) void onFile(file)
             }}
           />
