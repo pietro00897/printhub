@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { parseBRL } from '../domain/money'
 
 export const inputCls =
@@ -34,10 +34,12 @@ const toNumber = (text: string) => Number(text.replace(',', '.'))
 
 export function NumberInput(props: { label: string; value: number; onChange: (n: number) => void; highlight?: boolean }) {
   const [text, setText] = useState(String(props.value))
-  useEffect(() => {
+  const [seen, setSeen] = useState(props.value)
+  if (seen !== props.value) {
     // Só ressincroniza quando o valor externo muda de fato (não apaga "4," enquanto digita).
-    setText((current) => (toNumber(current) === props.value ? current : String(props.value)))
-  }, [props.value])
+    setSeen(props.value)
+    if (toNumber(text) !== props.value) setText(String(props.value))
+  }
   return (
     <Field label={props.label} highlight={props.highlight}>
       <input
@@ -58,10 +60,12 @@ const centsToText = (cents: number) => (cents / 100).toFixed(2).replace('.', ','
 
 export function MoneyInput(props: { label: string; cents: number; onChange: (cents: number) => void }) {
   const [text, setText] = useState(centsToText(props.cents))
-  useEffect(() => {
+  const [seen, setSeen] = useState(props.cents)
+  if (seen !== props.cents) {
     // Só ressincroniza quando o valor externo difere do que está digitado (não reformata enquanto digita).
-    setText((current) => (parseBRL(current) === props.cents ? current : centsToText(props.cents)))
-  }, [props.cents])
+    setSeen(props.cents)
+    if (parseBRL(text) !== props.cents) setText(centsToText(props.cents))
+  }
   return (
     <Field label={props.label}>
       <input
