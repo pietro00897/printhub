@@ -42,15 +42,14 @@ printhub/            (monorepo privado no GitHub)
 - Uma base React + TypeScript, com layouts responsivos (celular e PC) e o mesmo comportamento nas duas plataformas.
 - Empacotamento: **Tauri** no Windows e **Capacitor** no Android. O Capacitor foi escolhido por ter plugins mobile mais maduros (NFC, push, arquivos, segundo plano). Código nativo (Rust/Kotlin) fica liberado quando precisar.
 - O app fala **só com a nuvem**, nunca direto com impressoras ou agentes.
-- Armazenamento local em SQLite: configurações, catálogo de filamentos e fila de sincronização.
+- Armazenamento local em **IndexedDB (Dexie)**: configurações, catálogo, orçamentos e flag `dirty` para sincronização. Funciona igual no WebView do Tauri e do Capacitor, sem plugin nativo. *(Revisão de 2026-10-13: substitui o SQLite, que exigiria dois plugins diferentes.)*
 
 ### 3.2 Nuvem (Supabase, plano gratuito)
-- **Postgres:** todas as entidades da seção 4, com RLS restringindo ao dono.
-- **Auth:** uma conta (Pedro).
-- **Storage:** arquivos e PDFs (a partir da 1b).
-- **Edge functions:**
-  - `market-search`: Mercado Livre (API oficial) + Shopee (melhor esforço).
-  - `public-quote`: renderiza o orçamento pelo link público, sem login.
+- **Postgres:** uma tabela genérica `records (owner_id, kind, id, data jsonb, updated_at, deleted, synced_at)`, que espelha as entidades da seção 4 como documentos. RLS restringe ao dono. A função `push_records` aplica "vence o `updated_at` mais recente" no servidor. O pull usa `synced_at`, carimbado pelo servidor, para não perder registros de aparelhos com relógio atrasado.
+- **Auth:** uma conta (Pedro), com e-mail e senha.
+- **Storage:** bucket público `quote-pdfs`. O **link público do orçamento é o PDF** em `<uid>/<token de 128 bits>.pdf`, impossível de adivinhar e sem necessidade de hospedar página web. Arquivos de projeto entram na 1b.
+- **Edge function** `market-search`: Mercado Livre (API oficial) + Shopee (melhor esforço).
+- *(Revisão de 2026-10-13: a função `public-quote` foi removida. O Supabase não serve HTML no domínio padrão, e o PDF público cumpre o papel.)*
 - **Fila de tarefas** (tabela `jobs`, a partir da 1c): o app cria tarefas e os agentes consomem.
 
 ### 3.3 Agente (a partir da Fase 1c)
@@ -68,7 +67,7 @@ printhub/            (monorepo privado no GitHub)
 | `cost_settings` | registro único: tarifa (R$/kWh), valor/hora da mão de obra, taxa de falha padrão (%), margem padrão (%), embalagem padrão (R$), cidade/UF opcional para o cabeçalho do PDF |
 | `sales_channel` | id, nome (Direto, Mercado Livre, Shopee…), comissão (%), taxa fixa (R$). Editável; seed com valores atuais |
 | `quote` | id, cliente (texto, opcional), descrição, quantidade, canal, impressora, horas de impressão, horas de mão de obra (opcional, padrão 0), embalagem, frete, overrides (JSON de taxa de falha/margem por orçamento), snapshot (JSON com todos os valores e preços usados), preço final (R$, editável), status (rascunho/enviado/aprovado/recusado), token público, criado/atualizado em |
-| `quote_material` | id, quote_id, filament_id, gramas (inclui purga) |
+| `quote.materials` | lista embutida no orçamento: [{filament_id, gramas (inclui purga)}] |
 | `market_search` | id, quote_id (opcional), palavras-chave, criado em, resultados (JSON por marketplace: mín/mediana/máx, até 20 anúncios {título, preço, link, imagem}, status ok/bloqueado/erro) |
 
 Entidades futuras (fora da 1a): `project`, `part`, `file`, `photo` (1b); `spool`, `location` (2); `printer`, `agent`, `job` (1c/3).
@@ -117,7 +116,7 @@ lucro        = preço_final − custo_total − (preço_final × comissão%) −
 2. **Orçamentos:** lista com busca e status, para abrir, duplicar ou mudar o status.
 3. **Filamentos:** catálogo simples (CRUD, arquivar).
 4. **Configurações:** custos, impressoras, canais/taxas e conta.
-5. **Página pública de orçamento** (web, sem login): itens, quantidade, preço, validade e contato.
+5. **Link público de orçamento:** PDF público (cabeçalho, cliente, descrição, quantidade, total e validade), aberto no navegador do cliente sem login.
 
 ### 7.2 Comparação de mercado
 - **Mercado Livre:** API oficial (`/sites/MLB/search`) com app cadastrado no ML. Token guardado como segredo da edge function.
