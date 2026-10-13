@@ -3,16 +3,10 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { repo } from '../db/repo'
 import { formatBRL } from '../domain/money'
-import { STATUS_LABELS, type Quote, type QuoteStatus } from '../domain/types'
+import { STATUS_LABELS, type QuoteStatus } from '../domain/types'
+import { filterQuotes } from './filterQuotes'
 import { duplicateQuote } from '../quote/record'
 import { inputCls, secondaryButtonCls } from '../ui/fields'
-
-export function filterQuotes(quotes: Quote[], term: string): Quote[] {
-  const t = term.trim().toLowerCase()
-  return quotes
-    .filter((q) => !t || q.customer.toLowerCase().includes(t) || q.description.toLowerCase().includes(t))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-}
 
 export function QuotesScreen() {
   const quotes = useLiveQuery(() => repo.quotes.list(), []) ?? []

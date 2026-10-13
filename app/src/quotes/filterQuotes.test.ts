@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { Quote } from '../domain/types'
-import { filterQuotes } from './QuotesScreen'
+import { filterQuotes } from './filterQuotes'
 
 const q = (id: string, customer: string, description: string, createdAt: string) =>
   ({ id, customer, description, createdAt }) as Quote
