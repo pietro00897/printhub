@@ -1,10 +1,10 @@
 [package]
 name = "app"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
-license = ""
-repository = ""
+description = "PrintHub — orçamentos de impressão 3D"
+authors = ["Pedro"]
+publish = false
+repository = "https://github.com/pietro00897/printhub"
 edition = "2024"
 rust-version = "1.90"
 

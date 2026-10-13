@@ -28,6 +28,16 @@ export function newPublicToken(): string {
   return crypto.randomUUID().replace(/-/g, '')
 }
 
+// O PDF só mostra cliente, descrição, quantidade e preço final: se nada disso mudou, o link continua válido.
+function keepsPdf(existing: Quote, form: QuoteForm, breakdown: CalcBreakdown): boolean {
+  return (
+    existing.customer === form.customer &&
+    existing.description === form.description &&
+    existing.quantity === form.quantity &&
+    existing.snapshot?.breakdown.finalPriceCents === breakdown.finalPriceCents
+  )
+}
+
 export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: CalcBreakdown, existing?: Quote, now = nowIso()): Quote {
   return {
     id: existing?.id ?? form.id ?? newId(),
@@ -36,7 +46,7 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
     deleted: false,
     status: existing?.status ?? 'draft',
     publicToken: existing?.publicToken ?? newPublicToken(),
-    pdfUrl: null,
+    pdfUrl: existing && keepsPdf(existing, form, breakdown) ? existing.pdfUrl : null,
     customer: form.customer,
     description: form.description,
     quantity: form.quantity,

@@ -1,22 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/db'
 import { syncOnce } from '../sync/syncEngine'
 import type { RemoteStore } from '../sync/types'
+import { SyncContext, type SyncStatus } from './syncContext'
 import { useOnline } from './useOnline'
-
-export type SyncStatus = 'idle' | 'syncing' | 'error' | 'offline'
-
-export const SYNC_LABELS: Record<SyncStatus, string> = {
-  idle: 'Sincronizado',
-  syncing: 'Sincronizando…',
-  error: 'Erro ao sincronizar',
-  offline: 'Offline',
-}
-
-const SyncContext = createContext<{ status: SyncStatus; requestSync: () => Promise<void> }>({
-  status: 'idle',
-  requestSync: async () => {},
-})
 
 export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote: RemoteStore; intervalMs?: number; children: ReactNode }) {
   const online = useOnline()
@@ -25,10 +12,8 @@ export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote
   const pending = useRef(false)
 
   const requestSync = useCallback(async (): Promise<void> => {
-    if (!navigator.onLine) {
-      setStatus('offline')
-      return
-    }
+    // Offline o status exibido já vira 'offline' (derivado de useOnline); só não tenta.
+    if (!navigator.onLine) return
     if (running.current) {
       pending.current = true
       return
@@ -53,7 +38,6 @@ export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote
 
   useEffect(() => {
     if (online) void requestSync()
-    else setStatus('offline')
   }, [online, requestSync])
 
   useEffect(() => {
@@ -61,7 +45,6 @@ export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote
     return () => clearInterval(timer)
   }, [requestSync, intervalMs])
 
-  return <SyncContext.Provider value={{ status, requestSync }}>{children}</SyncContext.Provider>
+  return <SyncContext.Provider value={{ status: online ? status : 'offline', requestSync }}>{children}</SyncContext.Provider>
 }
 
-export const useSync = () => useContext(SyncContext)

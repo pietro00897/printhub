@@ -39,7 +39,7 @@ export async function searchMercadoLivre(q: string, fetchFn: FetchFn, token: str
     const json = (await res.json()) as { results?: { title: string; price: number; permalink: string; thumbnail?: string }[] }
     const listings = (json.results ?? [])
       .filter((r) => typeof r.price === 'number')
-      .map((r) => ({ title: r.title, priceCents: Math.round(r.price * 100), url: r.permalink, ...(r.thumbnail ? { image: r.thumbnail } : {}) }))
+      .map((r) => ({ title: r.title, priceCents: Math.round(r.price * 100), url: r.permalink, ...(r.thumbnail ? { image: r.thumbnail.replace(/^http:\/\//, 'https://') } : {}) }))
     if (!listings.length) return { ...base, status: 'empty', summary: null, listings: [] }
     return { ...base, status: 'ok', summary: summarize(listings.map((l) => l.priceCents)), listings: listings.slice(0, 20) }
   } catch (e) {
