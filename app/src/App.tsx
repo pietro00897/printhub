@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { HashRouter, Route, Routes } from 'react-router-dom'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './app/AppShell'
 import { LoginScreen } from './app/LoginScreen'
 import { SessionContext } from './app/session'
@@ -50,6 +50,7 @@ export default function App() {
               <Route path="orcamentos" element={<QuotesScreen />} />
               <Route path="filamentos" element={<FilamentsScreen />} />
               <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
         </HashRouter>

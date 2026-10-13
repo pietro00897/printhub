@@ -26,8 +26,20 @@ export function AppShell({ syncLabel }: { syncLabel?: string }) {
             {l.label}
           </NavLink>
         ))}
-        {syncLabel && <span className="hidden text-xs text-zinc-500 md:mt-auto md:block">{syncLabel}</span>}
+        {syncLabel && (
+          <span role="status" className="hidden text-xs text-zinc-500 md:mt-auto md:block">
+            {syncLabel}
+          </span>
+        )}
       </nav>
+      {syncLabel && (
+        <span
+          role="status"
+          className="fixed top-2 right-2 z-10 rounded-full bg-white/90 px-2 py-0.5 text-xs text-zinc-600 shadow md:hidden dark:bg-zinc-900/90 dark:text-zinc-300"
+        >
+          {syncLabel}
+        </span>
+      )}
       <main className="mx-auto w-full max-w-3xl p-4 pb-24 md:pb-4">
         <Outlet />
       </main>

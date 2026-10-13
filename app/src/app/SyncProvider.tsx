@@ -22,20 +22,30 @@ export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote
   const online = useOnline()
   const [status, setStatus] = useState<SyncStatus>('idle')
   const running = useRef(false)
+  const pending = useRef(false)
 
-  const requestSync = useCallback(async () => {
+  const requestSync = useCallback(async (): Promise<void> => {
     if (!navigator.onLine) {
       setStatus('offline')
       return
     }
-    if (running.current) return
+    if (running.current) {
+      pending.current = true
+      return
+    }
     running.current = true
-    setStatus('syncing')
     try {
-      await syncOnce(db, remote)
-      setStatus('idle')
-    } catch {
-      setStatus('error')
+      do {
+        pending.current = false
+        setStatus('syncing')
+        try {
+          await syncOnce(db, remote)
+          setStatus('idle')
+        } catch (e) {
+          console.error('Falha na sincronização', e)
+          setStatus('error')
+        }
+      } while (pending.current)
     } finally {
       running.current = false
     }

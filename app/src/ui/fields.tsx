@@ -15,10 +15,17 @@ export function Field({ label, highlight, children }: { label: string; highlight
   )
 }
 
-export function TextInput(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; highlight?: boolean }) {
+export function TextInput(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; highlight?: boolean; type?: string; autoComplete?: string; autoCapitalize?: string }) {
   return (
     <Field label={props.label} highlight={props.highlight}>
-      <input className={inputCls} value={props.value} placeholder={props.placeholder} onChange={(e) => props.onChange(e.target.value)} />
+      <input
+        className={inputCls}
+        type={props.type}
+        autoComplete={props.autoComplete}
+        autoCapitalize={props.autoCapitalize}
+        value={props.value}
+        placeholder={props.placeholder}
+        onChange={(e) => props.onChange(e.target.value)} />
     </Field>
   )
 }

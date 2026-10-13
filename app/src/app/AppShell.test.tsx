@@ -9,5 +9,5 @@ test('mostra a navegação principal e o status de sync', () => {
   for (const name of ['Orçamento', 'Orçamentos', 'Filamentos', 'Config']) {
     expect(nav).toContainElement(screen.getByRole('link', { name }))
   }
-  expect(screen.getByText('Sincronizado')).toBeInTheDocument()
+  expect(screen.getAllByRole('status').map((e) => e.textContent)).toContain('Sincronizado')
 })
