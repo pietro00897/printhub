@@ -1,10 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useUserId } from '../app/session'
-import { useSync } from '../app/SyncProvider'
+import { useSync } from '../app/syncContext'
 import { useOnline } from '../app/useOnline'
 import { supabase } from '../cloud/supabase'
 import { repo } from '../db/repo'
+import { newId } from '../domain/ids'
 import type { Quote } from '../domain/types'
 import { newMarketSearch, searchMarket } from '../market/marketClient'
 import { MarketPanel } from './MarketPanel'
@@ -22,6 +24,10 @@ export function QuickQuoteScreen() {
   const { requestSync } = useSync()
   const ctx = useQuoteContext()
   const quote = useLiveQuery(async () => (id ? ((await repo.quotes.get(id)) ?? null) : null), [id])
+  // Id reservado para o orçamento novo: pesquisas de mercado feitas antes de salvar já ficam ligadas a ele.
+  const [draft, setDraft] = useState(() => ({ route: id, id: newId() }))
+  if (draft.route !== id) setDraft({ route: id, id: newId() })
+  const draftId = draft.id
 
   if (!ctx || quote === undefined) return <p>Carregando…</p>
   if (id && quote === null) return <p>Orçamento não encontrado.</p>
@@ -39,7 +45,7 @@ export function QuickQuoteScreen() {
       initial={existing}
       footer={({ form, breakdown, frozen }) => {
         if (!breakdown) return null
-        const persist = () => (frozen && existing ? Promise.resolve(existing) : saveQuote(form, ctx, breakdown, existing))
+        const persist = () => (frozen && existing ? Promise.resolve(existing) : saveQuote({ ...form, id: form.id ?? draftId }, ctx, breakdown, existing))
         return (
           <>
             <MarketPanel
@@ -47,7 +53,7 @@ export function QuickQuoteScreen() {
               priceCents={breakdown.finalPriceCents}
               online={online}
               search={(k) => searchMarket(k, (name, options) => supabase.functions.invoke(name, { body: options.body as Record<string, unknown> }), online)}
-              onResults={(k, r) => void repo.marketSearches.save(newMarketSearch(k, r, existing?.id ?? null))}
+              onResults={(k, r) => void repo.marketSearches.save(newMarketSearch(k, r, existing?.id ?? draftId))}
             />
             <QuoteActions
               online={online}
