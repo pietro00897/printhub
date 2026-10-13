@@ -30,8 +30,10 @@ export function createRepo<T extends Syncable>(table: Table<Stored<T>, string>):
       return strip(record)
     },
     async remove(id) {
-      const r = await table.get(id)
-      if (r) await table.put({ ...r, deleted: true, updatedAt: nowIso(), dirty: 1 })
+      await table.db.transaction('rw', table, async () => {
+        const r = await table.get(id)
+        if (r) await table.put({ ...r, deleted: true, updatedAt: nowIso(), dirty: 1 })
+      })
     },
   }
 }
