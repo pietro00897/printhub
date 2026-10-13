@@ -61,6 +61,20 @@ describe('parseGcodeText', () => {
     expect(r.materials).toEqual([])
     expect(r.warnings).toEqual(['hours-not-found', 'grams-not-found'])
   })
+
+  test('valor vazio não captura a linha seguinte', () => {
+    const r = parseGcodeText('; printer_model = \n; printer_settings_id = "Flashforge AD5X 0.4 Nozzle"\n')
+    expect(r.printerModel).toBe('Flashforge AD5X 0.4 Nozzle')
+  })
+
+  test('filament_type vazio não vaza para a próxima linha', () => {
+    const r = parseGcodeText('; filament used [g] = 5\n; filament_type = \n; printer_notes = foo\n')
+    expect(r.materials[0].type).toBeUndefined()
+  })
+
+  test('CRLF equivale a LF', () => {
+    expect(parseGcodeText(ORCA_AD5X.replace(/\n/g, '\r\n'))).toEqual(parseGcodeText(ORCA_AD5X))
+  })
 })
 
 test('gramsFromMeters: 1 m de PLA 1,75 mm ≈ 2,98 g', () => {

@@ -1,7 +1,7 @@
 export function parseDurationToHours(text: string): number | undefined {
   let total = 0
   let found = false
-  for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*([dhms])\b/g)) {
+  for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*([dhms])(?![a-z])/g)) {
     found = true
     const v = Number(m[1])
     total += m[2] === 'd' ? v * 24 : m[2] === 'h' ? v : m[2] === 'm' ? v / 60 : v / 3600
