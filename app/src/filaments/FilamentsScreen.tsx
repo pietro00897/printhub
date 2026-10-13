@@ -32,7 +32,7 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
       <MoneyInput label="Preço pago" cents={f.pricePaidCents} onChange={(pricePaidCents) => setF({ ...f, pricePaidCents })} />
       <NumberInput label="Peso do rolo (g)" value={f.spoolWeightG} onChange={(spoolWeightG) => setF({ ...f, spoolWeightG })} />
       <div className="flex gap-2 md:col-span-2">
-        <button className={buttonCls}>Salvar</button>
+        <button className={buttonCls} disabled={!f.brand.trim() || f.spoolWeightG <= 0} title="Informe a marca e um peso de rolo maior que zero">Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
       </div>
     </form>

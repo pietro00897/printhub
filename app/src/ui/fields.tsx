@@ -58,18 +58,27 @@ const centsToText = (cents: number) => (cents / 100).toFixed(2).replace('.', ','
 
 export function MoneyInput(props: { label: string; cents: number; onChange: (cents: number) => void }) {
   const [text, setText] = useState(centsToText(props.cents))
-  useEffect(() => setText(centsToText(props.cents)), [props.cents])
+  useEffect(() => {
+    // Só ressincroniza quando o valor externo difere do que está digitado (não reformata enquanto digita).
+    setText((current) => (parseBRL(current) === props.cents ? current : centsToText(props.cents)))
+  }, [props.cents])
   return (
     <Field label={props.label}>
       <input
         className={inputCls}
         inputMode="decimal"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value)
+          const cents = parseBRL(e.target.value)
+          if (cents !== null) props.onChange(cents)
+        }}
         onBlur={() => {
           const cents = parseBRL(text)
-          if (cents !== null) props.onChange(cents)
-          else setText(centsToText(props.cents))
+          if (cents !== null) {
+            props.onChange(cents)
+            setText(centsToText(cents))
+          } else setText(centsToText(props.cents))
         }}
       />
     </Field>
