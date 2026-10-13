@@ -1,0 +1,67 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useNavigate, useParams } from 'react-router-dom'
+import { useUserId } from '../app/session'
+import { useSync } from '../app/SyncProvider'
+import { useOnline } from '../app/useOnline'
+import { supabase } from '../cloud/supabase'
+import { repo } from '../db/repo'
+import type { Quote } from '../domain/types'
+import { newMarketSearch, searchMarket } from '../market/marketClient'
+import { MarketPanel } from './MarketPanel'
+import { QuickQuoteEditor } from './QuickQuoteEditor'
+import { QuoteActions } from './QuoteActions'
+import { openPdf, saveQuote, shareOnWhatsApp } from './quoteService'
+import { duplicateQuote } from './record'
+import { useQuoteContext } from './useQuoteContext'
+
+export function QuickQuoteScreen() {
+  const { id } = useParams()
+  const navigate = useNavigate()
+  const online = useOnline()
+  const userId = useUserId()
+  const { requestSync } = useSync()
+  const ctx = useQuoteContext()
+  const quote = useLiveQuery(async () => (id ? ((await repo.quotes.get(id)) ?? null) : null), [id])
+
+  if (!ctx || quote === undefined) return <p>Carregando…</p>
+  if (id && quote === null) return <p>Orçamento não encontrado.</p>
+  const existing = quote ?? undefined
+
+  const after = (q: Quote) => {
+    void requestSync()
+    if (q.id !== id) navigate(`/orcamento/${q.id}`, { replace: true })
+  }
+
+  return (
+    <QuickQuoteEditor
+      key={existing ? `${existing.id}:${existing.status}` : 'new'}
+      ctx={ctx}
+      initial={existing}
+      footer={({ form, breakdown, frozen }) => {
+        if (!breakdown) return null
+        const persist = () => (frozen && existing ? Promise.resolve(existing) : saveQuote(form, ctx, breakdown, existing))
+        return (
+          <>
+            <MarketPanel
+              defaultKeywords={form.description}
+              priceCents={breakdown.finalPriceCents}
+              online={online}
+              search={(k) => searchMarket(k, (name, options) => supabase.functions.invoke(name, { body: options.body as Record<string, unknown> }), online)}
+              onResults={(k, r) => void repo.marketSearches.save(newMarketSearch(k, r, existing?.id ?? null))}
+            />
+            <QuoteActions
+              online={online}
+              frozen={frozen}
+              onSave={async () => after(await persist())}
+              onWhatsApp={async () => after(await shareOnWhatsApp(await persist(), ctx.settings, userId, online))}
+              onPdf={async () => after(await openPdf(await persist(), ctx.settings, userId))}
+              onDuplicate={async () => {
+                if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
+              }}
+            />
+          </>
+        )
+      }}
+    />
+  )
+}

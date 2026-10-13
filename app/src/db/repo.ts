@@ -1,0 +1,52 @@
+import type { Table } from 'dexie'
+import { nowIso } from '../domain/ids'
+import type { Syncable } from '../domain/types'
+import { db as defaultDb, type PrintHubDB, type Stored } from './db'
+
+export interface Repo<T extends Syncable> {
+  list(): Promise<T[]>
+  get(id: string): Promise<T | undefined>
+  save(entity: T): Promise<T>
+  remove(id: string): Promise<void>
+}
+
+function strip<T>(record: Stored<T>): T {
+  const { dirty: _dirty, ...rest } = record
+  return rest as T
+}
+
+export function createRepo<T extends Syncable>(table: Table<Stored<T>, string>): Repo<T> {
+  return {
+    async list() {
+      return (await table.toArray()).filter((r) => !r.deleted).map(strip)
+    },
+    async get(id) {
+      const r = await table.get(id)
+      return r && !r.deleted ? strip(r) : undefined
+    },
+    async save(entity) {
+      const record = { ...entity, updatedAt: nowIso(), dirty: 1 } as Stored<T>
+      await table.put(record)
+      return strip(record)
+    },
+    async remove(id) {
+      await table.db.transaction('rw', table, async () => {
+        const r = await table.get(id)
+        if (r) await table.put({ ...r, deleted: true, updatedAt: nowIso(), dirty: 1 })
+      })
+    },
+  }
+}
+
+export function repos(db: PrintHubDB) {
+  return {
+    printers: createRepo(db.printers),
+    filaments: createRepo(db.filaments),
+    channels: createRepo(db.channels),
+    settings: createRepo(db.settings),
+    quotes: createRepo(db.quotes),
+    marketSearches: createRepo(db.marketSearches),
+  }
+}
+
+export const repo = repos(defaultDb)
