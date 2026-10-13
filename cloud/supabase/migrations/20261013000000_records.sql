@@ -42,8 +42,11 @@ as $$
     where public.records.updated_at < excluded.updated_at;
 $$;
 
+revoke execute on function public.push_records(jsonb) from public, anon;
+grant execute on function public.push_records(jsonb) to authenticated;
+
 -- PDFs de orçamento: leitura pública pela URL, escrita só na pasta do próprio usuário.
-insert into storage.buckets (id, name, public) values ('quote-pdfs', 'quote-pdfs', true)
+insert into storage.buckets (id, name, public, allowed_mime_types) values ('quote-pdfs', 'quote-pdfs', true, array['application/pdf'])
 on conflict (id) do nothing;
 
 create policy "pdf: inserir na própria pasta" on storage.objects

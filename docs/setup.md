@@ -3,8 +3,9 @@
 ## 1. Supabase (uma vez)
 1. Crie um projeto gratuito em https://supabase.com (região São Paulo).
 2. Em **Authentication → Users → Add user**, crie seu usuário com e-mail e senha.
-3. Em **Project Settings → API**, copie a **Project URL** e a chave **anon/publishable**.
-4. Na raiz do repositório:
+3. Em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up** (só você usa o app).
+4. Em **Project Settings → API**, copie a **Project URL** e a chave **anon/publishable**.
+5. Na raiz do repositório (o `npx supabase db push` pede a senha do banco definida ao criar o projeto):
    ```bash
    cd cloud
    npx supabase login
@@ -13,7 +14,7 @@
    ```
 
 ## 2. App
-Crie `app/.env.local` a partir de `app/.env.example`, com a URL e a chave do passo 1.3.
+Crie `app/.env.local` a partir de `app/.env.example`, com a URL e a chave do passo 1.4.
 
 ## 3. Mercado Livre (pesquisa de preço)
 1. Crie um app em https://developers.mercadolivre.com.br/devcenter (qualquer URL de redirect serve, ex. `https://localhost`).
