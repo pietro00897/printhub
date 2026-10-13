@@ -9,9 +9,11 @@
     "lint": "oxlint",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "tauri": "tauri"
   },
   "dependencies": {
+    "@capacitor/android": "^8.5.3",
     "@capacitor/app-launcher": "^8.0.1",
     "@capacitor/core": "^8.5.3",
     "@supabase/supabase-js": "^2.117.3",
@@ -25,7 +27,9 @@
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
+    "@capacitor/cli": "^8.5.3",
     "@tailwindcss/vite": "^4.3.3",
+    "@tauri-apps/cli": "^2.12.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.8",
