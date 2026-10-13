@@ -17,7 +17,7 @@ export function LoginScreen({ signIn }: { signIn: (email: string, password: stri
           setBusy(true)
           setError(null)
           try {
-            await signIn(email, password)
+            await signIn(email.trim(), password)
           } catch {
             setError('E-mail ou senha incorretos, ou sem internet.')
           } finally {
@@ -25,9 +25,9 @@ export function LoginScreen({ signIn }: { signIn: (email: string, password: stri
           }
         }}
       >
-        <TextInput label="E-mail" value={email} onChange={setEmail} />
+        <TextInput label="E-mail" type="email" autoComplete="email" autoCapitalize="none" value={email} onChange={setEmail} />
         <Field label="Senha">
-          <input type="password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input type="password" autoComplete="current-password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} />
         </Field>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
         <button className={buttonCls} disabled={busy}>Entrar</button>
