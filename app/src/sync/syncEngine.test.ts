@@ -1,0 +1,108 @@
+import { beforeEach, expect, test } from 'vitest'
+import { PrintHubDB } from '../db/db'
+import { repos } from '../db/repo'
+import type { Filament } from '../domain/types'
+import { syncOnce } from './syncEngine'
+import type { PushItem, RemoteRecord, RemoteStore } from './types'
+
+// Imita o comportamento de push_records + select por synced_at.
+class FakeRemote implements RemoteStore {
+  rows = new Map<string, RemoteRecord>()
+  private clock = 0
+  async push(items: PushItem[]) {
+    for (const i of items) {
+      const key = `${i.kind}/${i.id}`
+      const existing = this.rows.get(key)
+      if (!existing || Date.parse(existing.updated_at) < Date.parse(i.updated_at)) {
+        this.rows.set(key, { ...i, synced_at: new Date(Date.UTC(2026, 0, 1) + ++this.clock).toISOString() })
+      }
+    }
+  }
+  async pullSince(cursor: string | null, limit: number) {
+    return [...this.rows.values()]
+      .filter((r) => !cursor || Date.parse(r.synced_at) > Date.parse(cursor))
+      .sort((a, b) => Date.parse(a.synced_at) - Date.parse(b.synced_at))
+      .slice(0, limit)
+  }
+}
+
+const fil = (id: string, updatedAt: string, brand = 'Voolt'): Filament & { dirty: 0 | 1 } => ({
+  id, brand, type: 'PLA', colorName: 'Azul', colorHex: '#0000FF', pricePaidCents: 12000,
+  spoolWeightG: 1000, archived: false, updatedAt, deleted: false, dirty: 1,
+})
+
+let a: PrintHubDB, b: PrintHubDB, remote: FakeRemote
+beforeEach(() => {
+  a = new PrintHubDB(`a-${crypto.randomUUID()}`)
+  b = new PrintHubDB(`b-${crypto.randomUUID()}`)
+  remote = new FakeRemote()
+})
+
+test('envia registros sujos e limpa a flag', async () => {
+  await repos(a).filaments.save(fil('f1', ''))
+  const r = await syncOnce(a, remote)
+  expect(r.pushed).toBe(1)
+  expect((await a.filaments.get('f1'))?.dirty).toBe(0)
+  expect(remote.rows.has('filaments/f1')).toBe(true)
+})
+
+test('outro aparelho recebe o registro', async () => {
+  await repos(a).filaments.save(fil('f1', ''))
+  await syncOnce(a, remote)
+  const r = await syncOnce(b, remote)
+  expect(r.pulled).toBe(1)
+  expect((await repos(b).filaments.get('f1'))?.brand).toBe('Voolt')
+})
+
+test('remoto mais novo vence edição local mais antiga', async () => {
+  await remote.push([{ kind: 'filaments', id: 'f1', data: fil('f1', '2026-02-01T00:00:00.000Z', 'Remoto'), updated_at: '2026-02-01T00:00:00.000Z', deleted: false }])
+  await a.filaments.put(fil('f1', '2026-01-01T00:00:00.000Z', 'Local'))
+  await syncOnce(a, remote)
+  const local = await a.filaments.get('f1')
+  expect(local?.brand).toBe('Remoto')
+  expect(local?.dirty).toBe(0)
+})
+
+test('local mais novo vence remoto mais antigo', async () => {
+  await remote.push([{ kind: 'filaments', id: 'f1', data: fil('f1', '2026-01-01T00:00:00.000Z', 'Remoto'), updated_at: '2026-01-01T00:00:00.000Z', deleted: false }])
+  await a.filaments.put(fil('f1', '2026-03-01T00:00:00.000Z', 'Local'))
+  await syncOnce(a, remote)
+  expect((await a.filaments.get('f1'))?.brand).toBe('Local')
+  expect((remote.rows.get('filaments/f1')?.data as Filament | undefined)?.brand).toBe('Local')
+})
+
+test('exclusão se propaga', async () => {
+  await repos(a).filaments.save(fil('f1', ''))
+  await syncOnce(a, remote)
+  await syncOnce(b, remote)
+  await repos(a).filaments.remove('f1')
+  await syncOnce(a, remote)
+  await syncOnce(b, remote)
+  expect(await repos(b).filaments.list()).toEqual([])
+})
+
+test('paginação traz tudo e guarda o cursor', async () => {
+  for (const id of ['f1', 'f2', 'f3']) await repos(a).filaments.save(fil(id, ''))
+  await syncOnce(a, remote)
+  const r = await syncOnce(b, remote, 2)
+  expect(r.pulled).toBe(3)
+  expect((await b.meta.get('lastSyncedAt'))?.value).toBeTruthy()
+  expect((await syncOnce(b, remote, 2)).pulled).toBe(0)
+})
+
+test('formato real do Postgres: normaliza updatedAt e guarda cursor cru', async () => {
+  const rawUpdated = '2026-02-01T00:00:00.123456+00:00'
+  const rawSynced = '2026-02-01T00:00:01.654321+00:00'
+  remote.rows.set('filaments/f1', {
+    kind: 'filaments', id: 'f1', data: fil('f1', rawUpdated, 'Remoto'),
+    updated_at: rawUpdated, deleted: false, synced_at: rawSynced,
+  })
+  await a.filaments.put(fil('f1', '2026-01-01T00:00:00.000Z', 'Local'))
+  const r = await syncOnce(a, remote)
+  expect(r.pulled).toBe(1)
+  const local = await a.filaments.get('f1')
+  expect(local?.brand).toBe('Remoto')
+  expect(local?.updatedAt).toBe('2026-02-01T00:00:00.123Z')
+  expect((await a.meta.get('lastSyncedAt'))?.value).toBe(rawSynced)
+  expect((await syncOnce(a, remote)).pulled).toBe(0)
+})

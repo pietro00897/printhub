@@ -1,0 +1,60 @@
+import { useEffect } from 'react'
+import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AppShell } from './app/AppShell'
+import { LoginScreen } from './app/LoginScreen'
+import { SessionContext } from './app/session'
+import { SYNC_LABELS, SyncProvider, useSync } from './app/SyncProvider'
+import { useSession } from './app/useSession'
+import { supabase } from './cloud/supabase'
+import { db } from './db/db'
+import { ensureSeeds } from './db/seeds'
+import { FilamentsScreen } from './filaments/FilamentsScreen'
+import { QuickQuoteScreen } from './quote/QuickQuoteScreen'
+import { QuotesScreen } from './quotes/QuotesScreen'
+import { SettingsScreen } from './settings/SettingsScreen'
+import { createSupabaseRemote } from './sync/supabaseRemote'
+
+const remote = createSupabaseRemote(supabase)
+
+function ShellWithSync() {
+  const { status } = useSync()
+  return <AppShell syncLabel={SYNC_LABELS[status]} />
+}
+
+export default function App() {
+  const session = useSession(supabase)
+  useEffect(() => {
+    void ensureSeeds(db)
+  }, [])
+
+  if (session === undefined) return <p className="p-6">Carregando…</p>
+  if (!session) {
+    return (
+      <LoginScreen
+        signIn={async (email, password) => {
+          const { error } = await supabase.auth.signInWithPassword({ email, password })
+          if (error) throw error
+        }}
+      />
+    )
+  }
+
+  return (
+    <SessionContext.Provider value={session}>
+      <SyncProvider remote={remote}>
+        <HashRouter>
+          <Routes>
+            <Route element={<ShellWithSync />}>
+              <Route index element={<QuickQuoteScreen />} />
+              <Route path="orcamento/:id" element={<QuickQuoteScreen />} />
+              <Route path="orcamentos" element={<QuotesScreen />} />
+              <Route path="filamentos" element={<FilamentsScreen />} />
+              <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </HashRouter>
+      </SyncProvider>
+    </SessionContext.Provider>
+  )
+}
