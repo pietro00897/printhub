@@ -1,3 +1,77 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { repo } from '../db/repo'
+import { newId } from '../domain/ids'
+import { formatBRL, pricePerKgCents } from '../domain/money'
+import type { Filament } from '../domain/types'
+import { filamentLabel } from '../quote/form'
+import { Field, MoneyInput, NumberInput, TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
+
+const blank = (): Filament => ({
+  id: newId(), brand: '', type: 'PLA', colorName: '', colorHex: '#000000',
+  pricePaidCents: 0, spoolWeightG: 1000, archived: false, updatedAt: '', deleted: false,
+})
+
+function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f: Filament) => Promise<void>; onCancel: () => void }) {
+  const [f, setF] = useState(value)
+  return (
+    <form
+      aria-label="Filamento"
+      className="grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void onSave(f)
+      }}
+    >
+      <TextInput label="Marca" value={f.brand} onChange={(brand) => setF({ ...f, brand })} />
+      <TextInput label="Tipo" value={f.type} onChange={(type) => setF({ ...f, type })} />
+      <TextInput label="Cor" value={f.colorName} onChange={(colorName) => setF({ ...f, colorName })} />
+      <Field label="Cor (amostra)">
+        <input type="color" className="h-10 w-full" value={f.colorHex} onChange={(e) => setF({ ...f, colorHex: e.target.value })} />
+      </Field>
+      <MoneyInput label="Preço pago" cents={f.pricePaidCents} onChange={(pricePaidCents) => setF({ ...f, pricePaidCents })} />
+      <NumberInput label="Peso do rolo (g)" value={f.spoolWeightG} onChange={(spoolWeightG) => setF({ ...f, spoolWeightG })} />
+      <div className="flex gap-2 md:col-span-2">
+        <button className={buttonCls}>Salvar</button>
+        <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
+      </div>
+    </form>
+  )
+}
+
 export function FilamentsScreen() {
-  return <h1 className="text-xl font-bold">Filamentos</h1>
+  const filaments = useLiveQuery(() => repo.filaments.list(), []) ?? []
+  const [editing, setEditing] = useState<Filament | null>(null)
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between">
+        <h1 className="text-xl font-bold">Filamentos</h1>
+        <button type="button" className={buttonCls} onClick={() => setEditing(blank())}>Novo filamento</button>
+      </div>
+      {editing && (
+        <FilamentForm
+          key={editing.id}
+          value={editing}
+          onCancel={() => setEditing(null)}
+          onSave={async (f) => {
+            await repo.filaments.save(f)
+            setEditing(null)
+          }}
+        />
+      )}
+      <ul className="space-y-2">
+        {filaments.filter((f) => !f.archived).map((f) => (
+          <li key={f.id} className="flex items-center gap-3 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
+            <span aria-hidden className="h-5 w-5 shrink-0 rounded-full border border-zinc-300" style={{ background: f.colorHex }} />
+            <span className="flex-1">
+              {filamentLabel(f)} · {formatBRL(pricePerKgCents(f.pricePaidCents, f.spoolWeightG))}/kg
+            </span>
+            <button type="button" className={secondaryButtonCls} onClick={() => setEditing(f)}>Editar</button>
+            <button type="button" className={secondaryButtonCls} onClick={() => void repo.filaments.save({ ...f, archived: true })}>Arquivar</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }
