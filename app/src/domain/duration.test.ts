@@ -5,6 +5,7 @@ test('parseDurationToHours', () => {
   expect(parseDurationToHours('4h 20m 5s')).toBeCloseTo(4.3347, 3)
   expect(parseDurationToHours('1d 2h 3m 4s')).toBeCloseTo(26.0511, 3)
   expect(parseDurationToHours('35m')).toBeCloseTo(0.5833, 3)
+  expect(parseDurationToHours('4h20m5s')).toBeCloseTo(4.3347, 3)
   expect(parseDurationToHours('sem tempo')).toBeUndefined()
 })
 
