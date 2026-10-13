@@ -1,8 +1,17 @@
 import { render, screen } from '@testing-library/react'
-import { expect, test } from 'vitest'
-import App from './App'
+import { expect, test, vi } from 'vitest'
 
-test('renderiza o título', () => {
+vi.mock('./cloud/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: () => Promise.resolve({ data: { session: null } }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
+    },
+  },
+}))
+
+test('sem sessão mostra a tela de login', async () => {
+  const { default: App } = await import('./App')
   render(<App />)
-  expect(screen.getByRole('heading', { name: 'PrintHub' })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: 'Entrar' })).toBeInTheDocument()
 })
