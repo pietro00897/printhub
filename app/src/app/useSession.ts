@@ -60,7 +60,7 @@ export function useSession(client: SupabaseClient): Session | null | undefined {
         setSession(null)
         return
       }
-      setSession(s ? resolveSession(s) : s)
+      setSession(resolveSession(s))
     })
     const onOnline = () => void load()
     window.addEventListener('online', onOnline)
