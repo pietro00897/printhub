@@ -20,13 +20,22 @@ test('novo orçamento nasce rascunho com snapshot e token', () => {
   expect(q.snapshot?.marginPct).toBe(SEED_SETTINGS.marginPct)
 })
 
-test('regravar mantém id, token e data de criação e invalida o PDF', () => {
+test('regravar sem mudar o que vai no PDF mantém id, token, data de criação e o PDF', () => {
   const first = { ...buildQuoteRecord(form, ctx, breakdown, undefined, '2026-10-13T10:00:00.000Z'), pdfUrl: 'https://x.pdf' }
-  const again = buildQuoteRecord({ ...form, id: first.id }, ctx, breakdown, first, '2026-10-13T11:00:00.000Z')
+  const again = buildQuoteRecord({ ...form, id: first.id, laborHours: 0 }, ctx, breakdown, first, '2026-10-13T11:00:00.000Z')
   expect(again.id).toBe(first.id)
   expect(again.publicToken).toBe(first.publicToken)
   expect(again.createdAt).toBe(first.createdAt)
-  expect(again.pdfUrl).toBeNull()
+  expect(again.pdfUrl).toBe('https://x.pdf')
+})
+
+test('mudar cliente, descrição, quantidade ou preço final invalida o PDF', () => {
+  const first = { ...buildQuoteRecord(form, ctx, breakdown), pdfUrl: 'https://x.pdf' }
+  const priced = { ...breakdown, finalPriceCents: breakdown.finalPriceCents + 100 }
+  expect(buildQuoteRecord({ ...form, customer: 'Bia' }, ctx, breakdown, first).pdfUrl).toBeNull()
+  expect(buildQuoteRecord({ ...form, description: 'Copo' }, ctx, breakdown, first).pdfUrl).toBeNull()
+  expect(buildQuoteRecord({ ...form, quantity: form.quantity + 1 }, ctx, breakdown, first).pdfUrl).toBeNull()
+  expect(buildQuoteRecord(form, ctx, priced, first).pdfUrl).toBeNull()
 })
 
 test('duplicar cria rascunho novo', () => {
