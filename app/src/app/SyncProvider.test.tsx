@@ -1,7 +1,9 @@
 import { act, render, screen } from '@testing-library/react'
+import { useEffect } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { RemoteStore } from '../sync/types'
-import { SYNC_LABELS, SyncProvider, useSync } from './SyncProvider'
+import { SyncProvider } from './SyncProvider'
+import { SYNC_LABELS, useSync } from './syncContext'
 
 const state = vi.hoisted(() => ({ calls: 0, active: 0, maxActive: 0, releases: [] as Array<() => void>, fail: false }))
 
@@ -25,7 +27,9 @@ const remote: RemoteStore = { push: async () => {}, pullSince: async () => [] }
 let request: () => Promise<void> = async () => {}
 function Probe() {
   const { status, requestSync } = useSync()
-  request = requestSync
+  useEffect(() => {
+    request = requestSync
+  }, [requestSync])
   return <p role="status">{SYNC_LABELS[status]}</p>
 }
 
@@ -58,5 +62,14 @@ test('falha no remoto mostra erro de sincronização', async () => {
   await act(async () => { state.releases[0]() })
   expect(screen.getByRole('status')).toHaveTextContent('Erro ao sincronizar')
   expect(spy).toHaveBeenCalledWith('Falha na sincronização', expect.any(Error))
+  spy.mockRestore()
+})
+
+test('offline mostra o status Offline e não chama o remoto', async () => {
+  const spy = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  render(<SyncProvider remote={remote}><Probe /></SyncProvider>)
+  expect(screen.getByRole('status')).toHaveTextContent('Offline')
+  await act(async () => { await request() })
+  expect(state.calls).toBe(0)
   spy.mockRestore()
 })
