@@ -1,3 +1,4 @@
+import { TIMEOUT_MS } from './http.ts'
 import { summarize } from './stats.ts'
 import type { FetchFn, MarketSourceResult } from './types.ts'
 
@@ -10,11 +11,12 @@ interface ShopeeItem {
 }
 
 // Melhor esforço: a Shopee costuma bloquear chamadas automatizadas. Bloqueio nunca é erro fatal.
-export async function searchShopee(q: string, fetchFn: FetchFn): Promise<MarketSourceResult> {
+export async function searchShopee(q: string, fetchFn: FetchFn, timeoutMs = TIMEOUT_MS): Promise<MarketSourceResult> {
   const base = { source: 'shopee' as const, fallbackUrl: shopeeSearchUrl(q) }
   try {
     const url = `https://shopee.com.br/api/v4/search/search_items?by=relevancy&keyword=${encodeURIComponent(q)}&limit=30&newest=0&order=desc&page_type=search&scenario=PAGE_GLOBAL_SEARCH&version=2`
     const res = await fetchFn(url, {
+      signal: AbortSignal.timeout(timeoutMs),
       headers: {
         accept: 'application/json',
         'x-api-source': 'pc',

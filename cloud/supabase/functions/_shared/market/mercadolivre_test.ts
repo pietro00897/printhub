@@ -1,4 +1,4 @@
-import { assertEquals } from 'jsr:@std/assert@1'
+import { assertEquals, assertRejects } from 'jsr:@std/assert@1'
 import { getMlToken, mlSearchUrl, resetMlTokenCache, searchMercadoLivre } from './mercadolivre.ts'
 import type { FetchFn } from './types.ts'
 
@@ -43,3 +43,31 @@ Deno.test('token é reutilizado enquanto válido', async () => {
 })
 
 Deno.test('mlSearchUrl', () => assertEquals(mlSearchUrl(' vaso  geométrico '), 'https://lista.mercadolivre.com.br/vaso-geom%C3%A9trico'))
+
+const hang: FetchFn = (_url, init) =>
+  new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+  })
+
+Deno.test('busca que trava vira erro por timeout', async () => {
+  const r = await searchMercadoLivre('x', hang, 'tok', 20)
+  assertEquals(r.status, 'error')
+})
+
+Deno.test('token que trava rejeita por timeout', async () => {
+  resetMlTokenCache()
+  await assertRejects(() => getMlToken(hang, 'id', 'secret', 0, 20))
+})
+
+Deno.test('401 limpa o cache do token', async () => {
+  resetMlTokenCache()
+  let tokenCalls = 0
+  const f: FetchFn = () => {
+    tokenCalls++
+    return Promise.resolve(new Response(JSON.stringify({ access_token: 'abc', expires_in: 21600 })))
+  }
+  await getMlToken(f, 'id', 'secret', 0)
+  assertEquals((await searchMercadoLivre('x', reply({}, 401), 'abc')).status, 'blocked')
+  await getMlToken(f, 'id', 'secret', 1000)
+  assertEquals(tokenCalls, 2)
+})

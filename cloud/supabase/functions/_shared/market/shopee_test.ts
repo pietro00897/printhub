@@ -27,3 +27,12 @@ Deno.test('HTTP 403 também é bloqueio', async () => {
 })
 
 Deno.test('shopeeSearchUrl', () => assertEquals(shopeeSearchUrl('vaso 3d'), 'https://shopee.com.br/search?keyword=vaso%203d'))
+
+Deno.test('busca que trava vira erro por timeout', async () => {
+  const hang: FetchFn = (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(init.signal!.reason))
+    })
+  const r = await searchShopee('vaso', hang, 20)
+  assertEquals(r.status, 'error')
+})
