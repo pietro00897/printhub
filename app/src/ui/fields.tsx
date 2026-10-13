@@ -76,7 +76,7 @@ export function MoneyInput(props: { label: string; cents: number; onChange: (cen
         onBlur={() => {
           const cents = parseBRL(text)
           if (cents !== null) {
-            props.onChange(cents)
+            if (cents !== props.cents) props.onChange(cents)
             setText(centsToText(cents))
           } else setText(centsToText(props.cents))
         }}
