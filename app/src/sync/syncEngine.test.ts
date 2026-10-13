@@ -89,3 +89,20 @@ test('paginação traz tudo e guarda o cursor', async () => {
   expect((await b.meta.get('lastSyncedAt'))?.value).toBeTruthy()
   expect((await syncOnce(b, remote, 2)).pulled).toBe(0)
 })
+
+test('formato real do Postgres: normaliza updatedAt e guarda cursor cru', async () => {
+  const rawUpdated = '2026-02-01T00:00:00.123456+00:00'
+  const rawSynced = '2026-02-01T00:00:01.654321+00:00'
+  remote.rows.set('filaments/f1', {
+    kind: 'filaments', id: 'f1', data: fil('f1', rawUpdated, 'Remoto'),
+    updated_at: rawUpdated, deleted: false, synced_at: rawSynced,
+  })
+  await a.filaments.put(fil('f1', '2026-01-01T00:00:00.000Z', 'Local'))
+  const r = await syncOnce(a, remote)
+  expect(r.pulled).toBe(1)
+  const local = await a.filaments.get('f1')
+  expect(local?.brand).toBe('Remoto')
+  expect(local?.updatedAt).toBe('2026-02-01T00:00:00.123Z')
+  expect((await a.meta.get('lastSyncedAt'))?.value).toBe(rawSynced)
+  expect((await syncOnce(a, remote)).pulled).toBe(0)
+})

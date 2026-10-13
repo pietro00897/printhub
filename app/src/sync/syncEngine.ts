@@ -32,8 +32,9 @@ export async function syncOnce(db: PrintHubDB, remote: RemoteStore, pageSize = 1
     for (const r of page) {
       if (!(KINDS as readonly string[]).includes(r.kind)) continue
       const table = db.table(r.kind) as Table<Stored<Syncable>, string>
-      const local = await table.get(r.id)
-      if (!local || isNewer(r.updated_at, local.updatedAt)) {
+      await db.transaction('rw', table, async () => {
+        const local = await table.get(r.id)
+        if (local && !isNewer(r.updated_at, local.updatedAt)) return
         await table.put({
           ...(r.data as Syncable),
           id: r.id,
@@ -42,7 +43,7 @@ export async function syncOnce(db: PrintHubDB, remote: RemoteStore, pageSize = 1
           dirty: 0,
         })
         pulled++
-      }
+      })
     }
     if (page.length) {
       cursor = page[page.length - 1].synced_at
