@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env.local
+app/src-tauri/target/
+app/android/.gradle/
+app/android/app/build/
+app/android/build/
+cloud/supabase/.temp/
