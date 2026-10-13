@@ -17,6 +17,11 @@ Deno.test('resultado ok vira resumo + anúncios', async () => {
   assertEquals(r.fallbackUrl, 'https://lista.mercadolivre.com.br/suporte-headset')
 })
 
+Deno.test('thumbnail http:// vira https://', async () => {
+  const r = await searchMercadoLivre('x', reply({ results: [{ title: 'A', price: 1, permalink: 'https://ml/a', thumbnail: 'http://img/a' }] }), 'tok')
+  assertEquals(r.listings[0].image, 'https://img/a')
+})
+
 Deno.test('403 vira bloqueado', async () => {
   assertEquals((await searchMercadoLivre('x', reply({}, 403), 'tok')).status, 'blocked')
 })
