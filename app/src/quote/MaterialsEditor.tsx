@@ -19,9 +19,11 @@ export function MaterialsEditor(props: {
           <div className="flex-1">
             <Field label={`Filamento ${i + 1}`}>
               <select className={inputCls} value={m.filamentId} onChange={(e) => set(i, { filamentId: e.target.value })}>
-                {active.map((f) => (
-                  <option key={f.id} value={f.id}>{filamentLabel(f)}</option>
-                ))}
+                {props.filaments
+                  .filter((f) => !f.archived || f.id === m.filamentId)
+                  .map((f) => (
+                    <option key={f.id} value={f.id}>{filamentLabel(f)}{f.archived ? ' (arquivado)' : ''}</option>
+                  ))}
               </select>
             </Field>
           </div>

@@ -5,6 +5,7 @@ import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../
 import type { Quote } from '../domain/types'
 import { calculateQuote } from '../calc/calculateQuote'
 import type { QuoteContext } from './form'
+import { PARSE_WARNING_LABELS } from '../parser/types'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
@@ -43,4 +44,24 @@ test('orçamento enviado fica congelado', () => {
   expect(screen.getByRole('status')).toHaveTextContent('valores congelados')
   expect(screen.getByLabelText('Cliente')).toBeDisabled()
   expect(norm(screen.getByTestId('stat-Preço final').textContent)).toBe('R$ 99,00')
+})
+
+test('rascunho com filamento arquivado continua mostrando esse filamento', () => {
+  const archived = { ...SEED_FILAMENTS[0], id: 'old', colorName: 'Antigo', archived: true }
+  const archCtx: QuoteContext = { ...ctx, filaments: [...SEED_FILAMENTS, archived] }
+  const quote: Quote = {
+    id: 'q2', customer: 'Bia', description: 'Copo', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: SEED_PRINTERS[0].id,
+    printHours: 1, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: 'old', grams: 10 }],
+    overrides: {}, finalPriceCents: null, status: 'draft', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false, snapshot: null,
+  }
+  render(<QuickQuoteEditor ctx={archCtx} initial={quote} />)
+  const select = screen.getByLabelText('Filamento 1') as HTMLSelectElement
+  expect(select.value).toBe('old')
+  expect(select.selectedOptions[0].textContent).toContain('arquivado')
+})
+
+test('arquivo sem metadados mostra o aviso de tempo não encontrado', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.upload(screen.getByLabelText('Arquivo fatiado'), new File(['; nada\n'], 'vazio.gcode'))
+  expect(await screen.findByText(PARSE_WARNING_LABELS['hours-not-found'])).toBeInTheDocument()
 })
