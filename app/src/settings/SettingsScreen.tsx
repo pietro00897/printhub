@@ -80,6 +80,7 @@ export function SettingsScreen({ onLogout }: { onLogout?: () => void }) {
 
   return (
     <div className="space-y-6">
+      <h1 className="text-xl font-bold">Configurações</h1>
       <section className="space-y-3">
         <h2 className="text-lg font-bold">Custos</h2>
         <CostForm initial={settings} />

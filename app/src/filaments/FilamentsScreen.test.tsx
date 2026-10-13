@@ -31,3 +31,11 @@ test('arquivar tira da lista', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Arquivar' }))
   await waitFor(() => expect(screen.queryByText(/Voolt/)).toBeNull())
 })
+
+test('Salvar fica desabilitado sem marca', async () => {
+  render(<FilamentsScreen />)
+  await userEvent.click(screen.getByRole('button', { name: 'Novo filamento' }))
+  expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Marca'), 'Voolt')
+  expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
+})
