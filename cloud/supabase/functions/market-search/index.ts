@@ -13,7 +13,8 @@ const json = (body: unknown, status = 200) =>
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   const body = (await req.json().catch(() => ({}))) as { keywords?: unknown }
-  const q = String(body.keywords ?? '').trim().slice(0, 120)
+  if (typeof body.keywords !== 'string') return json({ error: 'keywords-required' }, 400)
+  const q = body.keywords.trim().slice(0, 120)
   if (!q) return json({ error: 'keywords-required' }, 400)
 
   const ml = (async (): Promise<MarketSourceResult> => {
