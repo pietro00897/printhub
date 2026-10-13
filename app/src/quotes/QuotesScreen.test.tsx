@@ -1,0 +1,71 @@
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
+import { beforeEach, expect, test } from 'vitest'
+import { calculateQuote } from '../calc/calculateQuote'
+import { db } from '../db/db'
+import { repo } from '../db/repo'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { buildCalcInput, emptyForm, type QuoteContext } from '../quote/form'
+import { buildQuoteRecord } from '../quote/record'
+import { QuotesScreen } from './QuotesScreen'
+
+const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+
+function quote(customer: string, description: string, createdAt: string) {
+  const form = { ...emptyForm(ctx), customer, description, hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }
+  return buildQuoteRecord(form, ctx, calculateQuote(buildCalcInput(form, ctx)!), undefined, createdAt)
+}
+
+function QuotePage() {
+  return <p>Abriu {useParams().id}</p>
+}
+
+function renderScreen() {
+  render(
+    <MemoryRouter initialEntries={['/orcamentos']}>
+      <Routes>
+        <Route path="/orcamentos" element={<QuotesScreen />} />
+        <Route path="/orcamento/:id" element={<QuotePage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+})
+
+test('sem orçamentos mostra o aviso de lista vazia', async () => {
+  renderScreen()
+  expect(await screen.findByText('Nenhum orçamento ainda.')).toBeInTheDocument()
+})
+
+test('lista do mais novo para o mais antigo e filtra pela busca', async () => {
+  await repo.quotes.save(quote('Ana', 'Vaso', '2026-10-01T10:00:00.000Z'))
+  await repo.quotes.save(quote('Bruno', 'Suporte', '2026-10-03T10:00:00.000Z'))
+  renderScreen()
+  const links = await screen.findAllByRole('link')
+  expect(links.map((l) => l.textContent)).toEqual([expect.stringContaining('Suporte'), expect.stringContaining('Vaso')])
+  await userEvent.type(screen.getByLabelText('Buscar'), 'ana')
+  await waitFor(() => expect(screen.queryByText('Suporte')).toBeNull())
+  expect(screen.getByText('Vaso')).toBeInTheDocument()
+})
+
+test('trocar o status grava no banco', async () => {
+  const q = await repo.quotes.save(quote('Ana', 'Vaso', '2026-10-01T10:00:00.000Z'))
+  renderScreen()
+  await userEvent.selectOptions(await screen.findByLabelText('Status de Vaso'), 'Aprovado')
+  await waitFor(async () => expect((await repo.quotes.get(q.id))?.status).toBe('approved'))
+})
+
+test('duplicar cria um rascunho novo e abre ele', async () => {
+  const q = await repo.quotes.save({ ...quote('Ana', 'Vaso', '2026-10-01T10:00:00.000Z'), status: 'sent' })
+  renderScreen()
+  await userEvent.click(await screen.findByRole('button', { name: 'Duplicar' }))
+  const opened = await screen.findByText(/^Abriu /)
+  const copyId = opened.textContent!.replace('Abriu ', '')
+  expect(copyId).not.toBe(q.id)
+  expect((await repo.quotes.get(copyId))?.status).toBe('draft')
+})
