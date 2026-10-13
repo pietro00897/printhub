@@ -39,3 +39,12 @@ test('Salvar fica desabilitado sem marca', async () => {
   await userEvent.type(screen.getByLabelText('Marca'), 'Voolt')
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
 })
+
+test('Salvar fica desabilitado com peso do rolo zero', async () => {
+  render(<FilamentsScreen />)
+  await userEvent.click(screen.getByRole('button', { name: 'Novo filamento' }))
+  await userEvent.type(screen.getByLabelText('Marca'), 'Voolt')
+  await userEvent.clear(screen.getByLabelText('Peso do rolo (g)'))
+  await userEvent.type(screen.getByLabelText('Peso do rolo (g)'), '0')
+  expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+})

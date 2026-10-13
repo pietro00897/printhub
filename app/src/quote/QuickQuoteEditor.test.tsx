@@ -65,3 +65,16 @@ test('arquivo sem metadados mostra o aviso de tempo não encontrado', async () =
   await userEvent.upload(screen.getByLabelText('Arquivo fatiado'), new File(['; nada\n'], 'vazio.gcode'))
   expect(await screen.findByText(PARSE_WARNING_LABELS['hours-not-found'])).toBeInTheDocument()
 })
+
+test('focar e sair do preço final não fixa o preço', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
+  await userEvent.type(screen.getByLabelText('Tempo de impressão'), '5h')
+  await userEvent.click(screen.getByLabelText('Preço final'))
+  await userEvent.tab()
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '0')
+  const suggested = norm(screen.getByTestId('stat-Preço sugerido').textContent)
+  expect(suggested).not.toBe('R$ 31,43')
+  expect((screen.getByLabelText('Preço final') as HTMLInputElement).value).toBe(suggested.replace('R$ ', ''))
+  expect(screen.queryByRole('button', { name: 'Usar preço sugerido' })).toBeNull()
+})
