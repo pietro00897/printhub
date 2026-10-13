@@ -23,13 +23,35 @@ test('cadastra um filamento e mostra o preço por kg', async () => {
   expect(norm(item.textContent)).toContain('R$ 120,00/kg')
 })
 
-test('arquivar tira da lista', async () => {
+async function createVoolt() {
   render(<FilamentsScreen />)
   await userEvent.click(screen.getByRole('button', { name: 'Novo filamento' }))
   await userEvent.type(screen.getByLabelText('Marca'), 'Voolt')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Arquivar' }))
-  await waitFor(() => expect(screen.queryByText(/Voolt/)).toBeNull())
+}
+
+test('arquivar pede confirmação e move para Arquivados', async () => {
+  await createVoolt()
+  expect(screen.getByText(/Voolt/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+  expect(await screen.findByText('Arquivados (1)')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Arquivar' })).toBeNull()
+})
+
+test('cancelar a confirmação mantém o filamento', async () => {
+  await createVoolt()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  expect(screen.getByRole('button', { name: 'Arquivar' })).toBeInTheDocument()
+  expect((await db.filaments.toArray()).every((f) => !f.archived)).toBe(true)
+})
+
+test('restaurar devolve o filamento à lista', async () => {
+  await createVoolt()
+  await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Restaurar' }))
+  await waitFor(() => expect(screen.queryByText(/Arquivados/)).toBeNull())
+  expect(screen.getByRole('button', { name: 'Arquivar' })).toBeInTheDocument()
 })
 
 test('Salvar fica desabilitado sem marca', async () => {
