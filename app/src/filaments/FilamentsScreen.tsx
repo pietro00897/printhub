@@ -42,6 +42,8 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
 export function FilamentsScreen() {
   const filaments = useLiveQuery(() => repo.filaments.list(), []) ?? []
   const [editing, setEditing] = useState<Filament | null>(null)
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const archived = filaments.filter((f) => f.archived)
 
   return (
     <div className="space-y-3">
@@ -68,10 +70,40 @@ export function FilamentsScreen() {
               {filamentLabel(f)} · {formatBRL(pricePerKgCents(f.pricePaidCents, f.spoolWeightG))}/kg
             </span>
             <button type="button" className={secondaryButtonCls} onClick={() => setEditing(f)}>Editar</button>
-            <button type="button" className={secondaryButtonCls} onClick={() => void repo.filaments.save({ ...f, archived: true })}>Arquivar</button>
+            {confirming === f.id ? (
+              <>
+                <button
+                  type="button"
+                  className={buttonCls}
+                  onClick={() => {
+                    setConfirming(null)
+                    void repo.filaments.save({ ...f, archived: true })
+                  }}
+                >
+                  Confirmar
+                </button>
+                <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(null)}>Cancelar</button>
+              </>
+            ) : (
+              <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(f.id)}>Arquivar</button>
+            )}
           </li>
         ))}
       </ul>
+      {archived.length > 0 && (
+        <details className="rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
+          <summary className="cursor-pointer text-sm text-zinc-500">Arquivados ({archived.length})</summary>
+          <ul className="mt-2 space-y-2">
+            {archived.map((f) => (
+              <li key={f.id} className="flex items-center gap-3">
+                <span aria-hidden className="h-5 w-5 shrink-0 rounded-full border border-zinc-300" style={{ background: f.colorHex }} />
+                <span className="flex-1 text-zinc-500">{filamentLabel(f)}</span>
+                <button type="button" className={secondaryButtonCls} onClick={() => void repo.filaments.save({ ...f, archived: false })}>Restaurar</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   )
 }
