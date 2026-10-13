@@ -7,7 +7,9 @@ export function formatBRL(cents: number): string {
 export function parseBRL(input: string): number | null {
   const cleaned = input.replace(/R\$|\s/g, '')
   if (!cleaned) return null
-  const normalized = cleaned.includes(',') ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned
+  const dotsAreThousands = !cleaned.includes(',') && /^\d{1,3}(\.\d{3})+$/.test(cleaned)
+  const normalized =
+    cleaned.includes(',') || dotsAreThousands ? cleaned.replace(/\./g, '').replace(',', '.') : cleaned
   const value = Number(normalized)
   return Number.isFinite(value) ? Math.round(value * 100) : null
 }
