@@ -13,6 +13,7 @@ import { createBrowser } from './market/browser'
 import { createMarketCache, rateLimiter } from './market/cache'
 import { createTray, openWith, type Tray } from './tray/tray'
 import { startLoginServer, type LoginServer } from './tray/loginServer'
+import { createPrinterRuntime, type PrinterRuntime } from './printers/runtime'
 import { createStartup } from './startup'
 import { promptCredentials, type Credentials } from './prompt'
 import { createSessionStorage } from './session'
@@ -72,12 +73,15 @@ export interface AgentDeps {
    */
   loginViaTray?: () => Promise<void>
   createLoop?: typeof createJobLoop
+  /** Impressoras (Fase 3): publicadas em `agents.printers` e iniciadas depois do registro. */
+  printers?: PrinterRuntime
 }
 
 export interface StartedAgent {
   loop: JobLoop
   agentId: string
   capabilities: string[]
+  printers?: PrinterRuntime
 }
 
 /**
@@ -114,6 +118,7 @@ export async function startAgent(deps: AgentDeps): Promise<StartedAgent | null> 
     version: deps.info.version,
     capabilities: detected.capabilities,
     presets: detected.presets,
+    ...(deps.printers ? { printers: deps.printers.published } : {}),
   })
   log.info(`Agente registrado (${agentId}).`)
 
@@ -124,7 +129,8 @@ export async function startAgent(deps: AgentDeps): Promise<StartedAgent | null> 
     log,
   })
   loop.start()
-  return { loop, agentId, capabilities: detected.capabilities }
+  deps.printers?.start()
+  return { loop, agentId, capabilities: detected.capabilities, printers: deps.printers }
 }
 
 export interface BrowserLoginDeps {
@@ -234,6 +240,8 @@ async function main(): Promise<void> {
   const cloud = createCloud(config, storage, { agentIdPath: join(baseDir, 'agent-id') })
   const h = createHandlers(config, cloud, join(baseDir, 'market-cache'))
 
+  const printers = config.printers.length > 0 ? createPrinterRuntime(config.printers, cloud, log) : undefined
+
   const loginViaBrowser = createBrowserLogin({
     startServer: startLoginServer,
     open: openBrowser,
@@ -250,6 +258,7 @@ async function main(): Promise<void> {
     info: { platform: process.platform, version: readVersion() },
     promptLogin: () => promptCredentials(),
     loginViaTray: loginViaBrowser,
+    printers,
   })
   if (!started) process.exit(args.login ? 0 : 1)
 
@@ -258,6 +267,7 @@ async function main(): Promise<void> {
     log.info('Encerrando o agente.')
     void (tray?.close() ?? Promise.resolve())
       .catch(() => {})
+      .then(() => started.printers?.stop())
       .then(() => started.loop.stop())
       .finally(() => process.exit(0))
   }

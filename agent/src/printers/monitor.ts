@@ -1,0 +1,204 @@
+import type { Cloud, PrinterStatusRow } from '../cloud'
+import type { Logger } from '../log'
+import type { PrinterDriver } from './driver'
+import type { History, HistoryResult } from './history'
+import type { PrinterStatus } from './types'
+
+export interface MonitoredPrinter {
+  printerId: string
+  driver: Pick<PrinterDriver, 'status'>
+}
+
+export interface MonitorDeps {
+  cloud: Pick<Cloud, 'upsertPrinterStatus'>
+  history: Pick<History, 'record'>
+  printers: MonitoredPrinter[]
+  log: Pick<Logger, 'info' | 'warn' | 'error'>
+  /** Há alguém olhando essa impressora ao vivo? (poll de 2 s em vez de 5 s) */
+  isViewed?: (printerId: string) => boolean
+  now?: () => number
+  pollMs?: number
+  viewedPollMs?: number
+  heartbeatUpsertMs?: number
+}
+
+export interface Monitor {
+  start(): void
+  stop(): void
+  /** Guarda o caminho da última foto no bucket para entrar no próximo upsert. */
+  setSnapshotPath(printerId: string, path: string): void
+  /** Último estado conhecido (null antes do primeiro poll). */
+  stateOf(printerId: string): PrinterStatus['state'] | null
+}
+
+const OFFLINE_AFTER = 3
+const OFFLINE_MESSAGE = 'Impressora sem resposta.'
+
+const OFFLINE_STATUS: PrinterStatus = {
+  state: 'offline', progress: 0, fileName: null, elapsedS: null, remainingS: null,
+  nozzle: null, nozzleTarget: null, bed: null, bedTarget: null, light: null, message: OFFLINE_MESSAGE,
+}
+
+function near(a: number | null, b: number | null, tol: number): boolean {
+  if (a === null || b === null) return a === b
+  return Math.abs(a - b) < tol
+}
+
+/** Mudou algo que valha um upsert: estado, progresso ±1%, temperaturas ±1 °C, arquivo, luz ou mensagem. */
+export function isRelevantChange(prev: PrinterStatus, next: PrinterStatus): boolean {
+  return (
+    prev.state !== next.state ||
+    prev.fileName !== next.fileName ||
+    prev.light !== next.light ||
+    prev.message !== next.message ||
+    !near(prev.progress, next.progress, 0.01) ||
+    !near(prev.nozzle, next.nozzle, 1) ||
+    !near(prev.nozzleTarget, next.nozzleTarget, 1) ||
+    !near(prev.bed, next.bed, 1) ||
+    !near(prev.bedTarget, next.bedTarget, 1)
+  )
+}
+
+function endResult(next: PrinterStatus['state']): HistoryResult | null {
+  if (next === 'finished') return 'completed'
+  if (next === 'error') return 'error'
+  if (next === 'idle') return 'cancelled'
+  return null
+}
+
+function toRow(printerId: string, s: PrinterStatus, snapshotPath: string | undefined): PrinterStatusRow {
+  return {
+    printer_id: printerId,
+    state: s.state,
+    progress: Math.min(1, Math.max(0, s.progress)),
+    file_name: s.fileName,
+    elapsed_s: s.elapsedS === null ? null : Math.round(s.elapsedS),
+    remaining_s: s.remainingS === null ? null : Math.round(s.remainingS),
+    nozzle: s.nozzle,
+    nozzle_target: s.nozzleTarget,
+    bed: s.bed,
+    bed_target: s.bedTarget,
+    light: s.light,
+    message: s.message,
+    ...(snapshotPath ? { snapshot_path: snapshotPath } : {}),
+  }
+}
+
+interface PrinterRuntime {
+  failures: number
+  /** Último status publicado/conhecido (offline incluído). */
+  current: PrinterStatus | null
+  /** Último status enviado à nuvem. */
+  sent: PrinterStatus | null
+  sentAt: number
+  /** Último estado real (não offline), para detectar as transições mesmo depois de uma queda. */
+  lastReal: PrinterStatus | null
+  startedAt: number | null
+  snapshotPath?: string
+  timer: ReturnType<typeof setTimeout> | null
+}
+
+export function createMonitor(deps: MonitorDeps): Monitor {
+  const { cloud, log } = deps
+  const now = deps.now ?? Date.now
+  const pollMs = deps.pollMs ?? 5_000
+  const viewedMs = deps.viewedPollMs ?? 2_000
+  const keepaliveMs = deps.heartbeatUpsertMs ?? 60_000
+  const runtime = new Map<string, PrinterRuntime>()
+  let running = false
+
+  function rt(id: string): PrinterRuntime {
+    let r = runtime.get(id)
+    if (!r) {
+      r = { failures: 0, current: null, sent: null, sentAt: 0, lastReal: null, startedAt: null, timer: null }
+      runtime.set(id, r)
+    }
+    return r
+  }
+
+  const active = (s: PrinterStatus | null): boolean => s?.state === 'printing' || s?.state === 'paused'
+
+  async function pollOnce(p: MonitoredPrinter): Promise<void> {
+    const r = rt(p.printerId)
+    let next: PrinterStatus | null = null
+    try {
+      next = await p.driver.status()
+      r.failures = 0
+    } catch (e) {
+      r.failures++
+      if (r.failures < OFFLINE_AFTER) return
+      if (r.failures === OFFLINE_AFTER) {
+        log.warn(`Impressora ${p.printerId} sem resposta: ${e instanceof Error ? e.message : String(e)}`)
+      }
+      next = OFFLINE_STATUS
+    }
+    if (next.state === 'offline') {
+      // o driver pode devolver offline direto: trata igual a uma falha confirmada
+      r.failures = Math.max(r.failures, OFFLINE_AFTER)
+    }
+
+    if (next.state !== 'offline') {
+      const prev = r.lastReal
+      if (active(prev) && !active(next)) {
+        const result = endResult(next.state)
+        if (result) {
+          const startedAt = new Date(r.startedAt ?? now())
+          await deps.history.record({
+            printerId: p.printerId,
+            fileName: prev?.fileName ?? next.fileName,
+            startedAt,
+            result,
+          })
+        }
+        r.startedAt = null
+      }
+      if (active(next) && !active(prev)) {
+        r.startedAt = now() - (next.elapsedS ?? 0) * 1000
+      }
+      r.lastReal = next
+    }
+
+    r.current = next
+    const due = r.sent === null || isRelevantChange(r.sent, next) || now() - r.sentAt >= keepaliveMs
+    if (!due) return
+    try {
+      await cloud.upsertPrinterStatus(toRow(p.printerId, next, r.snapshotPath))
+      r.sent = next
+      r.sentAt = now()
+    } catch (e) {
+      log.warn(`Não consegui publicar o status de ${p.printerId}: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  function loop(p: MonitoredPrinter): void {
+    if (!running) return
+    const r = rt(p.printerId)
+    void pollOnce(p)
+      .catch((e: unknown) => log.error(`Monitor de ${p.printerId}: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => {
+        if (!running) return
+        r.timer = setTimeout(() => loop(p), deps.isViewed?.(p.printerId) ? viewedMs : pollMs)
+      })
+  }
+
+  return {
+    start() {
+      if (running) return
+      running = true
+      for (const p of deps.printers) loop(p)
+    },
+    stop() {
+      running = false
+      for (const r of runtime.values()) {
+        if (r.timer) clearTimeout(r.timer)
+        r.timer = null
+      }
+    },
+    setSnapshotPath(printerId, path) {
+      rt(printerId).snapshotPath = path
+    },
+    stateOf(printerId) {
+      return runtime.get(printerId)?.current?.state ?? null
+    },
+  }
+}

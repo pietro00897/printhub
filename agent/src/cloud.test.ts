@@ -223,4 +223,40 @@ describe('createCloud', () => {
     sub.unsubscribe()
     expect(fake.removed).toEqual(['agent-jobs'])
   })
+
+  it('upsertPrinterStatus inclui agent_id e usa onConflict', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.upsertPrinterStatus({ printer_id: 'p1', state: 'idle' } as never)
+    const c = fake.calls[0]
+    expect(c.target).toBe('from:printer_status')
+    expect(op(c, 'upsert')).toEqual([expect.objectContaining({ printer_id: 'p1', agent_id: 'id1' }), { onConflict: 'printer_id' }])
+  })
+
+  it('insertHistory grava deducted=false', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.insertHistory({ printer_id: 'p1', file_name: 'a' } as never)
+    expect(fake.calls[0].target).toBe('from:print_history')
+    expect(op(fake.calls[0], 'insert')).toEqual([expect.objectContaining({ deducted: false })])
+  })
+
+  it('uploadSnapshot grava <uid>/<printer>/latest.jpg no bucket cams', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    expect(await cloud.uploadSnapshot('p1', Buffer.from('x'))).toBe('user-1/p1/latest.jpg')
+    expect(fake.calls[0].target).toBe('storage:cams')
+    expect(op(fake.calls[0], 'upload')).toEqual(['user-1/p1/latest.jpg', expect.anything(), { contentType: 'image/jpeg', upsert: true }])
+  })
+
+  it('broadcast e onBroadcast usam canal privado', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    const got: unknown[] = []
+    const sub = cloud.onBroadcast('printer:p1', 'viewing', (p) => got.push(p))
+    fake.channels[0].handlers[0]({ payload: { a: 1 } } as never)
+    expect(got).toEqual([{ a: 1 }])
+    await cloud.broadcast('printer:p1', 'frame', { x: 1 })
+    expect(fake.channels).toHaveLength(1)
+    expect(fake.channels[0].calls.some(([n]) => n === 'send')).toBe(true)
+    expect(fake.channels[0].calls[0]).toEqual(['options', [{ config: { private: true } }]])
+    sub.unsubscribe()
+    expect(fake.removed).toEqual(['printer:p1'])
+  })
 })

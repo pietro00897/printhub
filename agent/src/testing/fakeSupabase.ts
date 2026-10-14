@@ -67,8 +67,9 @@ export function createFakeSupabase(options: FakeOptions = {}): FakeSupabase {
         error: null,
       }),
     },
-    channel: (name: string) => {
+    channel: (name: string, opts?: unknown) => {
       const ch: FakeChannel = { name, calls: [], handlers: [] }
+      if (opts) ch.calls.push(['options', [opts]])
       channels.push(ch)
       const api = {
         name,
@@ -76,6 +77,10 @@ export function createFakeSupabase(options: FakeOptions = {}): FakeSupabase {
           ch.calls.push(['on', args])
           ch.handlers.push(args[2] as (p: { new: unknown }) => void)
           return api
+        },
+        send: async (msg: unknown) => {
+          ch.calls.push(['send', [msg]])
+          return 'ok'
         },
         subscribe: () => {
           ch.calls.push(['subscribe', []])
