@@ -51,7 +51,7 @@ export function createMoonrakerDriver(opts: MoonrakerOptions): PrinterDriver {
   let streamUrl: string | null = opts.camera?.streamUrl ?? null
   let webcamsTried = false
 
-  const capabilities: Capability[] = ['pause', 'upload', 'temp', 'home', 'jog', 'camera']
+  const capabilities: Capability[] = ['pause', 'upload', 'temp', 'home', 'homeAxes', 'jog', 'camera']
   if (light) capabilities.push('light')
 
   async function request(path: string, init: RequestInit = {}): Promise<Response> {

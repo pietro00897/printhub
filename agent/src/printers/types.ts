@@ -1,6 +1,6 @@
 export type PrinterState = 'offline' | 'idle' | 'printing' | 'paused' | 'finished' | 'error'
 
-export type Capability = 'pause' | 'upload' | 'temp' | 'light' | 'jog' | 'home' | 'camera' | 'ifs'
+export type Capability = 'pause' | 'upload' | 'temp' | 'light' | 'jog' | 'home' | 'homeAxes' | 'camera' | 'ifs'
 
 export type Axis = 'x' | 'y' | 'z'
 

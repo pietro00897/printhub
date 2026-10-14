@@ -44,6 +44,17 @@ function agentDeps(over: { args?: Partial<AgentDeps['args']>; loggedIn?: boolean
   return { deps, loop, createLoop, cloud, log, detect, promptLogin, order }
 }
 
+describe('startAgent com impressoras', () => {
+  it('publica as impressoras no registro e inicia o runtime depois', async () => {
+    const t = agentDeps()
+    const published = [{ printerId: 'p1', driver: 'moonraker', capabilities: ['pause', 'homeAxes'], cameraStreamUrl: null }]
+    const printers = { published, start: vi.fn(() => void t.order.push('printers')), stop: vi.fn() }
+    await startAgent({ ...t.deps, printers })
+    expect(t.cloud.upsertAgent).toHaveBeenCalledWith(expect.objectContaining({ printers: published }))
+    expect(t.order).toEqual(['detect', 'upsert', 'printers'])
+  })
+})
+
 describe('startAgent', () => {
   it('logado: detecta, registra e inicia o loop', async () => {
     const t = agentDeps()
