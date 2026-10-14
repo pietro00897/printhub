@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
-import { hasCapability } from '../agents/agentsClient'
+import { isOnline } from '../agents/agentsClient'
 import { insertJob } from '../agents/jobsClient'
 import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
@@ -23,7 +23,8 @@ export function NotificationsSection() {
   const topic = settings.ntfyTopic ?? ''
   const server = settings.ntfyServer || DEFAULT_NTFY_SERVER
   const host = stripServer(server)
-  const canNotify = hasCapability(agents, 'notify')
+  // Todo agente lê o tópico das configurações sincronizadas; basta um agente online para o teste.
+  const canNotify = agents.some((a) => !a.paused && isOnline(a))
 
   const patch = (p: { ntfyServer?: string; ntfyTopic?: string }) =>
     repo.settings.update(SETTINGS_ID, (cur) => ({ ...cur, ...p }))
