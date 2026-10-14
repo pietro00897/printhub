@@ -77,10 +77,19 @@ async function main() {
     cwd: stage,
     stdio: 'inherit',
     shell: process.platform === 'win32',
+    // só CPU: não baixa os binários CUDA opcionais do onnxruntime-node
+    env: { ...process.env, ONNXRUNTIME_NODE_INSTALL: 'skip' },
   })
   if (npm.status !== 0) throw new Error('npm ci --omit=dev falhou.')
   const tray = join(stage, 'node_modules', 'systray2', 'traybin', 'tray_windows_release.exe')
   if (!existsSync(tray)) throw new Error('Binário da bandeja (systray2) não encontrado em node_modules.')
+  // onnxruntime-node (IA): confere o binário win32-x64 e remove os de outros sistemas (economiza centenas de MB).
+  const ortBin = join(stage, 'node_modules', 'onnxruntime-node', 'bin', 'napi-v6')
+  if (!existsSync(join(ortBin, 'win32', 'x64', 'onnxruntime_binding.node'))) {
+    throw new Error('Binário win32-x64 do onnxruntime-node não encontrado em node_modules.')
+  }
+  for (const os of ['darwin', 'linux']) rmSync(join(ortBin, os), { recursive: true, force: true })
+  rmSync(join(ortBin, 'win32', 'arm64'), { recursive: true, force: true })
   // O instalador do Windows não precisa dos binários de outros sistemas.
   rmSync(join(stage, 'package-lock.json'))
 

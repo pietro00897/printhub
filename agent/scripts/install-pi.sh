@@ -31,7 +31,8 @@ id printhub >/dev/null 2>&1 || useradd --system --home-dir /var/lib/printhub-age
 
 mkdir -p "$dest"
 cp "$src/agent.mjs" "$src/package.json" "$src/package-lock.json" "$src/agent.example.json" "$dest/"
-(cd "$dest" && npm ci --omit=dev --no-audit --no-fund)
+# ONNXRUNTIME_NODE_INSTALL=skip: só CPU, sem baixar binários CUDA opcionais do onnxruntime-node.
+(cd "$dest" && ONNXRUNTIME_NODE_INSTALL=skip npm ci --omit=dev --no-audit --no-fund)
 
 if [ ! -f /etc/printhub-agent.json ]; then
   cp "$src/agent.example.json" /etc/printhub-agent.json
@@ -45,6 +46,24 @@ chown -R printhub:printhub /var/lib/printhub-agent
 cp "$src/printhub-agent.service" /etc/systemd/system/printhub-agent.service
 systemctl daemon-reload
 systemctl enable printhub-agent
+
+# Modelo de IA (detecção de falhas, ~100 MB). O baixado é conferido pelo SHA-256 do agent.json/padrão.
+if [ ! -f /var/lib/printhub-agent/models/failure.onnx ]; then
+  answer=n
+  if [ -t 0 ]; then
+    read -r -p "Baixar agora o modelo de IA de detecção de falhas? [s/N] " answer || answer=n
+  fi
+  case "$answer" in
+    s|S|y|Y)
+      sudo -u printhub env STATE_DIRECTORY=/var/lib/printhub-agent node "$dest/agent.mjs" --download-model --config /etc/printhub-agent.json \
+        || echo "Não consegui baixar o modelo. Tente depois com --download-model." >&2
+      ;;
+    *)
+      echo "Modelo não baixado. Para baixar depois:"
+      echo "  sudo -u printhub env STATE_DIRECTORY=/var/lib/printhub-agent node $dest/agent.mjs --download-model --config /etc/printhub-agent.json"
+      ;;
+  esac
+fi
 
 cat <<MSG
 
