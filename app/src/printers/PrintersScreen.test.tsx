@@ -82,3 +82,19 @@ test('ordem: imprimindo, ociosa, offline, sem status; offline esmaecido', async 
   expect(cards[3]).toHaveClass('opacity-60')
   expect(within(cards[3]).getByText('Aguardando status…')).toBeInTheDocument()
 })
+
+test('status velho (> 150 s) aparece como Offline e vai para o fim da lista', async () => {
+  await seed(prof('p1', 'Velha'), prof('p2', 'Nova'))
+  m.agents = [agent(['p1', 'p2'])]
+  m.statuses = new Map([
+    ['p1', status({ printerId: 'p1', state: 'printing', progress: 0.5, updatedAt: new Date(Date.now() - 200_000).toISOString() })],
+    ['p2', status({ printerId: 'p2', state: 'idle' })],
+  ])
+  render(<MemoryRouter><PrintersScreen /></MemoryRouter>)
+  await waitFor(() => expect(screen.getAllByTestId('printer-card')).toHaveLength(2))
+  const cards = screen.getAllByTestId('printer-card')
+  expect(within(cards[0]).getByText('Nova')).toBeInTheDocument()
+  expect(within(cards[1]).getByText('Velha')).toBeInTheDocument()
+  expect(within(cards[1]).getByText('Offline')).toBeInTheDocument()
+  expect(within(cards[1]).queryByRole('progressbar')).not.toBeInTheDocument()
+})

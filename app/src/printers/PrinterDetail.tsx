@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
 import { CameraView } from './CameraView'
+import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { PrinterControls } from './PrinterControls'
 import { agentPrinter, printerCapabilities } from './printersClient'
@@ -45,7 +46,7 @@ export function PrinterDetail() {
   }
   const status = statuses.get(id)
   const ap = agentPrinter(agents, id)
-  const state = status?.state ?? 'offline'
+  const state = effectiveState(status, now)
   const caps = printerCapabilities(agents, id)
 
   return (
@@ -82,7 +83,7 @@ export function PrinterDetail() {
             snapshotPath={status?.snapshotPath ?? null}
             snapshotVersion={status?.updatedAt}
           />
-          <PrinterControls printerId={id} status={status} capabilities={caps} />
+          <PrinterControls printerId={id} status={status} capabilities={caps} now={now} />
         </>
       )}
 

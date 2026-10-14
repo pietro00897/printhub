@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
@@ -94,7 +94,7 @@ async function seedPartProject(status: Part['status'] = 'printing') {
   await repo.projects.save({ ...p, id: 'pr1', status: 'printing', parts: [{ ...part, status }] })
 }
 
-test('com peça: vira Impressa e usa o fluxo de desconto da peça (ids determinísticos)', async () => {
+test('com peça: só vira Impressa depois do desconto gravado (ids determinísticos)', async () => {
   const [a] = await createSpools({ filamentId: fil, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
   await seedPartProject()
   m.pending = [hist({ projectId: 'pr1', partId: 'pt1' })]
@@ -102,22 +102,65 @@ test('com peça: vira Impressa e usa o fluxo de desconto da peça (ids determin�
   await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
   const dialog = await screen.findByRole('form', { name: 'Descontar do estoque' })
   expect(dialog).toHaveTextContent('Vaso')
-  expect((await repo.projects.get('pr1'))!.parts[0].status).toBe('printed')
+  expect((await repo.projects.get('pr1'))!.parts[0].status).toBe('printing') // abrir o diálogo não muda a peça
   await userEvent.click(screen.getAllByRole('button', { name: 'Descontar' }).at(-1)!)
   await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
   expect(await remaining(a.id)).toBe(960)
+  expect((await repo.projects.get('pr1'))!.parts[0].status).toBe('printed')
   expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume').map((e) => e.id)).toEqual(['consume:pr1:pt1:0'])
 })
 
-test('com peça já descontada: marca sem abrir o diálogo nem duplicar', async () => {
+test('com peça: Pular dentro do diálogo não muda a peça nem consome', async () => {
+  await createSpools({ filamentId: fil, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
+  await seedPartProject()
+  m.pending = [hist({ projectId: 'pr1', partId: 'pt1' })]
+  render(<FinishedPrintsBanner />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await screen.findByRole('form', { name: 'Descontar do estoque' })
+  const form = screen.getByRole('form', { name: 'Descontar do estoque' })
+  await userEvent.click(within(form).getByRole('button', { name: 'Pular' }))
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
+  expect((await repo.projects.get('pr1'))!.parts[0].status).toBe('printing')
+  expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(0)
+})
+
+test('com peça: Pular no aviso também não muda a peça', async () => {
+  await seedPartProject()
+  m.pending = [hist({ projectId: 'pr1', partId: 'pt1' })]
+  render(<FinishedPrintsBanner />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Pular' }))
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
+  expect((await repo.projects.get('pr1'))!.parts[0].status).toBe('printing')
+})
+
+async function seedDeducted() {
   const [a] = await createSpools({ filamentId: fil, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
   await seedPartProject('printed')
   const { deductForPart } = await import('../stock/stockService')
   await deductForPart('pr1', 'pt1', [{ filamentId: fil, grams: 40, spoolId: a.id, index: 0 }])
   m.pending = [hist({ projectId: 'pr1', partId: 'pt1' })]
+  return a
+}
+
+test('peça já descontada: pergunta sobre reimpressão; Não marca sem duplicar', async () => {
+  const a = await seedDeducted()
   render(<FinishedPrintsBanner />)
   await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
-  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
+  expect(await screen.findByText('Esta peça já teve desconto. Descontar de novo (reimpressão)?')).toBeInTheDocument()
   expect(screen.queryByRole('form')).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Não' }))
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
   expect(await remaining(a.id)).toBe(960)
+})
+
+test('peça já descontada: Sim desconta de novo com ids consume:history:<id>:<índice>', async () => {
+  const a = await seedDeducted()
+  render(<FinishedPrintsBanner />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Sim, descontar' }))
+  await screen.findByRole('form', { name: 'Descontar do estoque' })
+  await userEvent.click(screen.getAllByRole('button', { name: 'Descontar' }).at(-1)!)
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
+  expect(await remaining(a.id)).toBe(920)
+  expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume').map((e) => e.id).sort()).toEqual(['consume:history:h1:0', 'consume:pr1:pt1:0'])
 })

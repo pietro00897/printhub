@@ -7,6 +7,7 @@ import { repo } from '../db/repo'
 import type { Agent, PrinterProfile, PrinterState, PrinterStatus } from '../domain/types'
 import { agentPrinter, snapshotUrl } from './printersClient'
 import { FinishedPrintsBanner } from './FinishedPrintsBanner'
+import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { usePrinterStatus } from './usePrinterStatus'
@@ -23,8 +24,8 @@ function useNow(intervalMs = 5000): number {
 }
 
 /** Ordem: ativas primeiro; sem status por último. */
-function rankOf(status: PrinterStatus | undefined): number {
-  return status ? RANK[status.state] : RANK.offline + 1
+function rankOf(status: PrinterStatus | undefined, now: number): number {
+  return status ? RANK[effectiveState(status, now)] : RANK.offline + 1
 }
 
 function Snapshot({ status }: { status: PrinterStatus }) {
@@ -46,7 +47,8 @@ function Snapshot({ status }: { status: PrinterStatus }) {
 
 function PrinterCard({ printer, status, agents, now, locationName }: { printer: PrinterProfile; status: PrinterStatus | undefined; agents: Agent[]; now: number; locationName: string | null }) {
   const listed = !!agentPrinter(agents, printer.id)
-  const dim = !status ? true : status.state === 'offline'
+  const state: PrinterState = effectiveState(status, now)
+  const dim = state === 'offline'
   if (!status && !listed) {
     return (
       <li className="space-y-1 rounded-lg bg-white p-3 opacity-60 shadow-sm dark:bg-zinc-900" data-testid="printer-card">
@@ -56,7 +58,6 @@ function PrinterCard({ printer, status, agents, now, locationName }: { printer: 
     )
   }
   const pct = status ? Math.round(status.progress * 100) : 0
-  const state: PrinterState = status?.state ?? 'offline'
   const anyOnline = agents.some((a) => !a.paused && isOnline(a, now) && (a.printers ?? []).some((p) => p.printerId === printer.id))
   return (
     <li className={`space-y-2 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900 ${dim ? 'opacity-60' : ''}`} data-testid="printer-card">
@@ -116,7 +117,7 @@ export function PrintersScreen() {
     return locations.find((l) => l.id === a?.locationId)?.name ?? null
   }
   const sorted = [...printers].sort(
-    (a, b) => rankOf(statuses.get(a.id)) - rankOf(statuses.get(b.id)) || a.name.localeCompare(b.name),
+    (a, b) => rankOf(statuses.get(a.id), now) - rankOf(statuses.get(b.id), now) || a.name.localeCompare(b.name),
   )
 
   return (

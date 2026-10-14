@@ -33,7 +33,7 @@ test('sem capabilities não mostra controles', () => {
 test('pausar envia o comando e mostra o estado do job', async () => {
   renderC('printing')
   fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
-  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'pause' }))
+  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'pause', fileName: 'peça.gcode' }))
   expect(await screen.findByText('Pausar: enviando…')).toBeInTheDocument()
   m.job = { status: 'failed', error: 'Impressora sem resposta.' } as Job
   fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
@@ -43,7 +43,7 @@ test('pausar envia o comando e mostra o estado do job', async () => {
 test('pausada mostra Retomar', async () => {
   renderC('paused')
   fireEvent.click(screen.getByRole('button', { name: 'Retomar' }))
-  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'resume' }))
+  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'resume', fileName: 'peça.gcode' }))
 })
 
 test('cancelar pede confirmação', async () => {
@@ -55,7 +55,7 @@ test('cancelar pede confirmação', async () => {
   expect(m.sendCommand).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'cancel' }))
+  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'cancel', fileName: 'peça.gcode' }))
 })
 
 test('temperatura: valida limites, confirma acima de 260/100 e envia', async () => {
@@ -111,4 +111,18 @@ test('erro ao criar o job aparece', async () => {
   renderC('printing')
   fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
   expect(await screen.findByText('Sem sessão ativa')).toBeInTheDocument()
+})
+
+test('sem arquivo no status, pausar não leva fileName (o agente mantém o comportamento antigo)', async () => {
+  renderC('printing', ALL, { fileName: null })
+  fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
+  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'pause' }))
+})
+
+test('status velho (> 150 s) conta como offline: pausar e mover ficam bloqueados', () => {
+  const old = new Date(Date.now() - 200_000).toISOString()
+  renderC('printing', ALL, { updatedAt: old })
+  expect(screen.getByRole('button', { name: 'Pausar' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled()
+  expect(screen.getByText('Impressora sem resposta.')).toBeInTheDocument()
 })

@@ -69,6 +69,17 @@ test('watchStatus assina a tabela, entrega linhas convertidas e cancela', () => 
   expect(h.removeChannel).toHaveBeenCalledWith(h.channelObj)
 })
 
+test('cada assinatura usa um nome de canal próprio (watchStatus e watchHistory)', () => {
+  h.channel.mockClear()
+  const a = watchStatus(vi.fn())
+  const b = watchStatus(vi.fn())
+  const c = watchHistory(vi.fn())
+  const names = (h.channel.mock.calls as unknown as string[][]).map((call) => call[0])
+  expect(new Set(names).size).toBe(3)
+  expect(names[0]).toMatch(/^printer-status-\d+$/)
+  a(); b(); c()
+})
+
 test('listHistory filtra pela impressora, ordena e limita', async () => {
   h.setResult({
     data: [{ id: 'h1', printer_id: 'p1', file_name: 'a.gcode', started_at: 's', finished_at: 'f', result: 'completed', grams: [{ tool: 0, grams: 12 }], project_id: null, part_id: null, deducted: false }],

@@ -5,6 +5,9 @@ import type { Agent, AgentPrinter, PrintHistory, PrinterCommand, PrinterStatus }
 export const SNAPSHOT_TTL_S = 300
 const SNAPSHOT_MARGIN_MS = 10_000
 
+/** Nome único por assinatura: o supabase-js reaproveita o canal de mesmo nome e quebraria o segundo `.on()`. */
+let watchSeq = 0
+
 interface StatusRow {
   printer_id: string
   agent_id: string | null
@@ -80,7 +83,7 @@ export async function listStatus(): Promise<PrinterStatus[]> {
 /** Realtime na tabela; cada mudança chega como o status já convertido. Devolve o cancelamento. */
 export function watchStatus(cb: (status: PrinterStatus) => void): () => void {
   const channel = supabase
-    .channel('printer-status')
+    .channel(`printer-status-${++watchSeq}`)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'printer_status' }, (payload) => {
       if (payload.new && 'printer_id' in payload.new) cb(statusFromRow(payload.new as StatusRow))
     })
@@ -148,8 +151,6 @@ export async function listPendingDeductions(): Promise<PrintHistory[]> {
   if (error) throw new Error(error.message)
   return ((data ?? []) as HistoryRow[]).map(historyFromRow)
 }
-
-let watchSeq = 0
 
 /** Realtime em `print_history`: avisa a cada mudança (o chamador recarrega a lista). */
 export function watchHistory(cb: () => void): () => void {

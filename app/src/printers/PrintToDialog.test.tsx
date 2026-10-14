@@ -80,6 +80,29 @@ test('IFS com mais de 1 ferramenta: selects de slot (padrão 1,2,3...) vão no p
   expect(m.uploadJobFile).not.toHaveBeenCalled()
 })
 
+test('só as ferramentas usadas ganham select; o slot vai na posição do índice original', async () => {
+  render(<PrintToDialog source={{ jobFilesPath: 'u/j/x.gcode' }} fileName="x.gcode" toolCount={3} tools={[0, 2]} onClose={vi.fn()} />)
+  expect(await screen.findByRole('combobox', { name: 'Slot da ferramenta 3' })).toHaveValue('3')
+  expect(screen.getByRole('combobox', { name: 'Slot da ferramenta 1' })).toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Slot da ferramenta 2' })).not.toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Slot da ferramenta 3' }), '4')
+  await userEvent.click(screen.getByRole('button', { name: 'Imprimir' }))
+  await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', expect.objectContaining({ ifs: { toolSlots: [1, 2, 4] } })))
+})
+
+test('uma única ferramenta de índice alto ainda pede o slot (o mapeamento precisa do índice original)', async () => {
+  render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={3} tools={[2]} onClose={vi.fn()} />)
+  expect(await screen.findByRole('combobox', { name: 'Slot da ferramenta 3' })).toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: 'Slot da ferramenta 1' })).not.toBeInTheDocument()
+})
+
+test('impressora com status velho (> 150 s) não é elegível', async () => {
+  m.statuses = new Map([['p1', { ...status('p1', 'idle'), updatedAt: new Date(Date.now() - 200_000).toISOString() }], ['p2', status('p2', 'finished')]])
+  render(<PrintToDialog source={{ jobFilesPath: 'x' }} fileName="x.gcode" toolCount={1} onClose={vi.fn()} />)
+  const select = await screen.findByRole('combobox', { name: 'Impressora' })
+  expect(Array.from(select.querySelectorAll('option')).map((o) => o.textContent)).toEqual(['Neptune'])
+})
+
 test('1 ferramenta ou sem IFS: sem selects de slot e sem ifs no payload', async () => {
   render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={1} onClose={vi.fn()} />)
   await screen.findByRole('combobox', { name: 'Impressora' })
@@ -96,7 +119,14 @@ test('arquivo local: sobe para o job-files e depois manda o print', async () => 
   await waitFor(() => expect(m.sendCommand).toHaveBeenCalled())
   expect(m.uploadJobFile).toHaveBeenCalledTimes(1)
   expect(m.uploadJobFile.mock.calls[0][1]).toBe('x.gcode')
-  expect(m.sendCommand.mock.calls[0][1]).toMatchObject({ action: 'print', path: 'uid/u/input.gcode' })
+  expect(m.sendCommand.mock.calls[0][1]).toMatchObject({ action: 'print', path: 'uid/u/input.gcode', cleanup: true })
+})
+
+test('saída do fatiamento (job-files existente) não pede limpeza ao agente', async () => {
+  render(<PrintToDialog source={{ jobFilesPath: 'u/j/output.gcode.3mf' }} fileName="x.gcode.3mf" toolCount={1} onClose={vi.fn()} />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Imprimir' }))
+  await waitFor(() => expect(m.sendCommand).toHaveBeenCalled())
+  expect(m.sendCommand.mock.calls[0][1]).not.toHaveProperty('cleanup')
 })
 
 test('arquivo local ausente mostra erro e não envia', async () => {

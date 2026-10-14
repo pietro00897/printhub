@@ -140,6 +140,27 @@ test('desconto aborta se a peça não está mais impressa no banco', async () =>
   expect(await remaining(s.id)).toBe(1000)
 })
 
+test('markPrinted: a peça vira impressa na mesma transação, só se algum consumo for gravado', async () => {
+  await seedProject('todo')
+  const [s] = await createSpools(base, T(0), db)
+  const status = async () => (await repos(db).projects.get('p1'))!.parts[0].status
+  expect(await deductForPart('p1', 'part1', [{ filamentId: 'f1', grams: 100, spoolId: null, index: 0 }], T(1), db, { markPrinted: true })).toEqual([])
+  expect(await status()).toBe('todo')
+  const out = await deductForPart('p1', 'part1', [{ filamentId: 'f1', grams: 100, spoolId: s.id, index: 0 }], T(2), db, { markPrinted: true })
+  expect(out).toHaveLength(1)
+  expect(await status()).toBe('printed')
+})
+
+test('idPrefix troca o prefixo do id do consumo (reimpressão por histórico)', async () => {
+  await seedProject()
+  const [s] = await createSpools(base, T(0), db)
+  const allocs = [{ filamentId: 'f1', grams: 10, spoolId: s.id, index: 0 }]
+  await deductForPart('p1', 'part1', allocs, T(1), db)
+  const again = await deductForPart('p1', 'part1', allocs, T(2), db, { idPrefix: 'consume:history:h9' })
+  expect(again.map((e) => e.id)).toEqual(['consume:history:h9:0'])
+  expect(await remaining(s.id)).toBe(980)
+})
+
 test('excluir o rolo apaga também os eventos, numa só operação', async () => {
   const [s, other] = await createSpools({ ...base, quantity: 2 }, T(0), db)
   await consumeSpool(s.id, 10, { now: T(1) }, db)

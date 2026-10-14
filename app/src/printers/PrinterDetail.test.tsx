@@ -48,3 +48,11 @@ test('impressora inexistente', async () => {
   renderAt('zzz')
   expect(await screen.findByText('Impressora não encontrada.')).toBeInTheDocument()
 })
+
+test('status com mais de 150 s sem atualizar aparece como Offline', async () => {
+  m.statuses = new Map([['p1', { ...status, updatedAt: new Date(Date.now() - 200_000).toISOString() }]])
+  renderAt('p1')
+  expect(await screen.findByText('Neptune')).toBeInTheDocument()
+  expect(screen.getByText('Offline')).toBeInTheDocument()
+  expect(screen.queryByText('Imprimindo')).not.toBeInTheDocument()
+})

@@ -4,6 +4,7 @@ import { cancelJob, createSliceJob, downloadUrl } from '../agents/jobsClient'
 import { useAgents } from '../agents/useAgents'
 import { useJob } from '../agents/useJob'
 import { useOnline } from '../app/useOnline'
+import { printTools } from '../printers/printActions'
 import { PrintToDialog } from '../printers/PrintToDialog'
 import { openExternal } from '../platform/openExternal'
 import type { Agent, PrinterProfile, SlicePresets, SliceResult, SlicerKind } from '../domain/types'
@@ -194,7 +195,8 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput, pr
         <PrintToDialog
           source={{ jobFilesPath: result.outputPath }}
           fileName={result.outputName}
-          toolCount={Math.max(1, result.parsed.materials.length)}
+          toolCount={printTools(result.parsed.materials).toolCount}
+          tools={printTools(result.parsed.materials).tools}
           projectId={printContext?.projectId}
           partId={printContext?.partId}
           onClose={() => setPrinting(false)}

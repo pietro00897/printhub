@@ -6,10 +6,10 @@ import { filamentLabel } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { formatG } from '../stock/format'
 import { suggestAllocations, usableLocationId } from '../stock/stock'
-import { deductForPart } from '../stock/stockService'
+import { deductForPart, type DeductForPartOptions } from '../stock/stockService'
 import { useStock } from '../stock/useStock'
 
-export function DeductDialog({ projectId, part, onClose }: { projectId: string; part: Part; onClose: () => void }) {
+export function DeductDialog({ projectId, part, onClose, deduct }: { projectId: string; part: Part; onClose: () => void; deduct?: DeductForPartOptions }) {
   const stock = useStock()
   const deviceLocationId = useLiveQuery(() => getDeviceLocation(), [])
   const [busy, setBusy] = useState(false)
@@ -38,7 +38,10 @@ export function DeductDialog({ projectId, part, onClose }: { projectId: string; 
         if (busy) return
         setBusy(true)
         const allocations = defaults.map((a, i) => ({ ...a, spoolId: chosen(i) ?? null }))
-        deductForPart(projectId, part.id, allocations).then(onClose, () => setBusy(false))
+        const saving = deduct
+          ? deductForPart(projectId, part.id, allocations, undefined, undefined, deduct)
+          : deductForPart(projectId, part.id, allocations)
+        saving.then(onClose, () => setBusy(false))
       }}
     >
       <h3 className="font-semibold">Descontar do estoque: {part.name}</h3>

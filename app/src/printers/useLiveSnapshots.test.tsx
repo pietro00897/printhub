@@ -8,23 +8,35 @@ const m = vi.hoisted(() => {
     subscribe: vi.fn((cb: (s: string) => void) => { state.subscribeCb = cb; return channel }),
     send: vi.fn().mockResolvedValue('ok'),
   }
-  return { state, channel, supabase: { channel: vi.fn(() => channel), removeChannel: vi.fn() } }
+  return {
+    state,
+    channel,
+    supabase: {
+      channel: vi.fn(() => channel),
+      removeChannel: vi.fn(),
+      auth: { getSession: vi.fn(async () => ({ data: { session: { user: { id: 'u1' } } } })) },
+    },
+  }
 })
 vi.mock('../cloud/supabase', () => ({ supabase: m.supabase }))
 
 import { useLiveSnapshots } from './useLiveSnapshots'
+
+const flush = () => act(async () => { await vi.advanceTimersByTimeAsync(0) })
 
 beforeEach(() => {
   vi.useFakeTimers()
   m.supabase.channel.mockClear()
   m.supabase.removeChannel.mockClear()
   m.channel.send.mockClear()
+  m.channel.subscribe.mockClear()
 })
 afterEach(() => vi.useRealTimers())
 
-test('entra no canal privado, manda viewing a cada 10 s, recebe frames e sai ao desmontar', () => {
+test('entra no canal privado do dono, manda viewing a cada 10 s, recebe frames e sai ao desmontar', async () => {
   const { result, unmount } = renderHook(() => useLiveSnapshots('p1', true))
-  expect(m.supabase.channel).toHaveBeenCalledWith('printer:p1', { config: { private: true } })
+  await flush()
+  expect(m.supabase.channel).toHaveBeenCalledWith('printer:u1:p1', { config: { private: true } })
   act(() => m.state.subscribeCb?.('SUBSCRIBED'))
   expect(m.channel.send).toHaveBeenCalledTimes(1)
   expect(m.channel.send.mock.calls[0][0]).toMatchObject({ type: 'broadcast', event: 'viewing' })
@@ -40,7 +52,31 @@ test('entra no canal privado, manda viewing a cada 10 s, recebe frames e sai ao 
   expect(m.channel.send).toHaveBeenCalledTimes(2)
 })
 
-test('desabilitado: não entra no canal', () => {
+test('dois usos do mesmo tópico dividem um canal; ele só sai quando o último desmonta', async () => {
+  const a = renderHook(() => useLiveSnapshots('p1', true))
+  await flush()
+  act(() => m.state.subscribeCb?.('SUBSCRIBED'))
+  const b = renderHook(() => useLiveSnapshots('p1', true))
+  await flush()
+  expect(m.supabase.channel).toHaveBeenCalledTimes(1)
+  expect(m.channel.subscribe).toHaveBeenCalledTimes(1)
+  a.unmount()
+  expect(m.supabase.removeChannel).not.toHaveBeenCalled()
+  act(() => m.state.onFrame?.({ payload: { jpegBase64: 'BBB' } }))
+  expect(b.result.current?.src).toBe('data:image/jpeg;base64,BBB')
+  b.unmount()
+  expect(m.supabase.removeChannel).toHaveBeenCalledTimes(1)
+})
+
+test('desmontar antes de saber o uid não abre canal', async () => {
+  const { unmount } = renderHook(() => useLiveSnapshots('p1', true))
+  unmount()
+  await flush()
+  expect(m.supabase.channel).not.toHaveBeenCalled()
+})
+
+test('desabilitado: não entra no canal', async () => {
   renderHook(() => useLiveSnapshots('p1', false))
+  await flush()
   expect(m.supabase.channel).not.toHaveBeenCalled()
 })

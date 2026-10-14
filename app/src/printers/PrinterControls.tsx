@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { useJob } from '../agents/useJob'
 import type { PrinterCapability, PrinterCommand, PrinterStatus } from '../domain/types'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { effectiveState } from './effectiveState'
 import { sendCommand } from './printersClient'
+import { useNow } from './useNow'
 
 export const MAX_NOZZLE = 300
 export const MAX_BED = 120
@@ -30,9 +32,10 @@ function JobState({ jobId, label }: { jobId: string; label: string }) {
   )
 }
 
-export function PrinterControls({ printerId, status, capabilities }: { printerId: string; status: PrinterStatus | undefined; capabilities: PrinterCapability[] }) {
+export function PrinterControls({ printerId, status, capabilities, now }: { printerId: string; status: PrinterStatus | undefined; capabilities: PrinterCapability[]; now?: number }) {
   const has = (c: PrinterCapability) => capabilities.includes(c)
-  const state = status?.state ?? 'offline'
+  const ticking = useNow()
+  const state = effectiveState(status, now ?? ticking)
   const [pending, setPending] = useState<Pending | null>(null)
   const [last, setLast] = useState<{ jobId: string; label: string } | null>(null)
   const [sendError, setSendError] = useState<string | null>(null)
@@ -76,6 +79,8 @@ export function PrinterControls({ printerId, status, capabilities }: { printerId
   const motionLocked = state === 'printing' || state === 'paused' || state === 'offline'
   const active = state === 'printing' || state === 'paused'
   const fileLabel = status?.fileName ?? 'a impressão'
+  // o agente compara com o arquivo que está imprimindo e recusa se a impressão trocou
+  const target = status?.fileName ? { fileName: status.fileName } : {}
 
   return (
     <section aria-label="Controles" className="space-y-3">
@@ -84,15 +89,15 @@ export function PrinterControls({ printerId, status, capabilities }: { printerId
       {has('pause') && (
         <div className="flex flex-wrap gap-2">
           {state === 'paused' ? (
-            <button type="button" className={secondaryButtonCls} disabled={busy} onClick={() => ask({ action: 'resume' }, 'Retomar', null)}>Retomar</button>
+            <button type="button" className={secondaryButtonCls} disabled={busy} onClick={() => ask({ action: 'resume', ...target }, 'Retomar', null)}>Retomar</button>
           ) : (
-            <button type="button" className={secondaryButtonCls} disabled={busy || state !== 'printing'} onClick={() => ask({ action: 'pause' }, 'Pausar', null)}>Pausar</button>
+            <button type="button" className={secondaryButtonCls} disabled={busy || state !== 'printing'} onClick={() => ask({ action: 'pause', ...target }, 'Pausar', null)}>Pausar</button>
           )}
           <button
             type="button"
             className={secondaryButtonCls}
             disabled={busy || !active}
-            onClick={() => ask({ action: 'cancel' }, 'Cancelar', `Cancelar a impressão de ${fileLabel}?`)}
+            onClick={() => ask({ action: 'cancel', ...target }, 'Cancelar', `Cancelar a impressão de ${fileLabel}?`)}
           >
             Cancelar
           </button>
