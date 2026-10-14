@@ -1,0 +1,105 @@
+import { useState } from 'react'
+import { formatHours } from '../domain/duration'
+import { formatBRL } from '../domain/money'
+import { PART_STATUS_LABELS, type Part, type PartStatus, type ProjectBreakdown } from '../domain/types'
+import type { QuoteContext } from '../quote/form'
+import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { PartForm } from './PartForm'
+import { newPart, partGrams } from './record'
+
+export function PartsList(props: {
+  parts: Part[]
+  ctx: QuoteContext
+  breakdown: ProjectBreakdown | null
+  onChange: (parts: Part[]) => void
+}) {
+  const [editing, setEditing] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState<string | null>(null)
+  const { parts, ctx, onChange } = props
+  const patch = (id: string, p: Partial<Part>) => onChange(parts.map((x) => (x.id === id ? { ...x, ...p } : x)))
+
+  return (
+    <section aria-label="Peças" className="space-y-2">
+      <div className="flex items-center justify-between">
+        <h2 className="font-semibold">Peças</h2>
+        <button
+          type="button"
+          className={secondaryButtonCls}
+          onClick={() => {
+            const part = newPart(ctx, `Peça ${parts.length + 1}`)
+            onChange([...parts, part])
+            setEditing(part.id)
+          }}
+        >
+          Adicionar peça
+        </button>
+      </div>
+      <ul className="space-y-2">
+        {parts.map((part) => {
+          if (editing === part.id) {
+            return (
+              <li key={part.id}>
+                <PartForm
+                  part={part}
+                  ctx={ctx}
+                  onCancel={() => setEditing(null)}
+                  onSave={(next) => {
+                    patch(part.id, next)
+                    setEditing(null)
+                  }}
+                />
+              </li>
+            )
+          }
+          const cost = props.breakdown?.parts.find((x) => x.partId === part.id)?.costCents
+          const printer = ctx.printers.find((p) => p.id === part.printerId)
+          return (
+            <li key={part.id} className="space-y-2 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="font-medium">{part.name}</span>
+                <span className="text-sm text-zinc-500">{printer?.name ?? 'Sem impressora'}</span>
+                <span className="text-sm">{formatHours(part.printHours)}</span>
+                <span className="text-sm">{partGrams(part)} g</span>
+                <span className="text-sm">×{part.quantity}{part.reprints > 0 ? ` (+${part.reprints})` : ''}</span>
+                {cost !== undefined && <span className="ml-auto font-semibold">{formatBRL(cost)}</span>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={`Status de ${part.name}`}
+                  className={`${inputCls} w-auto`}
+                  value={part.status}
+                  onChange={(e) => patch(part.id, { status: e.target.value as PartStatus })}
+                >
+                  {Object.entries(PART_STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                </select>
+                {part.status === 'failed' && (
+                  <button type="button" className={secondaryButtonCls} onClick={() => patch(part.id, { reprints: part.reprints + 1 })}>
+                    +1 reimpressão
+                  </button>
+                )}
+                <button type="button" className={secondaryButtonCls} onClick={() => setEditing(part.id)}>Editar</button>
+                {confirming === part.id ? (
+                  <>
+                    <button
+                      type="button"
+                      className={buttonCls}
+                      onClick={() => {
+                        setConfirming(null)
+                        onChange(parts.filter((x) => x.id !== part.id))
+                      }}
+                    >
+                      Confirmar
+                    </button>
+                    <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(null)}>Cancelar</button>
+                  </>
+                ) : (
+                  <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(part.id)}>Remover</button>
+                )}
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}

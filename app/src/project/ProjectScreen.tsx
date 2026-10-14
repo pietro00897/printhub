@@ -1,11 +1,118 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useParams } from 'react-router-dom'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useSync } from '../app/syncContext'
 import { repo } from '../db/repo'
+import { PROJECT_STATUS_LABELS, FROZEN_PROJECT_STATUSES, type Project, type ProjectStatus } from '../domain/types'
+import { removeProjectFiles } from '../files/fileStore'
+import { useQuoteContext } from '../quote/useQuoteContext'
+import { Field, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { PartsList } from './PartsList'
+import { ProjectSummary } from './ProjectSummary'
+import { projectBreakdown, setProjectStatus } from './record'
 
-// Placeholder: a Task 9 troca pela tela completa
+// Salva só no blur, para não gravar a cada tecla. Ressincroniza se o valor externo mudar.
+function BlurText(props: { label: string; value: string; multiline?: boolean; onCommit: (v: string) => void }) {
+  const [text, setText] = useState(props.value)
+  const [seen, setSeen] = useState(props.value)
+  if (seen !== props.value) {
+    setSeen(props.value)
+    setText(props.value)
+  }
+  const common = {
+    className: inputCls,
+    value: text,
+    onChange: (e: { target: { value: string } }) => setText(e.target.value),
+    onBlur: () => {
+      if (text !== props.value) props.onCommit(text)
+    },
+  }
+  return <Field label={props.label}>{props.multiline ? <textarea rows={3} {...common} /> : <input {...common} />}</Field>
+}
+
 export function ProjectScreen() {
   const id = useParams().id ?? ''
-  const project = useLiveQuery(() => repo.projects.get(id), [id])
-  if (project === undefined) return <p>Carregando…</p>
-  return <h1 className="text-xl font-bold">{project.name || 'Sem nome'}</h1>
+  const project = useLiveQuery(async () => (await repo.projects.get(id)) ?? null, [id])
+  const ctx = useQuoteContext()
+  const { requestSync } = useSync()
+  const navigate = useNavigate()
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+
+  if (project === undefined || !ctx) return <p>Carregando…</p>
+  if (project === null) return <p>Projeto não encontrado.</p>
+
+  const save = (next: Project) => {
+    void repo.projects.save(next).then(() => requestSync())
+  }
+  const frozen = FROZEN_PROJECT_STATUSES.includes(project.status)
+  const breakdown = projectBreakdown(project, ctx)
+
+  return (
+    <div className="space-y-4">
+      <h1 className="text-xl font-bold">{project.name || 'Sem nome'}</h1>
+
+      <div className="grid gap-3 md:grid-cols-2">
+        <BlurText key={`name-${project.id}`} label="Nome" value={project.name} onCommit={(name) => save({ ...project, name })} />
+        <BlurText key={`customer-${project.id}`} label="Cliente" value={project.customer} onCommit={(customer) => save({ ...project, customer })} />
+        <Field label="Status">
+          <select
+            className={inputCls}
+            value={project.status}
+            onChange={(e) => save(setProjectStatus(project, e.target.value as ProjectStatus, ctx))}
+          >
+            {Object.entries(PROJECT_STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select>
+        </Field>
+        <Field label="Prazo">
+          <input
+            type="date"
+            className={inputCls}
+            value={project.dueDate ?? ''}
+            onChange={(e) => save({ ...project, dueDate: e.target.value || null })}
+          />
+        </Field>
+        <div className="md:col-span-2">
+          <BlurText key={`notes-${project.id}`} label="Notas" multiline value={project.notes} onCommit={(notes) => save({ ...project, notes })} />
+        </div>
+      </div>
+
+      {frozen && (
+        <div role="status" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+          Projeto {PROJECT_STATUS_LABELS[project.status].toLowerCase()}: valores congelados. Mude o status para editar.
+        </div>
+      )}
+
+      <fieldset disabled={frozen} className="space-y-4">
+        <PartsList parts={project.parts} ctx={ctx} breakdown={breakdown} onChange={(parts) => save({ ...project, parts })} />
+        <ProjectSummary project={project} ctx={ctx} breakdown={breakdown} frozen={frozen} onChange={save} />
+      </fieldset>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {project.quoteId && (
+          <Link to={`/orcamento/${project.quoteId}`} className={secondaryButtonCls}>Abrir orçamento de origem</Link>
+        )}
+        {confirmingDelete ? (
+          <>
+            <button
+              type="button"
+              className={buttonCls}
+              onClick={() => {
+                void (async () => {
+                  await removeProjectFiles(project.id)
+                  await repo.projects.remove(project.id)
+                  void requestSync()
+                  navigate('/projetos')
+                })()
+              }}
+            >
+              Confirmar
+            </button>
+            <button type="button" className={secondaryButtonCls} onClick={() => setConfirmingDelete(false)}>Cancelar</button>
+          </>
+        ) : (
+          <button type="button" className={secondaryButtonCls} onClick={() => setConfirmingDelete(true)}>Excluir projeto</button>
+        )}
+      </div>
+    </div>
+  )
 }
