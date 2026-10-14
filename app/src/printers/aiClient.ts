@@ -1,5 +1,6 @@
 import { supabase } from '../cloud/supabase'
 import type { AiAlert } from '../domain/types'
+import { ALERT_STALE_MS } from './alertStale'
 import { sendCommand } from './printersClient'
 
 /** Nome único por assinatura (o supabase-js reaproveita o canal de mesmo nome). */
@@ -43,12 +44,13 @@ export async function listAlerts(printerId: string, limit = 20): Promise<AiAlert
   return ((data ?? []) as AlertRow[]).map(alertFromRow)
 }
 
-/** Alertas ainda abertos de todas as impressoras. */
+/** Alertas ainda abertos (e com menos de 2 h: os mais velhos são órfãos) de todas as impressoras. */
 export async function listOpenAlerts(): Promise<AiAlert[]> {
   const { data, error } = await supabase
     .from('ai_alerts')
     .select(COLUMNS)
     .eq('status', 'open')
+    .gte('created_at', new Date(Date.now() - ALERT_STALE_MS).toISOString())
     .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
   return ((data ?? []) as AlertRow[]).map(alertFromRow)
