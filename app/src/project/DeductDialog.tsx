@@ -1,0 +1,69 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useMemo, useState } from 'react'
+import { getDeviceLocation } from '../db/deviceLocation'
+import type { Part } from '../domain/types'
+import { filamentLabel } from '../quote/form'
+import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { formatG } from '../stock/format'
+import { suggestAllocations } from '../stock/stock'
+import { deductForPart } from '../stock/stockService'
+import { useStock } from '../stock/useStock'
+
+export function DeductDialog({ projectId, part, onClose }: { projectId: string; part: Part; onClose: () => void }) {
+  const stock = useStock()
+  const deviceLocationId = useLiveQuery(() => getDeviceLocation(), [])
+  const copies = part.quantity + part.reprints
+  // undefined = ainda não escolhido (vale a sugestão); null = "Não descontar"
+  const [overrides, setOverrides] = useState<Record<number, string | null>>({})
+  const defaults = useMemo(
+    () => (stock && deviceLocationId !== undefined ? suggestAllocations(part.materials, copies, stock.views, deviceLocationId) : null),
+    [stock, deviceLocationId, part.materials, copies],
+  )
+  if (!stock || !defaults) return null
+
+  const chosen = (i: number) => (i in overrides ? overrides[i] : defaults[i].spoolId)
+  const label = (filamentId: string) => {
+    const f = stock.filaments.find((x) => x.id === filamentId)
+    return f ? filamentLabel(f) : 'Filamento removido'
+  }
+  const locationName = (id: string) => stock.locations.find((l) => l.id === id)?.name ?? ''
+
+  return (
+    <form
+      aria-label="Descontar do estoque"
+      className="space-y-3 rounded-lg border border-orange-300 bg-white p-3 dark:border-orange-700 dark:bg-zinc-900"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const allocations = defaults.map((a, i) => ({ ...a, spoolId: chosen(i) ?? null }))
+        void deductForPart(projectId, part.id, allocations).then(onClose)
+      }}
+    >
+      <h3 className="font-semibold">Descontar do estoque: {part.name}</h3>
+      {defaults.map((a, i) => {
+        const options = stock.views.filter((v) => v.spool.status === 'active' && v.spool.filamentId === a.filamentId)
+        return (
+          <label key={i} className="block space-y-1">
+            <span className="text-sm text-zinc-500">{label(a.filamentId)}: {formatG(a.grams)}</span>
+            <select
+              className={inputCls}
+              aria-label={`Rolo para ${label(a.filamentId)}`}
+              value={chosen(i) ?? ''}
+              onChange={(e) => setOverrides({ ...overrides, [i]: e.target.value || null })}
+            >
+              <option value="">Não descontar</option>
+              {options.map((v) => (
+                <option key={v.spool.id} value={v.spool.id}>
+                  {v.spool.code} · {formatG(v.remainingG)} · {locationName(v.spool.locationId)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )
+      })}
+      <div className="flex gap-2">
+        <button className={buttonCls}>Descontar</button>
+        <button type="button" className={secondaryButtonCls} onClick={onClose}>Pular</button>
+      </div>
+    </form>
+  )
+}
