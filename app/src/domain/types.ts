@@ -162,9 +162,9 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
 
 export const FROZEN_PROJECT_STATUSES: ProjectStatus[] = ['delivered', 'cancelled']
 
-export type PartStatus = 'todo' | 'printed' | 'failed'
+export type PartStatus = 'todo' | 'printing' | 'printed' | 'failed'
 
-export const PART_STATUS_LABELS: Record<PartStatus, string> = { todo: 'A imprimir', printed: 'Impressa', failed: 'Falhou' }
+export const PART_STATUS_LABELS: Record<PartStatus, string> = { todo: 'A imprimir', printing: 'Imprimindo', printed: 'Impressa', failed: 'Falhou' }
 
 export type FileKind = 'stl' | '3mf' | 'obj' | 'gcode' | 'photo' | 'other'
 

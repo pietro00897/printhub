@@ -62,11 +62,12 @@ export async function weighSpool(
 export async function consumeSpool(
   spoolId: string,
   grams: number,
-  opts: { note?: string; projectId?: string; partId?: string; now?: Date } = {},
+  opts: { note?: string; projectId?: string; partId?: string; now?: Date; id?: string } = {},
   db: PrintHubDB = defaultDb,
 ): Promise<SpoolEvent> {
   return repos(db).spoolEvents.save(
     blankEvent(spoolId, 'consume', opts.now ?? new Date(), {
+      ...(opts.id ? { id: opts.id } : {}),
       deltaG: grams, note: opts.note ?? '', projectId: opts.projectId ?? null, partId: opts.partId ?? null,
     }),
   )

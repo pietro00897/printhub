@@ -4,6 +4,7 @@ import { cancelJob, createSliceJob, downloadUrl } from '../agents/jobsClient'
 import { useAgents } from '../agents/useAgents'
 import { useJob } from '../agents/useJob'
 import { useOnline } from '../app/useOnline'
+import { PrintToDialog } from '../printers/PrintToDialog'
 import { openExternal } from '../platform/openExternal'
 import type { Agent, PrinterProfile, SlicePresets, SliceResult, SlicerKind } from '../domain/types'
 import { buttonCls, Field, inputCls, secondaryButtonCls, TextInput } from '../ui/fields'
@@ -40,13 +41,15 @@ function useTicking(active: boolean): number {
   return now
 }
 
-export function SlicePanel({ file, printer, agents, onResult, onAttachOutput }: {
+export function SlicePanel({ file, printer, agents, onResult, onAttachOutput, printContext }: {
   file: File
   printer: PrinterProfile
   agents: Agent[]
   onResult: (result: SliceResult) => void
   /** Só na peça do projeto: recebe o G-code baixado para entrar no fluxo de anexos. */
   onAttachOutput?: (file: File) => Promise<void>
+  /** Na peça do projeto: o envio para a impressora marca a peça como Imprimindo. */
+  printContext?: { projectId: string; partId: string }
 }) {
   const online = useOnline()
   const slicer = printerSlicer(printer)
@@ -59,6 +62,7 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput }: 
   const [showLog, setShowLog] = useState(false)
   const [outputUrl, setOutputUrl] = useState<string | null>(null)
   const [attaching, setAttaching] = useState(false)
+  const [printing, setPrinting] = useState(false)
   const [attachError, setAttachError] = useState<string | null>(null)
   const job = useJob(jobId)
   const delivered = useRef<string | null>(null)
@@ -81,6 +85,7 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput }: 
     setSendError(null)
     setJobId(null)
     setOutputUrl(null)
+    setPrinting(false)
     try {
       const created = await createSliceJob(file, {
         slicer,
@@ -179,10 +184,21 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput }: 
       {result && (
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={secondaryButtonCls} onClick={() => void onDownload()}>Baixar G-code</button>
+          <button type="button" className={secondaryButtonCls} onClick={() => setPrinting(true)}>Imprimir em…</button>
           {onAttachOutput && (
             <button type="button" className={secondaryButtonCls} disabled={attaching} onClick={() => void onAttach()}>Anexar G-code ao projeto</button>
           )}
         </div>
+      )}
+      {result && printing && (
+        <PrintToDialog
+          source={{ jobFilesPath: result.outputPath }}
+          fileName={result.outputName}
+          toolCount={Math.max(1, result.parsed.materials.length)}
+          projectId={printContext?.projectId}
+          partId={printContext?.partId}
+          onClose={() => setPrinting(false)}
+        />
       )}
       {attachError && <p role="alert" className="text-sm text-red-600">{attachError}</p>}
     </section>
