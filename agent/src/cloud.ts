@@ -1,0 +1,235 @@
+import { randomUUID } from 'node:crypto'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { AgentConfig } from './config'
+import type { SessionStorage } from './session'
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+
+export interface JobRow {
+  id: string
+  owner_id: string
+  kind: 'slice' | 'market'
+  status: JobStatus
+  requires: string
+  payload: Record<string, unknown>
+  result: unknown
+  error: string | null
+  agent_id: string | null
+  attempts: number
+  created_at: string
+}
+
+export interface AgentInfo {
+  platform: string
+  version: string
+  capabilities: string[]
+  presets: Record<string, unknown>
+}
+
+export interface IdFs {
+  readFile(path: string): Promise<string>
+  writeFile(path: string, data: string): Promise<void>
+  mkdir(path: string): Promise<void>
+}
+
+export interface CloudDeps {
+  client?: SupabaseClient
+  /** Caminho do arquivo `agent-id` (padrão: ao lado do `session.json`). */
+  agentIdPath?: string
+  fs?: IdFs
+  randomUUID?: () => string
+  now?: () => Date
+}
+
+export interface Cloud {
+  login(email: string, password: string): Promise<void>
+  isLoggedIn(): Promise<boolean>
+  upsertAgent(info: AgentInfo): Promise<string>
+  presence(): Promise<void>
+  claim(caps: string[]): Promise<JobRow | null>
+  heartbeat(jobId: string): Promise<JobStatus>
+  finish(jobId: string, result: unknown): Promise<void>
+  fail(jobId: string, error: string): Promise<void>
+  requeueStale(): Promise<number>
+  download(path: string): Promise<Buffer>
+  upload(path: string, data: Buffer | Uint8Array, contentType: string): Promise<void>
+  removeFiles(paths: string[]): Promise<void>
+  listOldOutputs(days: number): Promise<string[]>
+  onJobInserted(cb: (job: JobRow) => void): { unsubscribe(): void }
+}
+
+const BUCKET = 'job-files'
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const defaultFs: IdFs = {
+  readFile: (p) => readFile(p, 'utf8'),
+  writeFile: (p, d) => writeFile(p, d),
+  mkdir: async (p) => {
+    await mkdir(p, { recursive: true })
+  },
+}
+
+function check(error: { message: string } | null | undefined, what: string): void {
+  if (error) throw new Error(`${what}: ${error.message}`)
+}
+
+export function createCloud(config: AgentConfig, storage: SessionStorage, deps: CloudDeps = {}): Cloud {
+  const client =
+    deps.client ??
+    createClient(config.supabaseUrl, config.supabaseAnonKey, {
+      auth: { storage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    })
+  const fs = deps.fs ?? defaultFs
+  const newId = deps.randomUUID ?? randomUUID
+  const now = deps.now ?? (() => new Date())
+  const agentIdPath = deps.agentIdPath ?? join(process.cwd(), 'agent-id')
+  let agentId: string | null = null
+
+  async function getAgentId(): Promise<string> {
+    if (agentId) return agentId
+    try {
+      const saved = (await fs.readFile(agentIdPath)).trim()
+      if (saved) return (agentId = saved)
+    } catch {
+      // primeira execução
+    }
+    const id = newId()
+    await fs.mkdir(dirname(agentIdPath))
+    await fs.writeFile(agentIdPath, id)
+    return (agentId = id)
+  }
+
+  async function userId(): Promise<string> {
+    const { data } = await client.auth.getSession()
+    const id = data.session?.user.id
+    if (!id) throw new Error('Agente sem login. Entre novamente.')
+    return id
+  }
+
+  async function closeJob(jobId: string, patch: Record<string, unknown>, what: string): Promise<void> {
+    // Só fecha se ainda estiver rodando: não sobrescreve um job cancelado pelo app.
+    const { error } = await client
+      .from('jobs')
+      .update({ ...patch, finished_at: now().toISOString() })
+      .eq('id', jobId)
+      .eq('status', 'running')
+    check(error, what)
+  }
+
+  return {
+    async login(email, password) {
+      const { error } = await client.auth.signInWithPassword({ email, password })
+      if (error) throw new Error(`Não consegui entrar: ${error.message}`)
+    },
+
+    async isLoggedIn() {
+      const { data } = await client.auth.getSession()
+      return data.session !== null
+    },
+
+    async upsertAgent(info) {
+      const id = await getAgentId()
+      const { error } = await client.from('agents').upsert(
+        {
+          id,
+          name: config.name,
+          location_id: config.locationId,
+          platform: info.platform,
+          version: info.version,
+          capabilities: info.capabilities,
+          presets: info.presets,
+          last_seen: now().toISOString(),
+        },
+        { onConflict: 'id' },
+      )
+      check(error, 'Não consegui registrar o agente')
+      return id
+    },
+
+    async presence() {
+      const id = await getAgentId()
+      const { error } = await client.from('agents').update({ last_seen: now().toISOString() }).eq('id', id)
+      check(error, 'Não consegui atualizar a presença')
+    },
+
+    async claim(caps) {
+      const id = await getAgentId()
+      const { data, error } = await client.rpc('claim_job', { p_agent: id, p_caps: caps })
+      check(error, 'Não consegui pegar um trabalho')
+      const rows = (data ?? []) as JobRow[]
+      return rows[0] ?? null
+    },
+
+    async heartbeat(jobId) {
+      const { data, error } = await client
+        .from('jobs')
+        .update({ heartbeat_at: now().toISOString() })
+        .eq('id', jobId)
+        .select('status')
+        .single()
+      check(error, 'Não consegui enviar o heartbeat')
+      return (data as { status: JobStatus }).status
+    },
+
+    finish: (jobId, result) => closeJob(jobId, { status: 'done', result }, 'Não consegui concluir o trabalho'),
+
+    fail: (jobId, error) => closeJob(jobId, { status: 'failed', error }, 'Não consegui registrar a falha'),
+
+    async requeueStale() {
+      const { data, error } = await client.rpc('requeue_stale_jobs')
+      check(error, 'Não consegui limpar a fila')
+      return typeof data === 'number' ? data : 0
+    },
+
+    async download(path) {
+      const { data, error } = await client.storage.from(BUCKET).download(path)
+      check(error, `Não consegui baixar ${path}`)
+      if (!data) throw new Error(`Não consegui baixar ${path}: arquivo vazio`)
+      return Buffer.from(await data.arrayBuffer())
+    },
+
+    async upload(path, data, contentType) {
+      const { error } = await client.storage.from(BUCKET).upload(path, data, { contentType, upsert: true })
+      check(error, `Não consegui enviar ${path}`)
+    },
+
+    async removeFiles(paths) {
+      if (paths.length === 0) return
+      const { error } = await client.storage.from(BUCKET).remove(paths)
+      check(error, 'Não consegui apagar arquivos')
+    },
+
+    async listOldOutputs(days) {
+      const uid = await userId()
+      const limit = now().getTime() - days * DAY_MS
+      const { data: folders, error } = await client.storage.from(BUCKET).list(uid)
+      check(error, 'Não consegui listar arquivos')
+      const old: string[] = []
+      for (const folder of folders ?? []) {
+        const dir = `${uid}/${folder.name}`
+        const { data: files, error: e2 } = await client.storage.from(BUCKET).list(dir)
+        check(e2, 'Não consegui listar arquivos')
+        for (const f of files ?? []) {
+          if (f.created_at && new Date(f.created_at).getTime() < limit) old.push(`${dir}/${f.name}`)
+        }
+      }
+      return old
+    },
+
+    onJobInserted(cb) {
+      const channel = client
+        .channel('agent-jobs')
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'jobs' }, (payload) =>
+          cb(payload.new as JobRow),
+        )
+        .subscribe()
+      return {
+        unsubscribe: () => {
+          void client.removeChannel(channel)
+        },
+      }
+    },
+  }
+}
