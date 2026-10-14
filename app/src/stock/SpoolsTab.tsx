@@ -1,11 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getDeviceLocation } from '../db/deviceLocation'
 import type { Filament, SpoolStatus } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { buttonCls, inputCls } from '../ui/fields'
 import { formatG, formatKg } from './format'
+import { SpoolActions } from './SpoolActions'
 import { SpoolForm } from './SpoolForm'
 import { duplicateCodes, isLowStock, type SpoolView } from './stock'
 import { useStock } from './useStock'
@@ -18,7 +19,7 @@ const STATUS_OPTIONS: { value: SpoolStatus; label: string }[] = [
 
 const countLabel = (n: number) => `${n} ${n === 1 ? 'rolo' : 'rolos'}`
 
-export function SpoolsTab({ actions }: { actions?: (v: SpoolView) => ReactNode }) {
+export function SpoolsTab() {
   const stock = useStock()
   const deviceLocationId = useLiveQuery(() => getDeviceLocation(), [])
   const [adding, setAdding] = useState(false)
@@ -113,7 +114,7 @@ export function SpoolsTab({ actions }: { actions?: (v: SpoolView) => ReactNode }
                   >
                     <div className="h-full bg-orange-500" style={{ width: `${pct}%` }} />
                   </div>
-                  {actions && <div className="mt-2">{actions(v)}</div>}
+                  {v.spool.status === 'active' && <div className="mt-2"><SpoolActions view={v} locations={locations} /></div>}
                 </li>
               )
             })}
