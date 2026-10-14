@@ -32,7 +32,8 @@ export function spoolRemaining(events: SpoolEvent[], now: number = Date.now()): 
   const base = live[baseIndex]
   let remaining = base.netG as number
   for (const e of live) {
-    if (e.kind === 'consume' && e.deltaG !== null && cmp(e, base) > 0) remaining -= e.deltaG
+    // Empate exato com a base conta como depois: cadastro + consumo no mesmo milissegundo não pode perder o consumo.
+    if (e.kind === 'consume' && e.deltaG !== null && cmp(e, base) >= 0) remaining -= e.deltaG
   }
   return remaining
 }

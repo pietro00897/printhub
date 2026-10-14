@@ -33,8 +33,8 @@ describe('parseGcodeText', () => {
     const r = parseGcodeText(ORCA_AD5X)
     expect(r.hours).toBeCloseTo(4 + 20 / 60 + 5 / 3600, 4)
     expect(r.materials).toEqual([
-      { grams: 12.34, type: 'PLA', colorHex: '#FFFFFF' },
-      { grams: 4.5, type: 'PETG', colorHex: '#FF0000' },
+      { grams: 12.34, type: 'PLA', colorHex: '#FFFFFF', tool: 0 },
+      { grams: 4.5, type: 'PETG', colorHex: '#FF0000', tool: 2 },
     ])
     expect(r.printerModel).toBe('Flashforge AD5X')
     expect(r.warnings).toEqual([])
@@ -43,7 +43,7 @@ describe('parseGcodeText', () => {
   test('Orca antigo e printer_settings_id com aspas', () => {
     const r = parseGcodeText(ORCA_OLD)
     expect(r.hours).toBeCloseTo(1 + 5 / 60, 4)
-    expect(r.materials).toEqual([{ grams: 20.5, type: 'PLA', colorHex: '#112233' }])
+    expect(r.materials).toEqual([{ grams: 20.5, type: 'PLA', colorHex: '#112233', tool: 0 }])
     expect(r.printerModel).toBe('Elegoo Neptune 4 Pro 0.4 nozzle')
   })
 
@@ -55,7 +55,12 @@ describe('parseGcodeText', () => {
     expect(r.warnings).toContain('grams-estimated-from-length')
   })
 
-  test('arquivo sem metadados retorna avisos, sem exceção', () => {
+  test('índice original da ferramenta sobrevive ao descarte de ferramentas com 0 g (Cura em metros também)', () => {
+  expect(parseGcodeText(ORCA_AD5X).materials.map((m) => m.tool)).toEqual([0, 2])
+  expect(parseGcodeText(';Filament used: 0m, 1.5m\n').materials.map((m) => m.tool)).toEqual([1])
+})
+
+test('arquivo sem metadados retorna avisos, sem exceção', () => {
     const r = parseGcodeText('G28\nG1 X10\n')
     expect(r.hours).toBeUndefined()
     expect(r.materials).toEqual([])

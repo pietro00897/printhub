@@ -48,21 +48,27 @@ function fromRow(r: JobRow): Job {
   }
 }
 
-async function insertJob(row: { id?: string; kind: Job['kind']; requires: string; payload: Job['payload'] }): Promise<Job> {
+export async function insertJob(row: { id?: string; kind: Job['kind']; requires: string; payload: Job['payload'] }): Promise<Job> {
   const { data, error } = await supabase.from('jobs').insert(row).select().single()
   if (error) throw new Error(error.message)
   return fromRow(data as JobRow)
 }
 
-export async function createSliceJob(file: File, payload: Omit<SlicePayload, 'inputPath' | 'fileName'>): Promise<Job> {
-  if (file.size > MAX_FILE_BYTES) throw new Error('Arquivo grande demais para fatiar pela nuvem (máx. 50 MB)')
+/** Sobe o arquivo para `job-files/<uid>/<id>/input.<ext>`; devolve o id e o caminho. */
+export async function uploadJobFile(file: Blob & { name?: string }, name: string = file.name ?? 'arquivo'): Promise<{ id: string; path: string }> {
   const { data: auth } = await supabase.auth.getSession()
   const uid = auth.session?.user.id
   if (!uid) throw new Error('Sem sessão ativa')
   const id = crypto.randomUUID()
-  const inputPath = `${uid}/${id}/input.${storageExt(file.name)}`
-  const { error: upError } = await supabase.storage.from('job-files').upload(inputPath, file, { upsert: true })
-  if (upError) throw new Error(upError.message)
+  const path = `${uid}/${id}/input.${storageExt(name)}`
+  const { error } = await supabase.storage.from('job-files').upload(path, file, { upsert: true })
+  if (error) throw new Error(error.message)
+  return { id, path }
+}
+
+export async function createSliceJob(file: File, payload: Omit<SlicePayload, 'inputPath' | 'fileName'>): Promise<Job> {
+  if (file.size > MAX_FILE_BYTES) throw new Error('Arquivo grande demais para fatiar pela nuvem (máx. 50 MB)')
+  const { id, path: inputPath } = await uploadJobFile(file)
   return insertJob({ id, kind: 'slice', requires: `slice:${payload.slicer}`, payload: { ...payload, inputPath, fileName: file.name } })
 }
 

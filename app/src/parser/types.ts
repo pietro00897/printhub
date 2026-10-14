@@ -1,4 +1,6 @@
 export interface ParsedMaterial {
+  /** Índice (base 0) da ferramenta/filamento no arquivo original, mesmo quando as anteriores foram descartadas por usar 0 g. */
+  tool?: number
   grams?: number
   type?: string
   colorHex?: string

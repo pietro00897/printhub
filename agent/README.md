@@ -38,6 +38,25 @@ No fatiador, exporte os perfis (máquina, processo e filamento) como `.json` par
 do `agent.json` (por exemplo `C:\PrintHub\perfis\orca` e `C:\PrintHub\perfis\orca-flashforge`). Reinicie o agente: os nomes
 aparecem no app, em Config → Agentes, e nos seletores de perfil.
 
+## Impressoras (Fase 3)
+
+Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as impressoras. O `printerId` é o id da impressora no app (Config → Impressoras):
+
+```json
+"printers": [
+  { "printerId": "seed-printer-ad5x", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SNMOMC...", "checkCode": "12345678" },
+  { "printerId": "seed-printer-n4pro", "driver": "moonraker", "host": "192.168.0.60", "apiKey": null }
+]
+```
+
+- **AD5X com firmware original (`flashforge`):** na tela da impressora, ative o **modo LAN** (Configurações → Rede). O **Check Code** e o **número de série** aparecem na mesma tela (ou em Sobre).
+  A AD5X tem home só de todos os eixos e aceita no máximo 265 °C no bico e 100 °C na mesa.
+- **AD5X com zMod ou Neptune 4 Pro (`moonraker`):** use o IP da impressora. Coloque `apiKey` só se o Moonraker exigir.
+  A luz usa por padrão `SET_LED LED=chamber_light WHITE=1/0`. Para trocar, use `"lightGcode": { "on": "...", "off": "..." }`. Com `"lightGcode": null`, o botão de luz some.
+  A câmera é detectada em `/server/webcams/list`. Para forçar, use `"camera": { "snapshotUrl": "...", "streamUrl": "..." }`.
+- O Check Code e a API key ficam **só** neste arquivo e nunca vão para a nuvem.
+- Para reduzir o tamanho das fotos ao vivo, o agente usa o `sharp`, se estiver instalado (`npm i sharp` na pasta do agente). Sem ele, as fotos grandes são puladas.
+
 ## Logs
 
 - Windows: pasta `logs\` ao lado do `agent.json` (menu da bandeja → Abrir pasta de logs).

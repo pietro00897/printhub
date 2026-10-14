@@ -10,12 +10,14 @@ import { ConnectedSlicePanel } from '../slice/SlicePanel'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { partFromParsed } from './record'
 
-export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput }: {
+export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectId }: {
   part: Part
   ctx: QuoteContext
   onSave: (p: Part) => void
   onCancel: () => void
   onAttachOutput?: (file: File) => Promise<void>
+  /** Quando vem de um projeto: o "Imprimir em…" do fatiamento marca esta peça como Imprimindo. */
+  projectId?: string
 }) {
   const [draft, setDraft] = useState<Part>(part)
   const [hoursText, setHoursText] = useState(part.printHours > 0 ? formatHours(part.printHours) : '')
@@ -90,6 +92,7 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput }: {
           printer={slicePrinter}
           onResult={(r) => applyParsed(r.parsed)}
           onAttachOutput={onAttachOutput}
+          printContext={projectId ? { projectId, partId: part.id } : undefined}
         />
       )}
       <div className="grid gap-3 md:grid-cols-2">

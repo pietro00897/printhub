@@ -18,7 +18,7 @@ jobs:
           cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - run: npm test -- --reporter=default --reporter=github-actions
       - run: npm run build
 
   cloud:
@@ -45,6 +45,6 @@ jobs:
           cache-dependency-path: agent/package-lock.json
       - run: npm ci
       - run: npm run lint
-      - run: npm test
+      - run: npm test -- --reporter=default --reporter=github-actions
       - run: npx tsc --noEmit
       - run: npm run build
