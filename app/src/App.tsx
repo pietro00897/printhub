@@ -9,12 +9,12 @@ import { useSession } from './app/useSession'
 import { supabase } from './cloud/supabase'
 import { db } from './db/db'
 import { ensureSeeds } from './db/seeds'
-import { FilamentsScreen } from './filaments/FilamentsScreen'
 import { ProjectScreen } from './project/ProjectScreen'
 import { ProjectsScreen } from './projects/ProjectsScreen'
 import { QuickQuoteScreen } from './quote/QuickQuoteScreen'
 import { QuotesScreen } from './quotes/QuotesScreen'
 import { SettingsScreen } from './settings/SettingsScreen'
+import { StockScreen } from './stock/StockScreen'
 import { createSupabaseRemote } from './sync/supabaseRemote'
 
 const remote = createSupabaseRemote(supabase)
@@ -53,7 +53,8 @@ export default function App() {
               <Route path="orcamentos" element={<QuotesScreen />} />
               <Route path="projetos" element={<ProjectsScreen />} />
               <Route path="projeto/:id" element={<ProjectScreen />} />
-              <Route path="filamentos" element={<FilamentsScreen />} />
+              <Route path="estoque" element={<StockScreen />} />
+              <Route path="filamentos" element={<Navigate to="/estoque?aba=catalogo" replace />} />
               <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
