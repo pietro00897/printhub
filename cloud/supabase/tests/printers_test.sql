@@ -1,6 +1,6 @@
 -- pgTAP: rode com `supabase test db`.
 begin;
-select plan(9);
+select plan(11);
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@test.local'),
@@ -42,6 +42,16 @@ reset role;
 select results_eq(
   $$select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'cams'$$,
   $$values (false, 2097152::bigint, array['image/jpeg']::text[])$$, 'bucket cams é privado, 2 MB e só image/jpeg');
+
+-- Realtime: o tópico precisa começar com `printer:<uid do usuário>:`.
+select ok(
+  exists (select 1 from pg_policies where schemaname = 'realtime' and tablename = 'messages' and cmd = 'SELECT'
+            and policyname like 'printer:%' and qual like '%auth.uid()%'),
+  'policy de leitura do broadcast confere o uid no tópico');
+select ok(
+  exists (select 1 from pg_policies where schemaname = 'realtime' and tablename = 'messages' and cmd = 'INSERT'
+            and policyname like 'printer:%' and with_check like '%auth.uid()%'),
+  'policy de envio do broadcast confere o uid no tópico');
 
 select * from finish();
 rollback;
