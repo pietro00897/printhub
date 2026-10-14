@@ -96,7 +96,7 @@ test('views só usam eventos do próprio rolo', () => {
   expect(buildSpoolViews([spool()], events)[0].remainingG).toBe(1000)
 })
 
-test('stockByFilament soma só rolos ativos', () => {
+test('stockByFilament soma só rolos ativos, mas lista filamentos só com rolos vazios/arquivados com 0', () => {
   const views = buildSpoolViews(
     [spool({ id: 'a' }), spool({ id: 'b', status: 'empty' }), spool({ id: 'c', filamentId: 'f2' }), spool({ id: 'd', status: 'active' })],
     [
@@ -107,6 +107,46 @@ test('stockByFilament soma só rolos ativos', () => {
   const m = stockByFilament(views)
   expect(m.get('f1')).toBe(900 + 1000)
   expect(m.get('f2')).toBe(500)
+})
+
+test('stockByFilament: filamento só com rolo vazio ou arquivado aparece com 0; sem rolos não aparece', () => {
+  const views = buildSpoolViews(
+    [spool({ id: 'a', filamentId: 'f1', status: 'empty' }), spool({ id: 'b', filamentId: 'f2', status: 'archived' })],
+    [{ ...create('2026-01-01'), spoolId: 'a' }, { ...create('2026-01-01'), spoolId: 'b' }],
+  )
+  const m = stockByFilament(views)
+  expect(m.get('f1')).toBe(0)
+  expect(m.get('f2')).toBe(0)
+  expect(m.has('f3')).toBe(false)
+})
+
+test('views sem base: inicial menos os consumos', () => {
+  const events = [consume('2026-01-02', 100), consume('2026-01-03', 50), { ...consume('2026-01-04', 500), deleted: true }]
+  expect(buildSpoolViews([spool()], events)[0].remainingG).toBe(850)
+})
+
+const NOW = Date.parse('2026-06-01T12:00:00.000Z')
+const future = (kind: 'weigh' | 'consume', netOrDelta: number) => {
+  const at = '2026-06-11T12:00:00.000Z' // relógio adiantado em 10 dias
+  return kind === 'weigh' ? weigh(at, netOrDelta) : consume(at, netOrDelta)
+}
+
+test('pesagem datada no futuro é limitada a agora e perde para pesagem local posterior', () => {
+  const bad = { ...future('weigh', 100), updatedAt: '2026-06-01T11:00:00.000Z' }
+  const events = [create('2026-05-01T00:00:00.000Z'), bad]
+  expect(spoolRemaining(events, NOW)).toBe(100)
+  const local = { ...weigh('2026-06-01T12:00:00.000Z', 800), updatedAt: '2026-06-01T12:00:00.000Z' }
+  expect(spoolRemaining([...events, local], NOW)).toBe(800)
+})
+
+test('pesagem no futuro não esconde o consumo local feito agora', () => {
+  const events = [create('2026-05-01T00:00:00.000Z'), future('weigh', 500), consume('2026-06-01T12:00:00.000Z', 30)]
+  expect(spoolRemaining(events, NOW)).toBe(470)
+})
+
+test('consumo no futuro conta como agora e não vira base de nada', () => {
+  const events = [create('2026-05-01T00:00:00.000Z'), future('consume', 40)]
+  expect(spoolRemaining(events, NOW)).toBe(960)
 })
 
 test('estoque baixo', () => {
@@ -122,7 +162,7 @@ const mk = (id: string, filamentId: string, locationId: string, remaining: numbe
 test('suggestAllocations prefere o local do aparelho e o menor restante', () => {
   const views = [mk('a', 'f1', 'l2', 100), mk('b', 'f1', 'l1', 800), mk('c', 'f1', 'l1', 300), mk('d', 'f1', 'l1', 0), mk('e', 'f1', 'l1', 50, 'empty')]
   const r = suggestAllocations([{ filamentId: 'f1', grams: 20 }], 3, views, 'l1')
-  expect(r).toEqual([{ filamentId: 'f1', grams: 60, spoolId: 'c' }])
+  expect(r).toEqual([{ filamentId: 'f1', grams: 60, spoolId: 'c', index: 0 }])
 })
 
 test('suggestAllocations usa outro local quando não há rolo no do aparelho', () => {
@@ -133,6 +173,6 @@ test('suggestAllocations usa outro local quando não há rolo no do aparelho', (
 
 test('suggestAllocations sem rolo e com gramas 0', () => {
   const views = [mk('a', 'f1', 'l1', 500)]
-  expect(suggestAllocations([{ filamentId: 'f2', grams: 10 }], 1, views, 'l1')).toEqual([{ filamentId: 'f2', grams: 10, spoolId: null }])
+  expect(suggestAllocations([{ filamentId: 'f2', grams: 10 }], 1, views, 'l1')).toEqual([{ filamentId: 'f2', grams: 10, spoolId: null, index: 0 }])
   expect(suggestAllocations([{ filamentId: 'f1', grams: 0 }], 2, views, 'l1')).toEqual([])
 })

@@ -1,6 +1,6 @@
 import { db as defaultDb, type PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
-import { newId } from '../domain/ids'
+import { newId, nowIso } from '../domain/ids'
 import type { Spool, SpoolEvent, SpoolEventKind, SpoolStatus } from '../domain/types'
 import { netFromGross, nextSpoolCode, type Allocation } from './stock'
 
@@ -14,8 +14,10 @@ export interface NewSpoolInput {
 }
 
 function blankEvent(spoolId: string, kind: SpoolEventKind, now: Date, extra: Partial<SpoolEvent>): SpoolEvent {
+  // `at` nunca passa do relógio de quem grava (um `at` no futuro dominaria a ordenação dos outros aparelhos)
+  const at = new Date(Math.min(now.getTime(), Date.now()))
   return {
-    id: newId(), updatedAt: '', deleted: false, spoolId, kind, at: now.toISOString(),
+    id: newId(), updatedAt: '', deleted: false, spoolId, kind, at: at.toISOString(),
     netG: null, deltaG: null, fromLocationId: null, toLocationId: null, projectId: null, partId: null, note: '',
     ...extra,
   }
@@ -99,16 +101,65 @@ export async function deductForPart(
   now: Date = new Date(),
   db: PrintHubDB = defaultDb,
 ): Promise<SpoolEvent[]> {
-  const out: SpoolEvent[] = []
-  for (const a of allocations) {
-    if (!a.spoolId || !(a.grams > 0)) continue
-    out.push(await consumeSpool(a.spoolId, a.grams, { projectId, partId, now }, db))
-  }
-  return out
+  const r = repos(db)
+  return db.transaction('rw', db.projects, db.spoolEvents, async () => {
+    // Estado atual do banco: a peça pode ter saído de "impressa" enquanto o diálogo estava aberto
+    const part = (await r.projects.get(projectId))?.parts.find((p) => p.id === partId)
+    if (!part || part.status !== 'printed') return []
+    const out: SpoolEvent[] = []
+    for (const [i, a] of allocations.entries()) {
+      if (!a.spoolId || !(a.grams > 0)) continue
+      // id determinístico: dois aparelhos descontando a mesma peça colapsam no LWW; regravar desfaz o estorno
+      const id = `consume:${projectId}:${partId}:${a.index ?? i}`
+      out.push(
+        await r.spoolEvents.save(
+          blankEvent(a.spoolId, 'consume', now, { id, deltaG: a.grams, projectId, partId }),
+        ),
+      )
+    }
+    return out
+  })
 }
 
 export async function revertPart(projectId: string, partId: string, db: PrintHubDB = defaultDb): Promise<number> {
   const events = await partDeductions(projectId, partId, db)
   for (const e of events) await repos(db).spoolEvents.remove(e.id)
   return events.length
+}
+
+// Exclui o rolo e o histórico dele numa transação só
+export async function deleteSpool(spoolId: string, db: PrintHubDB = defaultDb): Promise<void> {
+  const r = repos(db)
+  await db.transaction('rw', db.spools, db.spoolEvents, async () => {
+    await r.spools.remove(spoolId)
+    for (const e of (await r.spoolEvents.list()).filter((x) => x.spoolId === spoolId)) await r.spoolEvents.remove(e.id)
+  })
+}
+
+// Muda o peso inicial. Sem pesagem/ajuste depois do cadastro, o evento create acompanha (o restante muda);
+// com pesagem/ajuste, só o campo muda (afeta apenas o percentual).
+export async function setInitialNetG(spoolId: string, netG: number, db: PrintHubDB = defaultDb): Promise<void> {
+  const r = repos(db)
+  await db.transaction('rw', db.spools, db.spoolEvents, async () => {
+    const spool = await r.spools.update(spoolId, (s) => (s.initialNetG === netG ? s : { ...s, initialNetG: netG }))
+    if (!spool) return
+    const events = (await r.spoolEvents.list()).filter((e) => e.spoolId === spoolId)
+    const create = events.find((e) => e.kind === 'create')
+    if (!create) return
+    const rebased = events.some((e) => (e.kind === 'weigh' || e.kind === 'adjust') && Date.parse(e.at) >= Date.parse(create.at))
+    if (!rebased && create.netG !== netG) await r.spoolEvents.update(create.id, (e) => ({ ...e, netG }))
+  })
+}
+
+// Troca a ordem de dois locais atomicamente (as duas linhas ou nenhuma)
+export async function swapLocationOrder(aId: string, bId: string, db: PrintHubDB = defaultDb): Promise<void> {
+  await db.transaction('rw', db.locations, async () => {
+    const [a, b] = await Promise.all([db.locations.get(aId), db.locations.get(bId)])
+    if (!a || !b || a.deleted || b.deleted) return
+    const updatedAt = nowIso()
+    await db.locations.bulkPut([
+      { ...a, order: b.order, updatedAt, dirty: 1 },
+      { ...b, order: a.order, updatedAt, dirty: 1 },
+    ])
+  })
 }
