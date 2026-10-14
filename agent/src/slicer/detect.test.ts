@@ -12,6 +12,7 @@ const config: AgentConfig = {
     'orca-flashforge': { exe: '/f/ff', profilesDir: '/p/ff' },
   },
   market: { amazon: true, shopee: false, browser: 'chromium' },
+  printers: [],
 }
 
 function deps(over: Partial<DetectDeps> = {}): { d: DetectDeps; warns: string[]; execs: string[][] } {

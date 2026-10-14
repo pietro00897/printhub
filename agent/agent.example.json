@@ -7,5 +7,9 @@
     "orca": { "exe": "C:\\Program Files\\OrcaSlicer\\orca-slicer.exe", "profilesDir": "C:\\PrintHub\\perfis\\orca" },
     "orca-flashforge": { "exe": "C:\\Program Files\\Orca-Flashforge\\orca-flashforge.exe", "profilesDir": "C:\\PrintHub\\perfis\\orca-flashforge" }
   },
-  "market": { "amazon": true, "shopee": true, "browser": "msedge" }
+  "market": { "amazon": true, "shopee": true, "browser": "msedge" },
+  "printers": [
+    { "printerId": "seed-printer-ad5x", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SEU-SERIAL", "checkCode": "SEU-CHECK-CODE" },
+    { "printerId": "seed-printer-n4pro", "driver": "moonraker", "host": "192.168.0.60", "apiKey": null, "camera": { "snapshotUrl": null, "streamUrl": null } }
+  ]
 }

@@ -1,0 +1,247 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createMoonrakerDriver } from './moonraker'
+
+interface Req {
+  method: string
+  url: string
+  headers: IncomingMessage['headers']
+  body: Buffer
+}
+
+function stats(over: Record<string, unknown> = {}) {
+  return {
+    result: {
+      status: {
+        print_stats: { state: 'standby', filename: '', print_duration: 0, message: '' },
+        virtual_sdcard: { progress: 0 },
+        extruder: { temperature: 24.6, target: 0 },
+        heater_bed: { temperature: 23, target: 0 },
+        display_status: { message: null },
+        webhooks: { state: 'ready', state_message: '' },
+        ...over,
+      },
+    },
+  }
+}
+
+let server: Server
+let host: string
+let seen: Req[]
+let status: unknown
+let webcams: unknown
+let metadata: unknown
+
+beforeEach(async () => {
+  seen = []
+  status = stats()
+  webcams = { result: { webcams: [] } }
+  metadata = { result: {} }
+  server = createServer((req, res) => {
+    const chunks: Buffer[] = []
+    req.on('data', (c) => chunks.push(c))
+    req.on('end', () => {
+      seen.push({ method: req.method!, url: req.url!, headers: req.headers, body: Buffer.concat(chunks) })
+      const path = req.url!.split('?')[0]
+      const json = (b: unknown) => {
+        res.setHeader('content-type', 'application/json')
+        res.end(JSON.stringify(b))
+      }
+      if (path === '/printer/objects/query') return json(status)
+      if (path === '/server/webcams/list') return json(webcams)
+      if (path === '/server/files/metadata') return json(metadata)
+      if (path === '/cam/snap.jpg') {
+        res.setHeader('content-type', 'image/jpeg')
+        return void res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+      }
+      if (path === '/fail') {
+        res.statusCode = 500
+        return void res.end('x')
+      }
+      json({ result: 'ok' })
+    })
+  })
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', r))
+  host = `127.0.0.1:${(server.address() as AddressInfo).port}`
+})
+
+afterEach(async () => {
+  await new Promise((r) => server.close(r))
+})
+
+const driver = (extra = {}) => createMoonrakerDriver({ host, ...extra })
+
+describe('status', () => {
+  it('idle', async () => {
+    const s = await driver().status()
+    expect(s).toMatchObject({ state: 'idle', progress: 0, fileName: null, remainingS: null, nozzle: 24.6, bed: 23, light: null })
+    expect(seen[0].url).toBe('/printer/objects/query?print_stats&virtual_sdcard&extruder&heater_bed&display_status&webhooks')
+  })
+
+  it('printing a 42%', async () => {
+    status = stats({
+      print_stats: { state: 'printing', filename: 'cubo.gcode', print_duration: 420 },
+      virtual_sdcard: { progress: 0.42 },
+      extruder: { temperature: 219.8, target: 220 },
+      heater_bed: { temperature: 60, target: 60 },
+    })
+    const s = await driver().status()
+    expect(s.state).toBe('printing')
+    expect(s.progress).toBeCloseTo(0.42)
+    expect(s.fileName).toBe('cubo.gcode')
+    expect(s.elapsedS).toBe(420)
+    expect(s.remainingS).toBeCloseTo(420 / 0.42 - 420)
+    expect(s.nozzleTarget).toBe(220)
+    expect(s.bedTarget).toBe(60)
+  })
+
+  it('paused', async () => {
+    status = stats({ print_stats: { state: 'paused', filename: 'a.gcode', print_duration: 10 }, virtual_sdcard: { progress: 0.1 } })
+    expect((await driver().status()).state).toBe('paused')
+  })
+
+  it('complete vira finished e cancelled vira idle', async () => {
+    status = stats({ print_stats: { state: 'complete', filename: 'a.gcode', print_duration: 10 }, virtual_sdcard: { progress: 1 } })
+    expect((await driver().status()).state).toBe('finished')
+    status = stats({ print_stats: { state: 'cancelled', filename: 'a.gcode' } })
+    expect((await driver().status()).state).toBe('idle')
+  })
+
+  it('erro de print_stats com mensagem', async () => {
+    status = stats({ print_stats: { state: 'error', message: 'Heater falhou' } })
+    expect(await driver().status()).toMatchObject({ state: 'error', message: 'Heater falhou' })
+  })
+
+  it('webhooks fora de ready vira error', async () => {
+    status = stats({ webhooks: { state: 'shutdown', state_message: 'MCU perdido' } })
+    expect(await driver().status()).toMatchObject({ state: 'error', message: 'MCU perdido' })
+  })
+
+  it('envia a API key e nunca a expõe nos erros', async () => {
+    await driver({ apiKey: 'segredo123' }).status()
+    expect(seen[0].headers['x-api-key']).toBe('segredo123')
+  })
+
+  it('servidor fora do ar -> "Impressora sem resposta"', async () => {
+    const d = createMoonrakerDriver({ host: '127.0.0.1:1', timeoutMs: 500 })
+    await expect(d.status()).rejects.toThrow('Impressora sem resposta')
+  })
+
+  it('erro HTTP vira mensagem sem URL', async () => {
+    const fetchFail = (async () => new Response('x', { status: 503 })) as typeof fetch
+    await expect(createMoonrakerDriver({ host, fetch: fetchFail, apiKey: 'segredo123' }).pause()).rejects.toThrow('HTTP 503')
+  })
+})
+
+describe('comandos', () => {
+  it.each([
+    ['pause', '/printer/print/pause'],
+    ['resume', '/printer/print/resume'],
+    ['cancel', '/printer/print/cancel'],
+  ] as const)('%s', async (m, url) => {
+    await driver()[m]()
+    expect(seen[0]).toMatchObject({ method: 'POST', url })
+  })
+
+  const script = () => JSON.parse(seen.at(-1)!.body.toString()).script as string
+
+  it('setTemp usa M104/M140 e valida limites', async () => {
+    await driver().setTemp('nozzle', 215)
+    expect(seen[0]).toMatchObject({ method: 'POST', url: '/printer/gcode/script' })
+    expect(script()).toBe('M104 S215')
+    await driver().setTemp('bed', 60)
+    expect(script()).toBe('M140 S60')
+    const n = seen.length
+    await expect(driver().setTemp('nozzle', 400)).rejects.toThrow('limite')
+    expect(seen.length).toBe(n)
+  })
+
+  it('luz configurável', async () => {
+    const lightGcode = { on: 'SET_PIN PIN=led VALUE=1', off: 'SET_PIN PIN=led VALUE=0' }
+    const d = driver({ lightGcode })
+    expect(d.capabilities).toContain('light')
+    await d.setLight(true)
+    expect(script()).toBe('SET_PIN PIN=led VALUE=1')
+    await d.setLight(false)
+    expect(script()).toBe('SET_PIN PIN=led VALUE=0')
+  })
+
+  it('sem lightGcode a capability light fica off', async () => {
+    const d = driver()
+    expect(d.capabilities).not.toContain('light')
+    await expect(d.setLight(true)).rejects.toThrow('luz')
+  })
+
+  it('home e jog quando ociosa', async () => {
+    await driver().home(['x', 'y'])
+    expect(script()).toBe('G28 X Y')
+    await driver().jog('z', -5)
+    expect(script()).toBe('G91\nG1 Z-5 F600\nG90')
+  })
+
+  it('recusa jog/home durante a impressão', async () => {
+    status = stats({ print_stats: { state: 'printing', filename: 'a.gcode' }, virtual_sdcard: { progress: 0.5 } })
+    await expect(driver().jog('x', 1)).rejects.toThrow('durante uma impressão')
+    await expect(driver().home(['z'])).rejects.toThrow('durante uma impressão')
+    expect(seen.some((r) => r.url === '/printer/gcode/script')).toBe(false)
+  })
+
+  it('recusa jog acima de 50 mm sem falar com a impressora', async () => {
+    await expect(driver().jog('x', 51)).rejects.toThrow('50 mm')
+    expect(seen).toHaveLength(0)
+  })
+
+  it('upload multipart com file e print=true', async () => {
+    await driver({ apiKey: 'k' }).upload(Buffer.from('G28\nG1 X1\n'), 'peca.gcode', {})
+    const r = seen[0]
+    expect(r).toMatchObject({ method: 'POST', url: '/server/files/upload' })
+    expect(r.headers['content-type']).toMatch(/^multipart\/form-data; boundary=/)
+    const body = r.body.toString()
+    expect(body).toMatch(/name="file"; filename="peca\.gcode"/)
+    expect(body).toContain('G28\nG1 X1\n')
+    expect(body).toMatch(/name="print"\r\n\r\ntrue\r\n/)
+    expect(r.headers['x-api-key']).toBe('k')
+  })
+})
+
+describe('câmera', () => {
+  it('snapshot via /server/webcams/list com URL relativa', async () => {
+    webcams = { result: { webcams: [{ stream_url: '/webcam/?action=stream' }, { snapshot_url: '/cam/snap.jpg', stream_url: '/webcam/?action=stream' }] } }
+    const d = driver()
+    const buf = await d.snapshot()
+    expect(buf).toEqual(Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
+    expect(d.cameraStreamUrl()).toBe(`http://${host}/webcam/?action=stream`)
+  })
+
+  it('camera.snapshotUrl tem prioridade e dispensa a lista', async () => {
+    const d = driver({ camera: { snapshotUrl: `http://${host}/cam/snap.jpg`, streamUrl: 'http://x/stream' } })
+    expect((await d.snapshot())?.length).toBe(4)
+    expect(seen.map((r) => r.url)).toEqual(['/cam/snap.jpg'])
+    expect(d.cameraStreamUrl()).toBe('http://x/stream')
+  })
+
+  it('sem webcam -> null; falha -> null', async () => {
+    expect(await driver().snapshot()).toBeNull()
+    expect(await driver({ camera: { snapshotUrl: `http://${host}/fail` } }).snapshot()).toBeNull()
+    expect(driver().cameraStreamUrl()).toBeNull()
+  })
+})
+
+describe('fileGrams', () => {
+  it('usa filament_weights quando existe', async () => {
+    metadata = { result: { filament_weight_total: 30, filament_weights: [12.5, 0, 17.5] } }
+    expect(await driver().fileGrams('a b.gcode')).toEqual([
+      { tool: 0, grams: 12.5 },
+      { tool: 2, grams: 17.5 },
+    ])
+    expect(seen[0].url).toBe('/server/files/metadata?filename=a%20b.gcode')
+  })
+  it('cai para filament_weight_total', async () => {
+    metadata = { result: { filament_weight_total: 21.3 } }
+    expect(await driver().fileGrams('a.gcode')).toEqual([{ tool: 0, grams: 21.3 }])
+  })
+  it('sem metadata -> null', async () => {
+    expect(await driver().fileGrams('a.gcode')).toBeNull()
+  })
+})

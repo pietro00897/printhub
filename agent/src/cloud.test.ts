@@ -11,6 +11,7 @@ const config: AgentConfig = {
   supabaseAnonKey: 'k',
   slicers: {},
   market: { amazon: true, shopee: true, browser: 'chromium' },
+  printers: [],
 }
 const storage: SessionStorage = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
 const NOW = new Date('2026-10-14T12:00:00Z')
