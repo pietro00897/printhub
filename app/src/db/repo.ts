@@ -61,6 +61,9 @@ export function repos(db: PrintHubDB) {
     quotes: createRepo(db.quotes),
     marketSearches: createRepo(db.marketSearches),
     projects: createRepo(db.projects),
+    locations: createRepo(db.locations),
+    spools: createRepo(db.spools),
+    spoolEvents: createRepo(db.spoolEvents),
   }
 }
 
