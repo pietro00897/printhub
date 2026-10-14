@@ -176,3 +176,9 @@ test('suggestAllocations sem rolo e com gramas 0', () => {
   expect(suggestAllocations([{ filamentId: 'f2', grams: 10 }], 1, views, 'l1')).toEqual([{ filamentId: 'f2', grams: 10, spoolId: null, index: 0 }])
   expect(suggestAllocations([{ filamentId: 'f1', grams: 0 }], 2, views, 'l1')).toEqual([])
 })
+
+test('consumo no mesmo milissegundo do cadastro conta', () => {
+  const t = '2026-01-01T00:00:00.000Z'
+  expect(spoolRemaining([create(t), consume(t, 900)])).toBe(100)
+  expect(spoolRemaining([consume(t, 900), create(t)])).toBe(100)
+})
