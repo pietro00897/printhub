@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs'
 import type { Cloud } from '../cloud'
-import { createAiSettings, type AiSettings } from '../ai/aiSettings'
+import { createAiSettings, createFileStore, type AiSettings } from '../ai/aiSettings'
 import { createAlerts } from '../ai/alerts'
 import { createDetector, type Detector } from '../ai/detector'
 import { createNtfy, type Ntfy } from '../ai/ntfy'
@@ -40,6 +40,8 @@ export interface RuntimeAi {
   /** Caminho resolvido do modelo (`<baseDir>/models/failure.onnx` por padrão). */
   modelPath: string
   supabaseUrl: string
+  /** Onde guardar a última configuração boa da IA (`<baseDir>/ai-settings.json`). */
+  settingsFile?: string
   // injetáveis nos testes
   settings?: AiSettings
   ntfy?: Ntfy
@@ -99,6 +101,15 @@ function modelProvider(ai: RuntimeAi, log: Pick<Logger, 'warn'>, now: () => numb
       raw = null
       loaded = null
     },
+    /** Inferência travada: descarta o detector (e o worker) e a fila; o próximo `get()` carrega de novo. */
+    recycle() {
+      log.warn('Reiniciando o detector da IA.')
+      raw?.close()
+      raw = null
+      loaded = null
+      failedAt = 0
+      queue = Promise.resolve()
+    },
   }
 }
 
@@ -106,7 +117,7 @@ type RuntimeCloud = Pick<
   Cloud,
   | 'claim' | 'heartbeat' | 'finish' | 'fail' | 'release' | 'download' | 'removeFiles' | 'onJobInserted'
   | 'upsertPrinterStatus' | 'updateAgentPrinters' | 'userId' | 'insertHistory' | 'uploadSnapshot' | 'broadcast' | 'onBroadcast'
-  | 'fetchRecords' | 'uploadAlertSnapshot' | 'insertAlert' | 'getAlertStatus' | 'updateAlert'
+  | 'fetchRecords' | 'uploadAlertSnapshot' | 'insertAlert' | 'getAlertStatus' | 'updateAlert' | 'listOpenAlerts'
 >
 
 export function createPrinterRuntime(
@@ -150,7 +161,7 @@ export function createPrinterRuntime(
     log,
   })
   const aiOn = ai !== undefined && ai.config.enabled
-  const settings = aiOn ? (ai.settings ?? createAiSettings({ cloud, log })) : null
+  const settings = aiOn ? (ai.settings ?? createAiSettings({ cloud, log, store: ai.settingsFile ? createFileStore(ai.settingsFile) : undefined })) : null
   const ntfy = aiOn ? (ai.ntfy ?? createNtfy({ log })) : null
   const models = aiOn ? modelProvider(ai, log, Date.now) : null
   const watchers: Watcher[] = []
@@ -171,6 +182,7 @@ export function createPrinterRuntime(
           settings,
           alerts,
           detector: () => models.get(),
+          recycleDetector: () => models.recycle(),
           log,
           intervalMs: ai.config.intervalS * 1000,
         }),

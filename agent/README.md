@@ -80,7 +80,7 @@ Um arquivo por dia (`agent-AAAA-MM-DD.log`), mantidos por 7 dias.
 ```bash
 npm ci
 npm test && npx tsc --noEmit && npx oxlint
-npm run build                           # dist/agent.mjs
+npm run build                           # dist/agent.mjs + dist/detectorWorker.mjs (worker da IA; sempre juntos)
 node scripts/package-win.mjs --dry-run  # monta a pasta sem baixar o Node
 bash scripts/package-pi.sh              # dist/printhub-agent-pi.tar.gz
 ```

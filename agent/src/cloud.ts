@@ -72,6 +72,8 @@ export interface AlertInsert {
   printer_id: string
   score: number
   snapshot_path: string | null
+  /** Arquivo em impressão quando o alerta abriu (o ntfy manda no job de pausa). */
+  file_name: string | null
   /** SHA-256 (hex) do token de ação; o token em si nunca sai do agente a não ser no ntfy. */
   action_token_hash: string
 }
@@ -127,6 +129,8 @@ export interface Cloud {
   insertAlert(row: AlertInsert): Promise<void>
   /** null se o alerta não existe (mais). */
   getAlertStatus(alertId: string): Promise<AlertStatus | null>
+  /** Alertas ainda `open` desta impressora (para limpar os órfãos). */
+  listOpenAlerts(printerId: string): Promise<Array<{ id: string; created_at: string }>>
   /** Só atualiza se o status atual estiver em `from` (não atropela uma resposta do app/ntfy). */
   updateAlert(alertId: string, patch: AlertPatch, from: AlertStatus[]): Promise<void>
   /** Envia um evento pelo canal privado (ex.: `printer:<id>`). */
@@ -380,11 +384,19 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
       return data ? (data as { status: AlertStatus }).status : null
     },
 
+    async listOpenAlerts(printerId) {
+      const { data, error } = await client.from('ai_alerts').select('id, created_at').eq('printer_id', printerId).eq('status', 'open')
+      check(error, 'Não consegui listar os alertas abertos')
+      return (data ?? []) as Array<{ id: string; created_at: string }>
+    },
+
     async updateAlert(alertId, patch, from) {
       const { error } = await client
         .from('ai_alerts')
         .update({
           ...patch,
+          // reabrir (a pausa pedida pelo ntfy não aconteceu) limpa quem resolveu
+          ...(patch.status === 'open' ? { resolved_by: null } : {}),
           resolved_at: patch.status === 'open' ? null : now().toISOString(),
           // o token só serve enquanto o alerta está aberto
           action_token_hash: null,

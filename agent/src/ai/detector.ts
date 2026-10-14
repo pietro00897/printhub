@@ -1,71 +1,101 @@
-import { postprocess, type Detection } from './postprocess'
-import { MODEL_SIZE, preprocess } from './preprocess'
+import { createInlineDetector, type DetectResult, type Detector, type OrtLike } from './detectorCore'
+import type { WorkerRequest, WorkerResponse } from './workerProtocol'
 
-/** Subconjunto do `onnxruntime-node` que usamos (permite injetar um falso nos testes). */
-export interface OrtTensorLike {
-  readonly data: ArrayLike<number>
-  readonly dims: readonly number[]
-}
-export interface OrtSessionLike {
-  readonly inputNames: readonly string[]
-  readonly outputNames: readonly string[]
-  run(feeds: Record<string, unknown>): Promise<Record<string, OrtTensorLike>>
-}
-export interface OrtLike {
-  InferenceSession: {
-    create(path: string, options?: Record<string, unknown>): Promise<OrtSessionLike>
-  }
-  Tensor: new (type: 'float32', data: Float32Array, dims: number[]) => unknown
-}
+export type { DetectResult, Detector, OrtLike, OrtSessionLike, OrtTensorLike } from './detectorCore'
 
-export interface DetectResult {
-  /** min(1, Σ conf das detecções) */
-  score: number
-  detections: Detection[]
-}
-
-export interface Detector {
-  detect(jpeg: Buffer): Promise<DetectResult>
-  close(): void
+/** O que usamos do `Worker` (permite um falso nos testes). */
+export interface WorkerLike {
+  postMessage(msg: WorkerRequest): void
+  on(event: 'message', cb: (msg: WorkerResponse) => void): unknown
+  on(event: 'error', cb: (err: Error) => void): unknown
+  on(event: 'exit', cb: (code: number) => void): unknown
+  terminate(): Promise<number> | void
 }
 
 export interface CreateDetectorOptions {
   modelPath: string
   threads?: number
+  /**
+   * Roda tudo na thread atual (testes). Sem isto, decodificar o JPEG e inferir acontecem num `worker_threads`,
+   * para não travar o ciclo principal do agente (monitor, jobs, bandeja).
+   */
+  inline?: boolean
+  /** Runtime falso: só vale na thread atual, então implica `inline`. */
   ort?: OrtLike
+  /** Arquivo do worker. Padrão: `detectorWorker.mjs` ao lado do `agent.mjs` empacotado. */
+  workerUrl?: URL
+  createWorker?: () => WorkerLike
 }
 
 export async function createDetector(opts: CreateDetectorOptions): Promise<Detector> {
-  // Import dinâmico: se o binário nativo não carregar, só a IA fica indisponível (o agente sobe).
-  const ort = opts.ort ?? ((await import('onnxruntime-node')) as unknown as OrtLike)
-  const session = await ort.InferenceSession.create(opts.modelPath, {
-    intraOpNumThreads: opts.threads ?? 2,
-    graphOptimizationLevel: 'all',
-  })
-  const inputName = session.inputNames[0]
-  if (!inputName) throw new Error('Modelo inválido: sem entrada')
-  const boxesName = session.outputNames.includes('boxes') ? 'boxes' : session.outputNames[0]
-  const confsName = session.outputNames.includes('confs') ? 'confs' : session.outputNames[1]
-  if (!boxesName || !confsName) throw new Error('Modelo inválido: esperava as saídas boxes e confs')
+  if (opts.inline || opts.ort) return createInlineDetector(opts)
+  return createWorkerDetector(opts)
+}
 
-  // Reaproveitado a cada frame (3·416·416 floats ≈ 2 MB).
-  const input = new Float32Array(3 * MODEL_SIZE * MODEL_SIZE)
+async function defaultWorker(url: URL): Promise<WorkerLike> {
+  // Import dinâmico: só quem usa o worker paga.
+  const { Worker: W } = await import('node:worker_threads')
+  return new W(url) as unknown as WorkerLike
+}
+
+async function createWorkerDetector(opts: CreateDetectorOptions): Promise<Detector> {
+  const worker = opts.createWorker
+    ? opts.createWorker()
+    : await defaultWorker(opts.workerUrl ?? new URL('./detectorWorker.mjs', import.meta.url))
+  const pending = new Map<number, { resolve: (r: DetectResult) => void; reject: (e: Error) => void }>()
+  let nextId = 1
+  let dead: Error | null = null
+  let settleInit: { resolve: () => void; reject: (e: Error) => void } | null = null
+
+  const fail = (e: Error): void => {
+    dead ??= e
+    settleInit?.reject(e)
+    settleInit = null
+    for (const p of pending.values()) p.reject(e)
+    pending.clear()
+  }
+
+  worker.on('message', (m) => {
+    if (m.type === 'ready') {
+      settleInit?.resolve()
+      settleInit = null
+    } else if (m.type === 'initError') {
+      fail(new Error(m.message))
+    } else if (m.type === 'result') {
+      const p = pending.get(m.id)
+      pending.delete(m.id)
+      p?.resolve({ score: m.score, detections: m.detections })
+    } else if (m.type === 'failure') {
+      const p = pending.get(m.id)
+      pending.delete(m.id)
+      p?.reject(new Error(m.message))
+    }
+  })
+  worker.on('error', (e) => fail(e instanceof Error ? e : new Error(String(e))))
+  worker.on('exit', (code) => fail(new Error(`O processo da IA encerrou (código ${code})`)))
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      settleInit = { resolve, reject }
+      worker.postMessage({ type: 'init', modelPath: opts.modelPath, threads: opts.threads })
+    })
+  } catch (e) {
+    void worker.terminate()
+    throw e
+  }
 
   return {
-    async detect(jpeg) {
-      preprocess(jpeg, MODEL_SIZE, input)
-      const out = await session.run({ [inputName]: new ort.Tensor('float32', input, [1, 3, MODEL_SIZE, MODEL_SIZE]) })
-      const boxes = out[boxesName]
-      const confs = out[confsName]
-      if (!boxes || !confs) throw new Error('Saída do modelo inesperada')
-      const detections = postprocess(boxes.data, confs.data)
-      let sum = 0
-      for (const d of detections) sum += d.conf
-      return { score: Math.min(1, sum), detections }
+    detect(jpeg) {
+      if (dead) return Promise.reject(dead)
+      const id = nextId++
+      return new Promise<DetectResult>((resolve, reject) => {
+        pending.set(id, { resolve, reject })
+        worker.postMessage({ type: 'detect', id, jpeg })
+      })
     },
     close() {
-      const s = session as { release?: () => Promise<void> }
-      void s.release?.().catch(() => {})
+      fail(new Error('Detector encerrado'))
+      void worker.terminate()
     },
   }
 }

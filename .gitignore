@@ -1,5 +1,6 @@
 node_modules/
 dist/
+agent/.tmp-worker-*/
 .env.local
 app/src-tauri/target/
 app/android/.gradle/
