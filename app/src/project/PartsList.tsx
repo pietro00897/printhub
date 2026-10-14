@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatHours } from '../domain/duration'
 import { formatBRL } from '../domain/money'
-import { PART_STATUS_LABELS, type Part, type PartStatus, type ProjectBreakdown } from '../domain/types'
+import { PART_STATUS_LABELS, type FileRef, type Part, type PartStatus, type ProjectBreakdown } from '../domain/types'
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { PartForm } from './PartForm'
@@ -11,6 +11,8 @@ export function PartsList(props: {
   parts: Part[]
   ctx: QuoteContext
   breakdown: ProjectBreakdown | null
+  files: FileRef[]
+  onAttach: (partId: string, files: File[]) => void
   onChange: (parts: Part[]) => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
@@ -77,6 +79,24 @@ export function PartsList(props: {
                     +1 reimpressão
                   </button>
                 )}
+                <span className="text-sm text-zinc-500">
+                  {props.files.filter((f) => f.partId === part.id).length} anexo(s)
+                </span>
+                <label className={`${secondaryButtonCls} cursor-pointer`}>
+                  Anexar
+                  <input
+                    type="file"
+                    hidden
+                    multiple
+                    aria-label={`Anexar arquivo a ${part.name}`}
+                    accept=".stl,.3mf,.obj,.gcode,.gco,.gx,image/*"
+                    onChange={(e) => {
+                      const picked = Array.from(e.target.files ?? [])
+                      e.target.value = ''
+                      if (picked.length) props.onAttach(part.id, picked)
+                    }}
+                  />
+                </label>
                 <button type="button" className={secondaryButtonCls} onClick={() => setEditing(part.id)}>Editar</button>
                 {confirming === part.id ? (
                   <>

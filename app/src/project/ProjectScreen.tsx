@@ -1,12 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useSync } from '../app/syncContext'
+import { getDeviceId } from '../db/device'
 import { repo } from '../db/repo'
 import { PROJECT_STATUS_LABELS, FROZEN_PROJECT_STATUSES, type Project, type ProjectStatus } from '../domain/types'
 import { removeProjectFiles } from '../files/fileStore'
 import { useQuoteContext } from '../quote/useQuoteContext'
 import { Field, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { FilesGallery, type PartUpload } from './FilesGallery'
 import { PartsList } from './PartsList'
 import { ProjectSummary } from './ProjectSummary'
 import { projectBreakdown, setProjectStatus } from './record'
@@ -37,8 +39,11 @@ export function ProjectScreen() {
   const { requestSync } = useSync()
   const navigate = useNavigate()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [deviceId, setDeviceId] = useState<string | null>(null)
+  const [partUpload, setPartUpload] = useState<PartUpload | null>(null)
+  useEffect(() => { void getDeviceId().then(setDeviceId) }, [])
 
-  if (project === undefined || !ctx) return <p>Carregando…</p>
+  if (project === undefined || !ctx || !deviceId) return <p>Carregando…</p>
   if (project === null) return <p>Projeto não encontrado.</p>
 
   const save = (next: Project) => {
@@ -83,9 +88,18 @@ export function ProjectScreen() {
       )}
 
       <fieldset disabled={frozen} className="space-y-4">
-        <PartsList parts={project.parts} ctx={ctx} breakdown={breakdown} onChange={(parts) => save({ ...project, parts })} />
+        <PartsList
+          parts={project.parts}
+          ctx={ctx}
+          breakdown={breakdown}
+          files={project.files}
+          onAttach={(partId, files) => setPartUpload({ nonce: Date.now(), partId, files })}
+          onChange={(parts) => save({ ...project, parts })}
+        />
         <ProjectSummary project={project} ctx={ctx} breakdown={breakdown} frozen={frozen} onChange={save} />
       </fieldset>
+
+      <FilesGallery project={project} deviceId={deviceId} disabled={frozen} ctx={ctx} partUpload={partUpload} onChange={save} />
 
       <div className="flex flex-wrap items-center gap-2">
         {project.quoteId && (
