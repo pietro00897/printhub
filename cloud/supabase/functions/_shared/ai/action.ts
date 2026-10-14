@@ -1,10 +1,13 @@
 // Ação de um alerta de IA vinda dos botões do ntfy. Pura: toda E/S entra por `deps`.
 export const ALERT_TTL_MS = 2 * 60 * 60 * 1000
+export const MAX_BODY_BYTES = 2048
 
 export interface AlertRow {
   id: string
   ownerId: string
   printerId: string
+  /** Arquivo impresso quando o alerta abriu (guarda contra pausar outra impressão). */
+  fileName: string | null
   status: string
   createdAt: string
   actionTokenHash: string | null
@@ -21,7 +24,7 @@ export interface AiActionDeps {
   findAlert(id: string): Promise<AlertRow | null>
   /** Atualiza só se o alerta ainda casar com `expect`. Retorna false se ninguém foi atualizado. */
   markAlert(id: string, patch: AlertPatch, expect: { status: string; actionTokenHash: string | null }): Promise<boolean>
-  createPauseJob(ownerId: string, printerId: string): Promise<void>
+  createPauseJob(ownerId: string, printerId: string, fileName: string | null): Promise<void>
   now(): Date
 }
 
@@ -46,7 +49,18 @@ const text = (body: string, status: number) =>
 
 export async function handleAiAction(req: Request, deps: AiActionDeps): Promise<Response> {
   if (req.method !== 'POST') return text('Método não permitido', 405)
-  const body = (await req.json().catch(() => null)) as { alertId?: unknown; token?: unknown; action?: unknown } | null
+  const declared = Number(req.headers.get('content-length') ?? '0')
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return text('Pedido grande demais', 413)
+  const raw = await req.text().catch(() => null)
+  if (raw === null) return text('Pedido inválido', 400)
+  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return text('Pedido grande demais', 413)
+  let parsed: unknown = null
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    parsed = null
+  }
+  const body = parsed as { alertId?: unknown; token?: unknown; action?: unknown } | null
   if (
     !body || typeof body.alertId !== 'string' || !UUID.test(body.alertId) ||
     typeof body.token !== 'string' || body.token.length === 0 || body.token.length > 256 ||
@@ -54,11 +68,13 @@ export async function handleAiAction(req: Request, deps: AiActionDeps): Promise<
   ) return text('Pedido inválido', 400)
 
   const alert = await deps.findAlert(body.alertId)
-  if (!alert) return text('Não autorizado', 403)
-  const now = deps.now()
-  if (alert.status !== 'open' || !alert.actionTokenHash) return text('Este alerta já foi resolvido', 410)
-  if (now.getTime() - new Date(alert.createdAt).getTime() > ALERT_TTL_MS) return text('Este alerta expirou', 410)
+  // Mesma resposta para alerta inexistente, sem token (já usado) ou token errado: não revela se o id existe.
+  if (!alert || !alert.actionTokenHash) return text('Não autorizado', 403)
   if (!timingSafeEqual(await sha256hex(body.token), alert.actionTokenHash)) return text('Não autorizado', 403)
+  const now = deps.now()
+  // 410 só depois de provar que tem o token
+  if (alert.status !== 'open') return text('Este alerta já foi resolvido', 410)
+  if (now.getTime() - new Date(alert.createdAt).getTime() > ALERT_TTL_MS) return text('Este alerta expirou', 410)
 
   const patch: AlertPatch = {
     status: body.action === 'pause' ? 'paused' : 'ignored',
@@ -72,7 +88,7 @@ export async function handleAiAction(req: Request, deps: AiActionDeps): Promise<
 
   if (body.action === 'ignore') return text('Ok, ignorado', 200)
   try {
-    await deps.createPauseJob(alert.ownerId, alert.printerId)
+    await deps.createPauseJob(alert.ownerId, alert.printerId, alert.fileName)
   } catch {
     // Devolve o alerta ao estado aberto para o usuário poder tentar de novo.
     await deps.markAlert(

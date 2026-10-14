@@ -10,7 +10,7 @@ Deno.serve((req) =>
     async findAlert(id) {
       const { data, error } = await db
         .from('ai_alerts')
-        .select('id, owner_id, printer_id, status, created_at, action_token_hash')
+        .select('id, owner_id, printer_id, file_name, status, created_at, action_token_hash')
         .eq('id', id)
         .maybeSingle()
       if (error) throw error
@@ -19,6 +19,7 @@ Deno.serve((req) =>
         id: data.id,
         ownerId: data.owner_id,
         printerId: data.printer_id,
+        fileName: data.file_name,
         status: data.status,
         createdAt: data.created_at,
         actionTokenHash: data.action_token_hash,
@@ -40,12 +41,12 @@ Deno.serve((req) =>
       if (error) throw error
       return (data?.length ?? 0) > 0
     },
-    async createPauseJob(ownerId, printerId) {
+    async createPauseJob(ownerId, printerId, fileName) {
       const { error } = await db.from('jobs').insert({
         owner_id: ownerId,
         kind: 'printer',
         requires: `printer:${printerId}`,
-        payload: { action: 'pause', printerId },
+        payload: fileName ? { action: 'pause', printerId, fileName } : { action: 'pause', printerId },
       })
       if (error) throw error
     },
