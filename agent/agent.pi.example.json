@@ -1,0 +1,8 @@
+{
+  "name": "Pi Casa",
+  "locationId": "seed-location-casa-a",
+  "supabaseUrl": "https://SEU-PROJETO.supabase.co",
+  "supabaseAnonKey": "SUA-CHAVE-ANON",
+  "slicers": {},
+  "market": { "amazon": true, "shopee": true, "browser": "chromium" }
+}

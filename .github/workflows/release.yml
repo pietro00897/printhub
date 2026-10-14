@@ -63,3 +63,31 @@ jobs:
         with:
           name: printhub-android
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
+
+  agent:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npx tsc --noEmit
+      - run: npm run build
+      # Baixa o Node 22.x fixo (win-x64) e confere o SHA256; gera dist/printhub-agent-windows.zip
+      - run: node scripts/package-win.mjs
+      - run: bash scripts/package-pi.sh
+      - uses: actions/upload-artifact@v5
+        with:
+          name: printhub-agent-windows
+          path: agent/dist/printhub-agent-windows.zip
+      - uses: actions/upload-artifact@v5
+        with:
+          name: printhub-agent-pi
+          path: agent/dist/printhub-agent-pi.tar.gz

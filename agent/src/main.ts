@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +11,9 @@ import { handleSlice } from './jobs/slice'
 import { createLogger, pruneLogs, type Logger } from './log'
 import { createBrowser } from './market/browser'
 import { createMarketCache, rateLimiter } from './market/cache'
+import { createTray, openWith, type Tray } from './tray/tray'
+import { startLoginServer } from './tray/loginServer'
+import { createStartup } from './startup'
 import { promptCredentials, type Credentials } from './prompt'
 import { createSessionStorage } from './session'
 import { createDetectDeps, detectCapabilities, type Detected } from './slicer/detect'
@@ -63,8 +67,7 @@ export interface AgentDeps {
   /** Pergunta e-mail e senha no terminal (usado só com `--login`). */
   promptLogin(): Promise<Credentials>
   /**
-   * Gancho do login pela bandeja (sem `--headless`). A Task 7 passa a implementação;
-   * enquanto ela não existir, o agente avisa e sai.
+   * Gancho do login pela bandeja (sem `--headless`): abre a página local e resolve quando o login terminar.
    */
   loginViaTray?: () => Promise<void>
   createLoop?: typeof createJobLoop
@@ -76,14 +79,18 @@ export interface StartedAgent {
   capabilities: string[]
 }
 
-/** Compõe o agente: login → capacidades → registro → loop. Retorna `null` se não pôde iniciar. */
+/**
+ * Compõe o agente: login → capacidades → registro → loop.
+ * Retorna `null` se não pôde iniciar, ou se `--login` terminou o login (nesse caso o processo deve sair com 0).
+ */
 export async function startAgent(deps: AgentDeps): Promise<StartedAgent | null> {
   const { args, cloud, log } = deps
 
   if (args.login) {
     const { email, password } = await deps.promptLogin()
     await cloud.login(email, password)
-    log.info('Login feito.')
+    log.info('Login feito. Agora inicie o agente (ou o serviço).')
+    return null
   } else if (!(await cloud.isLoggedIn())) {
     if (args.headless) {
       log.error('O agente não está logado. Rode uma vez com --login para entrar e depois reinicie o serviço.')
@@ -121,8 +128,16 @@ export async function startAgent(deps: AgentDeps): Promise<StartedAgent | null> 
 
 function readVersion(): string {
   try {
-    const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version?: string }
-    return pkg.version ?? '0.0.0'
+    // No pacote, o package.json fica ao lado do agent.mjs; no código-fonte, um nível acima.
+    for (const rel of ['./package.json', '../package.json']) {
+      try {
+        const pkg = JSON.parse(readFileSync(new URL(rel, import.meta.url), 'utf8')) as { version?: string }
+        if (pkg.version) return pkg.version
+      } catch {
+        // tenta o próximo
+      }
+    }
+    return '0.0.0'
   } catch {
     return '0.0.0'
   }
@@ -146,11 +161,25 @@ export function createHandlers(
   }
 }
 
+/** Abre uma URL no navegador padrão. */
+function openBrowser(url: string): void {
+  const [cmd, args] =
+    process.platform === 'win32'
+      ? ['cmd', ['/c', 'start', '""', url.replace(/&/g, '^&')]]
+      : process.platform === 'darwin'
+        ? ['open', [url]]
+        : ['xdg-open', [url]]
+  const child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
+  child.on('error', () => {})
+  child.unref()
+}
+
 async function main(): Promise<void> {
   installDomShim()
   const args = parseArgs(process.argv.slice(2))
   const config = await loadConfig(args.configPath)
-  const baseDir = dirname(args.configPath)
+  // No Windows tudo fica ao lado do agent.json; no Pi (systemd) o estado vai para o StateDirectory.
+  const baseDir = process.env.STATE_DIRECTORY?.split(':')[0] || dirname(args.configPath)
   const logDir = join(baseDir, 'logs')
   const log = createLogger(logDir)
   pruneLogs(logDir)
@@ -160,6 +189,17 @@ async function main(): Promise<void> {
   const cloud = createCloud(config, storage, { agentIdPath: join(baseDir, 'agent-id') })
   const h = createHandlers(config, cloud, join(baseDir, 'market-cache'))
 
+  const loginViaBrowser = async (): Promise<void> => {
+    const server = await startLoginServer((email, password) => cloud.login(email, password))
+    try {
+      log.info('Abrindo a página de login no navegador.')
+      openBrowser(server.url)
+      await server.done
+    } finally {
+      await server.close()
+    }
+  }
+
   const started = await startAgent({
     args,
     log,
@@ -168,13 +208,45 @@ async function main(): Promise<void> {
     handlers: h,
     info: { platform: process.platform, version: readVersion() },
     promptLogin: () => promptCredentials(),
-    // loginViaTray: Task 7 (bandeja + servidor de login local).
+    loginViaTray: loginViaBrowser,
   })
-  if (!started) process.exit(1)
+  if (!started) process.exit(args.login ? 0 : 1)
 
+  let tray: Tray | null = null
   const shutdown = (): void => {
     log.info('Encerrando o agente.')
-    void started.loop.stop().finally(() => process.exit(0))
+    void (tray?.close() ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => started.loop.stop())
+      .finally(() => process.exit(0))
+  }
+
+  if (!args.headless) {
+    try {
+      const loop = started.loop
+      const startup = createStartup({
+        appData: process.env.APPDATA ?? '',
+        nodeExe: process.execPath,
+        agentScript: process.argv[1] ?? 'agent.mjs',
+      })
+      const opener = process.platform === 'win32' ? { logs: 'explorer', config: 'notepad' } : { logs: 'xdg-open', config: 'xdg-open' }
+      tray = await createTray(loop.state, process.platform === 'win32' && (await startup.isEnabled()), {
+        togglePause: () => (loop.state.kind === 'paused' ? loop.resume() : loop.pause()),
+        openLogs: () => openWith(opener.logs, logDir),
+        openConfig: () => openWith(opener.config, args.configPath),
+        relogin: () => {
+          loginViaBrowser().catch((e: unknown) => log.error(`Login falhou: ${e instanceof Error ? e.message : String(e)}`))
+        },
+        toggleStartup: async () => {
+          if (process.platform !== 'win32') return false
+          return startup.toggle()
+        },
+        quit: shutdown,
+      })
+      loop.onState((s) => tray?.update(s))
+    } catch (e) {
+      log.warn(`Não consegui criar o ícone da bandeja: ${e instanceof Error ? e.message : String(e)}`)
+    }
   }
   process.on('SIGINT', shutdown)
   process.on('SIGTERM', shutdown)
