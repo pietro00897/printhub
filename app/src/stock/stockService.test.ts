@@ -1,9 +1,13 @@
 import { beforeEach, expect, test } from 'vitest'
 import { PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import type { PartStatus } from '../domain/types'
+import { newProject } from '../project/record'
 import { spoolRemaining } from './stock'
 import {
-  adjustSpool, consumeSpool, createSpools, deductForPart, moveSpool, partDeductions, revertPart, setSpoolStatus, weighSpool,
+  adjustSpool, consumeSpool, createSpools, deductForPart, deleteSpool, moveSpool, partDeductions, revertPart, setInitialNetG,
+  setSpoolStatus, swapLocationOrder, weighSpool,
 } from './stockService'
 
 let db: PrintHubDB
@@ -13,6 +17,13 @@ beforeEach(() => {
 
 const T = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n))
 const base = { filamentId: 'f1', locationId: 'l1', initialNetG: 1000, tareG: 200 }
+const ctx = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+async function seedProject(status: PartStatus = 'printed', target: PrintHubDB = db) {
+  const p = newProject(ctx)
+  const project = { ...p, id: 'p1', parts: [{ ...p.parts[0], id: 'part1', status }] }
+  await repos(target).projects.save(project)
+  return project
+}
 const remaining = async (id: string) => spoolRemaining((await repos(db).spoolEvents.list()).filter((e) => e.spoolId === id))
 
 test('cria N rolos com códigos sequenciais e evento create', async () => {
@@ -64,6 +75,7 @@ test('setSpoolStatus', async () => {
 })
 
 test('desconto da peça e estorno restauram o restante', async () => {
+  await seedProject()
   const [s1, s2] = await createSpools({ ...base, quantity: 2 }, T(0), db)
   const events = await deductForPart(
     'p1', 'part1',
@@ -86,4 +98,85 @@ test('desconto da peça e estorno restauram o restante', async () => {
   expect(await remaining(s2.id)).toBe(1000)
   expect(await partDeductions('p1', 'part1', db)).toHaveLength(0)
   expect(await revertPart('p1', 'part1', db)).toBe(0)
+})
+
+test('at nunca passa do relógio de quem grava', async () => {
+  const [s] = await createSpools(base, new Date(Date.now() + 3 * 86400000), db)
+  const e = await consumeSpool(s.id, 10, { now: new Date(Date.now() + 86400000) }, db)
+  expect(Date.parse(e.at)).toBeLessThanOrEqual(Date.now())
+  const events = await repos(db).spoolEvents.list()
+  expect(events.every((x) => Date.parse(x.at) <= Date.now())).toBe(true)
+})
+
+test('desconto usa ids determinísticos pelo índice do material e regravar não duplica', async () => {
+  await seedProject()
+  const [s] = await createSpools(base, T(0), db)
+  const allocs = [{ filamentId: 'f1', grams: 10, spoolId: s.id, index: 1 }, { filamentId: 'f2', grams: 5, spoolId: s.id, index: 2 }]
+  const first = await deductForPart('p1', 'part1', allocs, T(1), db)
+  expect(first.map((e) => e.id)).toEqual(['consume:p1:part1:1', 'consume:p1:part1:2'])
+  await deductForPart('p1', 'part1', allocs, T(2), db)
+  expect(await partDeductions('p1', 'part1', db)).toHaveLength(2)
+  expect(await remaining(s.id)).toBe(985)
+})
+
+test('descontar de novo depois do estorno desfaz a exclusão', async () => {
+  await seedProject()
+  const [s] = await createSpools(base, T(0), db)
+  const allocs = [{ filamentId: 'f1', grams: 100, spoolId: s.id, index: 0 }]
+  await deductForPart('p1', 'part1', allocs, T(1), db)
+  await revertPart('p1', 'part1', db)
+  expect(await remaining(s.id)).toBe(1000)
+  await deductForPart('p1', 'part1', allocs, T(2), db)
+  expect(await remaining(s.id)).toBe(900)
+  expect((await db.spoolEvents.get('consume:p1:part1:0'))?.deleted).toBe(false)
+})
+
+test('desconto aborta se a peça não está mais impressa no banco', async () => {
+  await seedProject('todo')
+  const [s] = await createSpools(base, T(0), db)
+  const allocs = [{ filamentId: 'f1', grams: 100, spoolId: s.id, index: 0 }]
+  expect(await deductForPart('p1', 'part1', allocs, T(1), db)).toEqual([])
+  expect(await deductForPart('nada', 'part1', allocs, T(1), db)).toEqual([])
+  expect(await remaining(s.id)).toBe(1000)
+})
+
+test('excluir o rolo apaga também os eventos, numa só operação', async () => {
+  const [s, other] = await createSpools({ ...base, quantity: 2 }, T(0), db)
+  await consumeSpool(s.id, 10, { now: T(1) }, db)
+  await deleteSpool(s.id, db)
+  expect(await repos(db).spools.get(s.id)).toBeUndefined()
+  expect((await repos(db).spoolEvents.list()).map((e) => e.spoolId)).toEqual([other.id])
+  const raw = await db.spoolEvents.where('spoolId').equals(s.id).toArray()
+  expect(raw).toHaveLength(2)
+  expect(raw.every((e) => e.deleted && e.dirty === 1)).toBe(true)
+})
+
+test('peso inicial sem pesagem/ajuste também muda o evento de cadastro', async () => {
+  const [s] = await createSpools(base, T(0), db)
+  await consumeSpool(s.id, 100, { now: T(1) }, db)
+  await setInitialNetG(s.id, 800, db)
+  expect((await repos(db).spools.get(s.id))?.initialNetG).toBe(800)
+  expect(await remaining(s.id)).toBe(700)
+})
+
+test('peso inicial com pesagem depois só muda o campo', async () => {
+  const [s] = await createSpools(base, T(0), db)
+  await weighSpool(s.id, 900, { now: T(1) }, db)
+  await setInitialNetG(s.id, 800, db)
+  expect((await repos(db).spools.get(s.id))?.initialNetG).toBe(800)
+  expect(await remaining(s.id)).toBe(700)
+  const create = (await repos(db).spoolEvents.list()).find((e) => e.kind === 'create')
+  expect(create?.netG).toBe(1000)
+})
+
+test('trocar a ordem de dois locais grava as duas linhas juntas', async () => {
+  const r = repos(db)
+  await r.locations.save({ id: 'a', updatedAt: '', deleted: false, name: 'A', order: 0, archived: false })
+  await r.locations.save({ id: 'b', updatedAt: '', deleted: false, name: 'B', order: 1, archived: false })
+  await db.locations.where('dirty').equals(1).modify({ dirty: 0 })
+  await swapLocationOrder('a', 'b', db)
+  expect([(await r.locations.get('a'))?.order, (await r.locations.get('b'))?.order]).toEqual([1, 0])
+  expect(await db.locations.where('dirty').equals(1).count()).toBe(2)
+  await swapLocationOrder('a', 'nada', db)
+  expect((await r.locations.get('a'))?.order).toBe(1)
 })
