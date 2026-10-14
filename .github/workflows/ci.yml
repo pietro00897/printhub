@@ -45,6 +45,8 @@ jobs:
           cache: npm
           cache-dependency-path: agent/package-lock.json
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
       - run: npm run lint
       - run: npm test -- --reporter=default --reporter=github-actions
       - run: npx tsc --noEmit
