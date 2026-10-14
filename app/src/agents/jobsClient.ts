@@ -5,6 +5,13 @@ export const MAX_FILE_BYTES = 50 * 1024 * 1024
 export const POLL_MS = 5000
 const TERMINAL: JobStatus[] = ['done', 'failed', 'cancelled']
 
+/** Extensão segura para a chave do storage (só [a-z0-9]); o nome real vai em `payload.fileName`. */
+export function storageExt(name: string): string {
+  const dot = name.lastIndexOf('.')
+  const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase().replace(/[^a-z0-9]/g, '') : ''
+  return ext.slice(0, 10) || 'bin'
+}
+
 export const isTerminal = (status: JobStatus) => TERMINAL.includes(status)
 
 interface JobRow {
@@ -53,7 +60,7 @@ export async function createSliceJob(file: File, payload: Omit<SlicePayload, 'in
   const uid = auth.session?.user.id
   if (!uid) throw new Error('Sem sessão ativa')
   const id = crypto.randomUUID()
-  const inputPath = `${uid}/${id}/${file.name}`
+  const inputPath = `${uid}/${id}/input.${storageExt(file.name)}`
   const { error: upError } = await supabase.storage.from('job-files').upload(inputPath, file, { upsert: true })
   if (upError) throw new Error(upError.message)
   return insertJob({ id, kind: 'slice', requires: `slice:${payload.slicer}`, payload: { ...payload, inputPath, fileName: file.name } })
@@ -81,15 +88,20 @@ export async function getJob(id: string): Promise<Job | null> {
 /** Realtime filtrado por id + polling de reserva (5 s). Devolve o cancelamento da assinatura. */
 export function watchJob(id: string, cb: (job: Job) => void): () => void {
   let stopped = false
+  let terminal = false
   let timer: ReturnType<typeof setInterval> | undefined
   const stopPolling = () => {
     if (timer) clearInterval(timer)
     timer = undefined
   }
   const emit = (job: Job) => {
-    if (stopped) return
+    // Depois do estado final nada mais é emitido: um poll atrasado não pode "ressuscitar" o job.
+    if (stopped || terminal) return
+    if (isTerminal(job.status)) {
+      terminal = true
+      stopPolling()
+    }
     cb(job)
-    if (isTerminal(job.status)) stopPolling()
   }
   const channel = supabase
     .channel(`job-${id}`)

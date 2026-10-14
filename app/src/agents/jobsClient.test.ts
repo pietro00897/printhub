@@ -26,7 +26,7 @@ vi.mock('../cloud/supabase', () => ({
   },
 }))
 
-import { cancelJob, createMarketJob, createSliceJob, downloadUrl, getJob, watchJob } from './jobsClient'
+import { cancelJob, createMarketJob, createSliceJob, downloadUrl, getJob, storageExt, watchJob } from './jobsClient'
 
 const row = (patch: Record<string, unknown> = {}) => ({
   id: 'j1', kind: 'slice', status: 'queued', requires: 'slice:orca', payload: {}, result: null, error: null, agent_id: null,
@@ -40,17 +40,32 @@ beforeEach(() => {
 })
 afterEach(() => vi.useRealTimers())
 
-test('createSliceJob sobe o arquivo em <uid>/<jobId>/<nome> e insere o job', async () => {
+test('createSliceJob sobe o arquivo em <uid>/<jobId>/input.<ext> e insere o job', async () => {
   const file = new File(['solid'], 'peca.stl')
   const job = await createSliceJob(file, { slicer: 'orca', machine: 'M', process: 'P', filaments: ['F'], plate: 0 })
   const [path] = h.upload.mock.calls[0] as unknown as [string]
-  expect(path).toMatch(/^u1\/[0-9a-f-]{36}\/peca\.stl$/)
+  expect(path).toMatch(/^u1\/[0-9a-f-]{36}\/input\.stl$/)
   expect(h.storageFrom).toHaveBeenCalledWith('job-files')
   const inserted = h.chain.insert.mock.calls[0][0]
   expect(path.split('/')[1]).toBe(inserted.id)
   expect(inserted).toMatchObject({ kind: 'slice', requires: 'slice:orca', payload: { inputPath: path, fileName: 'peca.stl', machine: 'M' } })
   expect(job.id).toBe('j1')
   expect(job.status).toBe('queued')
+})
+
+test('createSliceJob: chave ASCII segura, nome real no payload', async () => {
+  await createSliceJob(new File(['x'], 'Peça ção (1).STL'), { slicer: 'orca', machine: 'M', process: 'P', filaments: [], plate: 0 })
+  const [path] = h.upload.mock.calls[0] as unknown as [string]
+  expect(path).toMatch(/^u1\/[0-9a-f-]{36}\/input\.stl$/)
+  expect(h.chain.insert.mock.calls[0][0].payload).toMatchObject({ fileName: 'Peça ção (1).STL', inputPath: path })
+})
+
+test('storageExt sanitiza a extensão e usa bin por padrão', () => {
+  expect(storageExt('a.3mf')).toBe('3mf')
+  expect(storageExt('modelo')).toBe('bin')
+  expect(storageExt('x.')).toBe('bin')
+  expect(storageExt('x.s/t\\l')).toBe('stl')
+  expect(storageExt('x.çãõ')).toBe('bin')
 })
 
 test('createSliceJob recusa arquivo acima de 50 MB sem subir nada', async () => {
@@ -122,4 +137,28 @@ test('watchJob: depois de cancelar a assinatura não chama mais', async () => {
   stop()
   await vi.advanceTimersByTimeAsync(10000)
   expect(cb).not.toHaveBeenCalled()
+})
+
+test('watchJob: depois do estado final, emissões atrasadas são ignoradas', () => {
+  const cb = vi.fn()
+  watchJob('j1', cb)
+  h.state.onChange?.({ new: row({ status: 'done' }) })
+  h.state.onChange?.({ new: row({ status: 'running' }) })
+  h.state.onChange?.({ new: row({ status: 'failed' }) })
+  expect(cb).toHaveBeenCalledTimes(1)
+  expect(cb).toHaveBeenCalledWith(expect.objectContaining({ status: 'done' }))
+})
+
+test('watchJob: poll atrasado que volta depois do final não é emitido', async () => {
+  vi.useFakeTimers()
+  const cb = vi.fn()
+  watchJob('j1', cb)
+  let late: (r: unknown) => void = () => {}
+  h.chain.maybeSingle.mockImplementationOnce(() => ({ ...h.chain, then: (r: (v: unknown) => unknown) => new Promise((res) => (late = res)).then(r) }))
+  await vi.advanceTimersByTimeAsync(5000) // poll começa e fica pendente
+  h.state.onChange?.({ new: row({ status: 'done' }) })
+  late({ data: row({ status: 'queued' }), error: null })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(cb).toHaveBeenCalledTimes(1)
+  expect(cb).toHaveBeenCalledWith(expect.objectContaining({ status: 'done' }))
 })

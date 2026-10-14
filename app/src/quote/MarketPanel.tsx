@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { createMarketJob, watchJob } from '../agents/jobsClient'
+import { cancelJob, createMarketJob, watchJob } from '../agents/jobsClient'
 import { formatBRL } from '../domain/money'
 import type { Agent, Job, MarketPayload, MarketSource, MarketSourceResult } from '../domain/types'
 import { amazonSearchUrl, hasOnlineAgent, mergeResult, OfflineError, positionVsMarket, referenceMedian, type MarketPosition } from '../market/marketClient'
@@ -14,6 +14,8 @@ const POSITION_LABELS: Record<MarketPosition, string> = {
   above: 'Seu preço está acima do mercado',
 }
 const SOURCE_ORDER: MarketSource[] = ['mercadolivre', 'shopee', 'amazon']
+/** Sem resposta do agente em 2 min: a fonte vira falha (Amazon → link; Shopee continua bloqueada). */
+const JOB_TIMEOUT_MS = 2 * 60 * 1000
 const STATUS_TEXT = { blocked: 'Busca automática bloqueada.', empty: 'Nenhum anúncio encontrado.', error: 'Indisponível agora.' }
 
 function SourceBlock({ result, pendingAgent }: { result: MarketSourceResult; pendingAgent?: string }) {
@@ -84,6 +86,9 @@ export function MarketPanel(props: {
   const latest = useRef<MarketSourceResult[]>([])
   const saved = useRef(false)
   const stops = useRef(new Set<() => void>())
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  /** Jobs do agente ainda não terminais: cancelados numa nova busca ou ao desmontar. */
+  const active = useRef(new Set<string>())
   const agentsRef = useRef<Agent[]>([])
   const onSourceRef = useRef(props.onSourceResult)
   useEffect(() => {
@@ -94,6 +99,10 @@ export function MarketPanel(props: {
   function stopAll() {
     for (const stop of stops.current) stop()
     stops.current.clear()
+    for (const t of timers.current) clearTimeout(t)
+    timers.current.clear()
+    for (const jobId of active.current) void cancelJob(jobId).catch(() => {})
+    active.current.clear()
   }
   useEffect(() => () => {
     run.current = -1
@@ -122,22 +131,41 @@ export function MarketPanel(props: {
     const failure: MarketSourceResult | null = source === 'amazon'
       ? { source, status: 'error', summary: null, listings: [], fallbackUrl: amazonSearchUrl(k) }
       : null
+    let settled = false
+    let jobId: string | null = null
+    let stop = () => {}
+    const settle = (result: MarketSourceResult | null, cancel: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      timers.current.delete(timer)
+      stop()
+      stops.current.delete(stop)
+      if (jobId) {
+        active.current.delete(jobId)
+        if (cancel) void cancelJob(jobId).catch(() => {})
+      }
+      done(result)
+    }
+    const timer = setTimeout(() => settle(failure, true), JOB_TIMEOUT_MS)
+    timers.current.add(timer)
     createMarketJob(source, k)
       .then((job) => {
-        if (id !== run.current) return
-        let finished = false
-        let stop = () => {}
+        // Busca substituída (ou já encerrada por timeout) enquanto o job era criado: não deixa ele rodando.
+        if (settled || id !== run.current) {
+          void cancelJob(job.id).catch(() => {})
+          return
+        }
+        jobId = job.id
+        active.current.add(job.id)
         stop = watchJob(job.id, (j) => {
-          if (finished || !isTerminal(j)) return
-          finished = true
-          stop()
-          stops.current.delete(stop)
-          done(j.status === 'done' && j.result ? (j.result as MarketSourceResult) : failure)
+          if (!isTerminal(j)) return
+          settle(j.status === 'done' && j.result ? (j.result as MarketSourceResult) : failure, false)
         })
-        if (finished) stop()
+        if (settled) stop()
         else stops.current.add(stop)
       })
-      .catch(() => done(failure))
+      .catch(() => settle(failure, false))
   }
 
   async function compare() {

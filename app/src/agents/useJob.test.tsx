@@ -32,3 +32,21 @@ test('sem id não consulta; ao desmontar cancela a assinatura', async () => {
   unmount()
   expect(m.unwatch).toHaveBeenCalled()
 })
+
+test('getJob inicial atrasado não sobrescreve uma atualização mais nova', async () => {
+  let resolveInitial: (j: Job) => void = () => {}
+  m.getJob.mockReset().mockReturnValue(new Promise<Job>((r) => (resolveInitial = r)))
+  const { result } = renderHook(() => useJob('j1'))
+  act(() => m.emit?.(job('done')))
+  expect(result.current?.status).toBe('done')
+  await act(async () => resolveInitial(job('queued')))
+  expect(result.current?.status).toBe('done')
+})
+
+test('um estado final nunca é substituído por um não final', async () => {
+  const { result } = renderHook(() => useJob('j1'))
+  await act(async () => {})
+  act(() => m.emit?.(job('failed')))
+  act(() => m.emit?.(job('running')))
+  expect(result.current?.status).toBe('failed')
+})
