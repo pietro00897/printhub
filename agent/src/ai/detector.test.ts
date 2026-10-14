@@ -31,7 +31,7 @@ const img = Buffer.from(
 describe('createDetector', () => {
   it('soma as confs pós-NMS e passa a entrada [1,3,416,416]', async () => {
     const { ort, run, create } = fakeOrt([0, 0, 0.5, 0.5, 0.01, 0.01, 0.51, 0.51, 0.6, 0.6, 0.9, 0.9], [0.4, 0.3, 0.2])
-    const d = await createDetector({ modelPath: 'm.onnx', threads: 1, ort })
+    const d = await createDetector({ modelPath: 'm.onnx', threads: 1, ort, inline: true })
     expect(create).toHaveBeenCalledWith('m.onnx', expect.objectContaining({ intraOpNumThreads: 1 }))
     const r = await d.detect(img)
     expect(r.detections).toHaveLength(2)
@@ -45,7 +45,7 @@ describe('createDetector', () => {
 
   it('score tem teto em 1 e reaproveita o buffer de entrada', async () => {
     const { ort, run } = fakeOrt([0, 0, 0.2, 0.2, 0.5, 0.5, 0.7, 0.7, 0.8, 0.8, 1, 1], [0.7, 0.6, 0.5])
-    const d = await createDetector({ modelPath: 'm', ort })
+    const d = await createDetector({ modelPath: 'm', ort, inline: true })
     expect((await d.detect(img)).score).toBe(1)
     await d.detect(img)
     const bufs = run.mock.calls.map((c) => (c[0] as { input: { data: Float32Array } }).input.data)
@@ -54,14 +54,14 @@ describe('createDetector', () => {
 
   it('sem detecções: score 0', async () => {
     const { ort } = fakeOrt([0, 0, 1, 1], [0.01])
-    const d = await createDetector({ modelPath: 'm', ort })
+    const d = await createDetector({ modelPath: 'm', ort, inline: true })
     expect(await d.detect(img)).toEqual({ score: 0, detections: [] })
   })
 })
 
 describe.skipIf(!process.env.PRINTHUB_REAL_MODEL)('modelo real', () => {
   it('roda no modelo baixado (PRINTHUB_REAL_MODEL=<caminho do .onnx>)', async () => {
-    const d = await createDetector({ modelPath: process.env.PRINTHUB_REAL_MODEL! })
+    const d = await createDetector({ modelPath: process.env.PRINTHUB_REAL_MODEL!, inline: true })
     const r = await d.detect(img)
     expect(r.score).toBeGreaterThanOrEqual(0)
     expect(r.score).toBeLessThanOrEqual(1)

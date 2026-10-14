@@ -287,14 +287,27 @@ describe('createCloud', () => {
 
   it('insertAlert, getAlertStatus e updateAlert (condicional e invalidando o token)', async () => {
     const { cloud, fake } = setup({ respond: (c) => (c.ops.some(([n]) => n === 'maybeSingle') ? { data: { status: 'ignored' } } : {}) }, 'id1')
-    await cloud.insertAlert({ id: 'al1', printer_id: 'p1', score: 0.5, snapshot_path: null, action_token_hash: 'h' })
+    await cloud.insertAlert({ id: 'al1', printer_id: 'p1', score: 0.5, snapshot_path: null, file_name: 'a.gcode', action_token_hash: 'h' })
     expect(fake.calls[0].target).toBe('from:ai_alerts')
-    expect(op(fake.calls[0], 'insert')).toEqual([{ id: 'al1', printer_id: 'p1', score: 0.5, snapshot_path: null, action_token_hash: 'h' }])
+    expect(op(fake.calls[0], 'insert')).toEqual([{ id: 'al1', printer_id: 'p1', score: 0.5, snapshot_path: null, file_name: 'a.gcode', action_token_hash: 'h' }])
     expect(await cloud.getAlertStatus('al1')).toBe('ignored')
     await cloud.updateAlert('al1', { status: 'auto_paused', resolved_by: 'agent' }, ['open'])
     const u = fake.calls[2]
     expect(op(u, 'update')).toEqual([{ status: 'auto_paused', resolved_by: 'agent', resolved_at: NOW.toISOString(), action_token_hash: null }])
     expect(op(u, 'eq')).toEqual(['id', 'al1'])
     expect(op(u, 'in')).toEqual(['status', ['open']])
+  })
+
+  it('updateAlert para open (reabrir) limpa resolved_by e resolved_at', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.updateAlert('al1', { status: 'open', resolved_by: 'agent' }, ['paused'])
+    expect(op(fake.calls[0], 'update')).toEqual([{ status: 'open', resolved_by: null, resolved_at: null, action_token_hash: null }])
+    expect(op(fake.calls[0], 'in')).toEqual(['status', ['paused']])
+  })
+
+  it('listOpenAlerts filtra por impressora e status open', async () => {
+    const { cloud, fake } = setup({ respond: () => ({ data: [{ id: 'al1', created_at: '2026-10-14T10:00:00Z' }] }) }, 'id1')
+    expect(await cloud.listOpenAlerts('p1')).toEqual([{ id: 'al1', created_at: '2026-10-14T10:00:00Z' }])
+    expect(fake.calls[0].ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['printer_id', 'p1'], ['status', 'open']])
   })
 })

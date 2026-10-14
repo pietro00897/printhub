@@ -63,10 +63,13 @@ function walk(dir, base = dir, out = {}) {
 
 async function main() {
   need(join(root, 'dist', 'agent.mjs'))
+  need(join(root, 'dist', 'detectorWorker.mjs'))
   rmSync(stage, { recursive: true, force: true })
   mkdirSync(stage, { recursive: true })
 
   cpSync(join(root, 'dist', 'agent.mjs'), join(stage, 'agent.mjs'))
+  // worker da IA: o agente o abre pelo caminho relativo ao próprio agent.mjs
+  cpSync(join(root, 'dist', 'detectorWorker.mjs'), join(stage, 'detectorWorker.mjs'))
   cpSync(join(root, 'agent.example.json'), join(stage, 'agent.example.json'))
   cpSync(join(root, 'package.json'), join(stage, 'package.json'))
   cpSync(join(root, 'package-lock.json'), join(stage, 'package-lock.json'))

@@ -30,7 +30,7 @@ apt-get install -y chromium
 id printhub >/dev/null 2>&1 || useradd --system --home-dir /var/lib/printhub-agent --shell /usr/sbin/nologin printhub
 
 mkdir -p "$dest"
-cp "$src/agent.mjs" "$src/package.json" "$src/package-lock.json" "$src/agent.example.json" "$dest/"
+cp "$src/agent.mjs" "$src/detectorWorker.mjs" "$src/package.json" "$src/package-lock.json" "$src/agent.example.json" "$dest/"
 # ONNXRUNTIME_NODE_INSTALL=skip: só CPU, sem baixar binários CUDA opcionais do onnxruntime-node.
 (cd "$dest" && ONNXRUNTIME_NODE_INSTALL=skip npm ci --omit=dev --no-audit --no-fund)
 

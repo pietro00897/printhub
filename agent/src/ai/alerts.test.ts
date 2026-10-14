@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAlerts, sha256hex } from './alerts'
+import { createAlerts, NO_CLOUD_NOTE, sha256hex } from './alerts'
 import type { NotifyOptions } from './ntfy'
 
 function setup(topic: string | null = 'printhub-abc') {
@@ -8,6 +8,7 @@ function setup(topic: string | null = 'printhub-abc') {
     insertAlert: vi.fn(async () => {}),
     getAlertStatus: vi.fn(async () => 'open' as const),
     updateAlert: vi.fn(async () => {}),
+    listOpenAlerts: vi.fn(async () => [] as Array<{ id: string; created_at: string }>),
   }
   const ntfy = { notify: vi.fn(async (_o: NotifyOptions) => {}) }
   const log = { info: vi.fn(), warn: vi.fn() }
@@ -29,9 +30,10 @@ describe('alerts.open', () => {
   it('sobe a foto, grava só o hash do token e manda o ntfy com as actions', async () => {
     const t = setup()
     expect(await t.alerts.open(input)).toEqual({ id: 'alert-1' })
+    await t.alerts.flush()
     expect(t.cloud.uploadAlertSnapshot).toHaveBeenCalledWith('p1', 'alert-1', input.jpeg)
     expect(t.cloud.insertAlert).toHaveBeenCalledWith({
-      id: 'alert-1', printer_id: 'p1', score: 0.52, snapshot_path: 'u1/p1/alerts/alert-1.jpg', action_token_hash: sha256hex('TOKEN-SECRETO'),
+      id: 'alert-1', printer_id: 'p1', score: 0.52, snapshot_path: 'u1/p1/alerts/alert-1.jpg', file_name: 'a.gcode', action_token_hash: sha256hex('TOKEN-SECRETO'),
     })
     expect(JSON.stringify(t.cloud.insertAlert.mock.calls)).not.toContain('TOKEN-SECRETO')
     const n = { ...t.ntfy.notify.mock.calls[0][0], actions: t.ntfy.notify.mock.calls[0][0].actions ?? [] }
@@ -49,6 +51,7 @@ describe('alerts.open', () => {
   it('autoPauseMin = 0 não promete pausa', async () => {
     const t = setup()
     await t.alerts.open({ ...input, autoPauseMin: 0 })
+    await t.alerts.flush()
     expect(t.ntfy.notify.mock.calls[0][0].message).toBe('Score 0,52 · a.gcode')
   })
 
@@ -58,7 +61,31 @@ describe('alerts.open', () => {
     t.cloud.insertAlert.mockRejectedValue(new Error('offline'))
     t.ntfy.notify.mockRejectedValue(new Error('offline'))
     await expect(t.alerts.open(input)).resolves.toEqual({ id: 'alert-1' })
+    await t.alerts.flush()
     expect(t.ntfy.notify).toHaveBeenCalled()
+    expect(t.log.warn).toHaveBeenCalledWith(expect.stringContaining('ntfy falhou'))
+  })
+
+  it('insertAlert falhou: ntfy sai SEM botões e com o aviso de sem nuvem', async () => {
+    const t = setup()
+    t.cloud.insertAlert.mockRejectedValue(new Error('offline'))
+    await t.alerts.open(input)
+    await t.alerts.flush()
+    const n = t.ntfy.notify.mock.calls[0][0]
+    expect(n.actions).toBeUndefined()
+    expect(n.message).toBe(`Score 0,52 · a.gcode · pausarei em 5 min se você não responder · ${NO_CLOUD_NOTE}`)
+    expect(NO_CLOUD_NOTE).toBe('(sem conexão com a nuvem: responda pelo app quando voltar)')
+    expect(JSON.stringify(n)).not.toContain('TOKEN-SECRETO')
+  })
+
+  it('não espera o ntfy: open resolve mesmo com o ntfy pendurado', async () => {
+    const t = setup()
+    let release!: () => void
+    t.ntfy.notify.mockImplementation(() => new Promise<void>((r) => (release = r)))
+    await expect(t.alerts.open(input)).resolves.toEqual({ id: 'alert-1' })
+    expect(t.ntfy.notify).toHaveBeenCalled()
+    release()
+    await t.alerts.flush()
   })
 
   it('sem tópico: não notifica', async () => {
@@ -81,7 +108,16 @@ describe('alerts.status/mark/notifyAutoPaused', () => {
 
   it('avisa "Pausei a X" com prioridade 4', async () => {
     const t = setup()
-    await t.alerts.notifyAutoPaused('Ender')
+    t.alerts.notifyAutoPaused('Ender')
+    await t.alerts.flush()
     expect(t.ntfy.notify).toHaveBeenCalledWith(expect.objectContaining({ title: 'Pausei a Ender', priority: 'high' }))
+  })
+
+  it('listOpen converte created_at e devolve null em erro', async () => {
+    const t = setup()
+    t.cloud.listOpenAlerts.mockResolvedValue([{ id: 'a', created_at: '2026-10-14T10:00:00Z' }])
+    expect(await t.alerts.listOpen('p1')).toEqual([{ id: 'a', createdAt: Date.parse('2026-10-14T10:00:00Z') }])
+    t.cloud.listOpenAlerts.mockRejectedValue(new Error('x'))
+    expect(await t.alerts.listOpen('p1')).toBeNull()
   })
 })

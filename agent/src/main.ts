@@ -257,6 +257,7 @@ async function main(): Promise<void> {
           config: config.ai,
           modelPath: config.ai.modelPath ?? join(baseDir, 'models', 'failure.onnx'),
           supabaseUrl: config.supabaseUrl,
+          settingsFile: join(baseDir, 'ai-settings.json'),
         })
       : undefined
 
