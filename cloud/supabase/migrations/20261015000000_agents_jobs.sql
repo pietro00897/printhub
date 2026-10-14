@@ -56,7 +56,8 @@ create policy "jobs: dono apaga" on public.jobs
 
 alter publication supabase_realtime add table public.jobs;
 
--- Pega o job queued mais antigo que o agente sabe executar. security invoker: a RLS limita ao dono.
+-- Pega o job queued mais antigo que o agente sabe executar. Agente pausado no app não recebe nada.
+-- security invoker: a RLS limita jobs e agentes ao dono.
 create or replace function public.claim_job(p_agent uuid, p_caps text[])
 returns setof public.jobs
 language plpgsql
@@ -76,6 +77,7 @@ begin
             where j.owner_id = auth.uid()
               and j.status = 'queued'
               and j.requires = any (p_caps)
+              and not exists (select 1 from public.agents a where a.id = p_agent and a.paused)
             order by j.created_at
               for update skip locked
             limit 1

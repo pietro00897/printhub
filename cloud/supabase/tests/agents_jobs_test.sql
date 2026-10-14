@@ -1,6 +1,6 @@
 -- pgTAP: rode com `supabase test db`.
 begin;
-select plan(9);
+select plan(11);
 
 insert into auth.users (id, instance_id, aud, role, email)
 values ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@test.local');
@@ -27,6 +27,16 @@ select is((select count(*)::int from public.claim_job('00000000-0000-0000-0000-0
 
 select is((select status from public.jobs where id = '00000000-0000-0000-0000-000000000001'),
   'running', 'job pego fica running');
+
+-- Agente pausado no app não pega nada, e volta a pegar quando retomado.
+update public.agents set paused = true where id = '00000000-0000-0000-0000-0000000000b1';
+select is((select count(*)::int from public.claim_job('00000000-0000-0000-0000-0000000000b1', array['slice:orca-flashforge'])),
+  0, 'agente pausado não pega job');
+update public.agents set paused = false where id = '00000000-0000-0000-0000-0000000000b1';
+select is((select id from public.claim_job('00000000-0000-0000-0000-0000000000b1', array['slice:orca-flashforge'])),
+  '00000000-0000-0000-0000-000000000003'::uuid, 'agente retomado volta a pegar jobs');
+-- devolve o job 3 para a fila (o teste de 24 h abaixo espera queued)
+update public.jobs set status = 'queued', agent_id = null where id = '00000000-0000-0000-0000-000000000003';
 
 -- Heartbeat vencido: job 1 com attempts 1 volta para a fila; job 2 com attempts 3 falha.
 update public.jobs set heartbeat_at = now() - interval '4 minutes' where id in
