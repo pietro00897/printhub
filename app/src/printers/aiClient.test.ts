@@ -4,7 +4,7 @@ const h = vi.hoisted(() => {
   const calls: { method: string; args: unknown[] }[] = []
   let result: { data?: unknown; error?: { message: string } | null } = { data: [], error: null }
   const chain: Record<string, unknown> = {}
-  for (const m of ['select', 'order', 'limit', 'eq', 'update']) {
+  for (const m of ['select', 'order', 'limit', 'eq', 'update', 'gte']) {
     chain[m] = vi.fn((...args: unknown[]) => { calls.push({ method: m, args }); return { ...chain, then: (r: never, j: never) => Promise.resolve(result).then(r, j) } })
   }
   const channelObj = { on: vi.fn(), subscribe: vi.fn() }
@@ -41,6 +41,10 @@ test('listAlerts converte, filtra por impressora e limita', async () => {
 test('listOpenAlerts filtra status open; erros propagam', async () => {
   await listOpenAlerts()
   expect(h.calls.find((c) => c.method === 'eq')?.args).toEqual(['status', 'open'])
+  const gte = h.calls.find((c) => c.method === 'gte')?.args as [string, string]
+  expect(gte[0]).toBe('created_at')
+  expect(Date.now() - Date.parse(gte[1])).toBeGreaterThan(2 * 3600_000 - 5000)
+  expect(Date.now() - Date.parse(gte[1])).toBeLessThan(2 * 3600_000 + 5000)
   h.setResult({ data: null, error: { message: 'negado' } })
   await expect(listOpenAlerts()).rejects.toThrow('negado')
 })

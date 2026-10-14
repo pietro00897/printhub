@@ -47,3 +47,13 @@ test('offline: não consulta', async () => {
   expect(m.listOpen).not.toHaveBeenCalled()
   expect(result.current.alerts).toEqual([])
 })
+
+test('open ignora alertas abertos há mais de 2 h (órfãos), mas a lista de histórico os mantém', async () => {
+  const old = new Date(Date.now() - 3 * 3600_000).toISOString()
+  const fresh = new Date(Date.now() - 60_000).toISOString()
+  m.list.mockResolvedValue([{ id: 'velho', status: 'open', createdAt: old }, { id: 'novo', status: 'open', createdAt: fresh }])
+  const { result } = renderHook(() => useAiAlerts('p1'))
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(result.current.alerts).toHaveLength(2)
+  expect(result.current.open.map((a) => a.id)).toEqual(['novo'])
+})
