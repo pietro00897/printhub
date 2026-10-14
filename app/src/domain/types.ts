@@ -134,3 +134,95 @@ export interface MarketSearch extends Syncable {
   createdAt: string
   results: MarketSourceResult[]
 }
+
+export type ProjectStatus = 'approved' | 'queued' | 'printing' | 'finishing' | 'ready' | 'delivered' | 'cancelled'
+
+export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
+  approved: 'Aprovado',
+  queued: 'Na fila',
+  printing: 'Imprimindo',
+  finishing: 'Acabamento',
+  ready: 'Pronto',
+  delivered: 'Entregue',
+  cancelled: 'Cancelado',
+}
+
+export const FROZEN_PROJECT_STATUSES: ProjectStatus[] = ['delivered', 'cancelled']
+
+export type PartStatus = 'todo' | 'printed' | 'failed'
+
+export const PART_STATUS_LABELS: Record<PartStatus, string> = { todo: 'A imprimir', printed: 'Impressa', failed: 'Falhou' }
+
+export type FileKind = 'stl' | '3mf' | 'obj' | 'gcode' | 'photo' | 'other'
+
+export interface Part {
+  id: string
+  name: string
+  printerId: string
+  printHours: number
+  quantity: number
+  reprints: number
+  materials: QuoteMaterial[]
+  status: PartStatus
+  fileIds: string[]
+}
+
+export interface FileRef {
+  id: string
+  name: string
+  kind: FileKind
+  mime: string
+  sizeBytes: number
+  thumbDataUrl: string | null
+  deviceId: string
+  partId: string | null
+  createdAt: string
+}
+
+export interface PartBreakdown {
+  partId: string
+  filamentCents: number
+  energyCents: number
+  wearCents: number
+  costCents: number
+}
+
+export interface ProjectBreakdown {
+  parts: PartBreakdown[]
+  laborCents: number
+  totalCostCents: number
+  suggestedPriceCents: number
+  finalPriceCents: number
+  commissionCents: number
+  profitCents: number
+  effectiveMarginPct: number
+}
+
+export interface ProjectSnapshot {
+  breakdown: ProjectBreakdown
+  channelName: string
+  parts: { partId: string; printerName: string; materials: { label: string; grams: number; pricePerKgCents: number }[] }[]
+  energyCentsPerKwh: number
+  laborCentsPerHour: number
+  failureRatePct: number
+  marginPct: number
+}
+
+export interface Project extends Syncable {
+  name: string
+  customer: string
+  quoteId: string | null
+  status: ProjectStatus
+  channelId: string
+  laborHours: number
+  packagingCents: number
+  shippingCents: number
+  overrides: QuoteOverrides
+  finalPriceCents: number | null
+  dueDate: string | null
+  notes: string
+  parts: Part[]
+  files: FileRef[]
+  snapshot: ProjectSnapshot | null
+  createdAt: string
+}

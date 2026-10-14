@@ -10,6 +10,8 @@ import { supabase } from './cloud/supabase'
 import { db } from './db/db'
 import { ensureSeeds } from './db/seeds'
 import { FilamentsScreen } from './filaments/FilamentsScreen'
+import { ProjectScreen } from './project/ProjectScreen'
+import { ProjectsScreen } from './projects/ProjectsScreen'
 import { QuickQuoteScreen } from './quote/QuickQuoteScreen'
 import { QuotesScreen } from './quotes/QuotesScreen'
 import { SettingsScreen } from './settings/SettingsScreen'
@@ -49,6 +51,8 @@ export default function App() {
               <Route index element={<QuickQuoteScreen />} />
               <Route path="orcamento/:id" element={<QuickQuoteScreen />} />
               <Route path="orcamentos" element={<QuotesScreen />} />
+              <Route path="projetos" element={<ProjectsScreen />} />
+              <Route path="projeto/:id" element={<ProjectScreen />} />
               <Route path="filamentos" element={<FilamentsScreen />} />
               <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} />} />
               <Route path="*" element={<Navigate to="/" replace />} />

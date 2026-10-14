@@ -1,0 +1,57 @@
+import { render, screen, fireEvent } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FileRef } from '../domain/types'
+import { ViewerModal } from './ViewerModal'
+
+const webgl = vi.hoisted(() => ({ ok: true }))
+vi.mock('./webgl', () => ({ hasWebGL: () => webgl.ok }))
+vi.mock('./ModelViewer', () => ({ ModelViewer: ({ kind }: { kind: string }) => <div>modelo-{kind}</div> }))
+vi.mock('./GcodeViewer', () => ({ GcodeViewer: ({ latin1 }: { latin1?: boolean }) => <div>gcode-{String(!!latin1)}</div> }))
+
+const file = (kind: FileRef['kind'], name = 'a.stl'): FileRef => ({
+  id: 'f1', name, kind, mime: kind === 'photo' ? 'image/jpeg' : '', sizeBytes: 1,
+  thumbDataUrl: null, deviceId: 'd', partId: null, createdAt: '2026-01-01T00:00:00.000Z',
+})
+const data = new ArrayBuffer(4)
+
+describe('ViewerModal', () => {
+  beforeEach(() => {
+    webgl.ok = true
+    URL.createObjectURL = vi.fn(() => 'blob:x')
+    URL.revokeObjectURL = vi.fn()
+  })
+
+  it('roteia modelos 3D', async () => {
+    render(<ViewerModal file={file('obj', 'a.obj')} data={data} onClose={() => {}} />)
+    expect(screen.getByRole('dialog', { name: 'a.obj' })).toBeInTheDocument()
+    expect(await screen.findByText('modelo-obj')).toBeInTheDocument()
+  })
+
+  it('roteia G-code e usa latin1 para .gx', async () => {
+    render(<ViewerModal file={file('gcode', 'a.gx')} data={data} onClose={() => {}} />)
+    expect(await screen.findByText('gcode-true')).toBeInTheDocument()
+  })
+
+  it('mostra aviso sem WebGL', () => {
+    webgl.ok = false
+    render(<ViewerModal file={file('stl')} data={data} onClose={() => {}} />)
+    expect(screen.getByText('Este aparelho não suporta visualização 3D.')).toBeInTheDocument()
+  })
+
+  it('mostra foto', async () => {
+    render(<ViewerModal file={file('photo', 'f.jpg')} data={data} onClose={() => {}} />)
+    expect(await screen.findByRole('img', { name: 'f.jpg' })).toHaveAttribute('src', 'blob:x')
+  })
+
+  it('outro tipo não tem visualização', () => {
+    render(<ViewerModal file={file('other', 'a.txt')} data={data} onClose={() => {}} />)
+    expect(screen.getByText('Sem visualização para este tipo.')).toBeInTheDocument()
+  })
+
+  it('Fechar chama onClose', () => {
+    const onClose = vi.fn()
+    render(<ViewerModal file={file('other')} data={data} onClose={onClose} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
+    expect(onClose).toHaveBeenCalled()
+  })
+})

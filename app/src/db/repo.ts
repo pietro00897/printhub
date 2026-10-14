@@ -7,6 +7,8 @@ export interface Repo<T extends Syncable> {
   list(): Promise<T[]>
   get(id: string): Promise<T | undefined>
   save(entity: T): Promise<T>
+  // Lê a linha mais recente dentro da transação, aplica fn e grava. Devolve undefined se não existe.
+  update(id: string, fn: (current: T) => T): Promise<T | undefined>
   remove(id: string): Promise<void>
 }
 
@@ -29,6 +31,18 @@ export function createRepo<T extends Syncable>(table: Table<Stored<T>, string>):
       await table.put(record)
       return strip(record)
     },
+    async update(id, fn) {
+      return table.db.transaction('rw', table, async () => {
+        const r = await table.get(id)
+        if (!r || r.deleted) return undefined
+        const current = strip(r)
+        const next = fn(current)
+        if (next === current) return current
+        const record = { ...next, updatedAt: nowIso(), dirty: 1 } as Stored<T>
+        await table.put(record)
+        return strip(record)
+      })
+    },
     async remove(id) {
       await table.db.transaction('rw', table, async () => {
         const r = await table.get(id)
@@ -46,6 +60,7 @@ export function repos(db: PrintHubDB) {
     settings: createRepo(db.settings),
     quotes: createRepo(db.quotes),
     marketSearches: createRepo(db.marketSearches),
+    projects: createRepo(db.projects),
   }
 }
 

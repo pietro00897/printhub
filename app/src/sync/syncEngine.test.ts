@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest'
 import { PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
-import type { Filament } from '../domain/types'
+import type { Filament, Project } from '../domain/types'
 import { syncOnce } from './syncEngine'
 import type { PushItem, RemoteRecord, RemoteStore } from './types'
 
@@ -105,4 +105,21 @@ test('formato real do Postgres: normaliza updatedAt e guarda cursor cru', async 
   expect(local?.updatedAt).toBe('2026-02-01T00:00:00.123Z')
   expect((await a.meta.get('lastSyncedAt'))?.value).toBe(rawSynced)
   expect((await syncOnce(a, remote)).pulled).toBe(0)
+})
+
+test('projeto sujo é enviado como kind projects e arquivos locais não sobem', async () => {
+  const project: Project = {
+    id: 'p1', name: 'Suporte', customer: '', quoteId: null, status: 'approved', channelId: 'c1',
+    laborHours: 0, packagingCents: 0, shippingCents: 0, overrides: {}, finalPriceCents: null,
+    dueDate: null, notes: '', parts: [], files: [], snapshot: null,
+    createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '', deleted: false,
+  }
+  await repos(a).projects.save(project)
+  await a.localFiles.put({ id: 'lf1', projectId: 'p1', mime: 'model/stl', data: new Uint8Array([1]).buffer, createdAt: '2026-01-01T00:00:00.000Z' })
+  const r = await syncOnce(a, remote)
+  expect(r.pushed).toBe(1)
+  expect([...remote.rows.keys()]).toEqual(['projects/p1'])
+  expect(await syncOnce(b, remote)).toEqual({ pushed: 0, pulled: 1 })
+  expect((await repos(b).projects.get('p1'))?.name).toBe('Suporte')
+  expect(await b.localFiles.count()).toBe(0)
 })

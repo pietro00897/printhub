@@ -1,0 +1,148 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, expect, test } from 'vitest'
+import { calculateQuote } from '../calc/calculateQuote'
+import { db } from '../db/db'
+import { repo } from '../db/repo'
+import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { buildCalcInput, emptyForm, type QuoteContext } from '../quote/form'
+import { buildQuoteRecord } from '../quote/record'
+import { ProjectScreen } from './ProjectScreen'
+import { projectFromQuote } from './record'
+
+const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }
+const quote = buildQuoteRecord(form, ctx, calculateQuote(buildCalcInput(form, ctx)!))
+const NOW = '2026-10-14T10:00:00.000Z'
+const norm = (s: string | null) => (s ?? '').replace(/\s/g, ' ')
+
+async function renderProject() {
+  const project = projectFromQuote(quote)
+  await repo.projects.save(project)
+  render(
+    <MemoryRouter initialEntries={[`/projeto/${project.id}`]}>
+      <Routes>
+        <Route path="/projeto/:id" element={<ProjectScreen />} />
+        <Route path="/projetos" element={<p>Lista de projetos</p>} />
+        <Route path="/orcamento/:id" element={<p>Orçamento</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+  return project
+}
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+  await ensureSeeds(db)
+})
+
+test('projeto inexistente mostra o aviso', async () => {
+  render(
+    <MemoryRouter initialEntries={['/projeto/nada']}>
+      <Routes><Route path="/projeto/:id" element={<ProjectScreen />} /></Routes>
+    </MemoryRouter>,
+  )
+  expect(await screen.findByText('Projeto não encontrado.')).toBeInTheDocument()
+})
+
+test('mostra o custo do projeto e o link do orçamento de origem', async () => {
+  await renderProject()
+  expect(await screen.findByDisplayValue('Vaso')).toBeInTheDocument()
+  expect(norm(screen.getByTestId('stat-Custo').textContent)).toMatch(/^R\$ \d/)
+  expect(screen.getByRole('link', { name: 'Abrir orçamento de origem' })).toHaveAttribute('href', `/orcamento/${quote.id}`)
+})
+
+test('nome salva no blur', async () => {
+  const p = await renderProject()
+  const name = await screen.findByLabelText('Nome')
+  await userEvent.clear(name)
+  await userEvent.type(name, 'Novo nome')
+  expect((await repo.projects.get(p.id))!.name).toBe('Vaso')
+  await userEvent.tab()
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.name).toBe('Novo nome'))
+})
+
+test('adicionar peça e editar gramas muda o custo', async () => {
+  const p = await renderProject()
+  await screen.findByDisplayValue('Vaso')
+  const before = screen.getByTestId('stat-Custo').textContent
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar peça' }))
+  const gramas = await screen.findByLabelText('Gramas 1')
+  await userEvent.clear(gramas)
+  await userEvent.type(gramas, '100')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  await waitFor(() => expect(screen.getByTestId('stat-Custo').textContent).not.toBe(before))
+  expect((await repo.projects.get(p.id))!.parts).toHaveLength(2)
+})
+
+test('entregue congela: aviso, edição desabilitada e status continua habilitado', async () => {
+  const p = await renderProject()
+  await userEvent.selectOptions(await screen.findByLabelText('Status'), 'Entregue')
+  expect(await screen.findByText('Projeto entregue: valores congelados. Mude o status para editar.')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Adicionar peça' })).toBeDisabled()
+  expect(screen.getByLabelText('Status')).toBeEnabled()
+  expect((await repo.projects.get(p.id))!.snapshot).not.toBeNull()
+  await userEvent.selectOptions(screen.getByLabelText('Status'), 'Imprimindo')
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Adicionar peça' })).toBeEnabled())
+})
+
+test('peça que falhou oferece +1 reimpressão', async () => {
+  const p = await renderProject()
+  await userEvent.selectOptions(await screen.findByLabelText('Status de Vaso'), 'Falhou')
+  await userEvent.click(await screen.findByRole('button', { name: '+1 reimpressão' }))
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.parts[0].reprints).toBe(1))
+  expect(await screen.findByText('×1 (+1)')).toBeInTheDocument()
+})
+
+test('remover peça pede confirmação', async () => {
+  const p = await renderProject()
+  await screen.findByDisplayValue('Vaso')
+  await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.parts).toHaveLength(0))
+})
+
+test('excluir projeto remove do banco e volta para a lista', async () => {
+  const p = await renderProject()
+  await userEvent.click(await screen.findByRole('button', { name: 'Excluir projeto' }))
+  await userEvent.click(within(document.body).getByRole('button', { name: 'Confirmar' }))
+  expect(await screen.findByText('Lista de projetos')).toBeInTheDocument()
+  expect(await repo.projects.get(p.id)).toBeUndefined()
+})
+
+test('remover peça solta os arquivos dela (partId null)', async () => {
+  const p = projectFromQuote(quote)
+  const partId = p.parts[0].id
+  await repo.projects.save({
+    ...p,
+    parts: [{ ...p.parts[0], fileIds: ['f1'] }],
+    files: [{ id: 'f1', name: 'x.stl', kind: 'stl', mime: '', sizeBytes: 1, thumbDataUrl: null, deviceId: 'd', partId, createdAt: NOW }],
+  })
+  render(
+    <MemoryRouter initialEntries={[`/projeto/${p.id}`]}>
+      <Routes><Route path="/projeto/:id" element={<ProjectScreen />} /></Routes>
+    </MemoryRouter>,
+  )
+  await screen.findByDisplayValue('Vaso')
+  await userEvent.click(within(screen.getByRole('region', { name: 'Peças' })).getByRole('button', { name: 'Remover' }))
+  await userEvent.click(within(screen.getByRole('region', { name: 'Peças' })).getByRole('button', { name: 'Confirmar' }))
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.parts).toHaveLength(0))
+  const saved = (await repo.projects.get(p.id))!
+  expect(saved.files).toHaveLength(1)
+  expect(saved.files[0].partId).toBeNull()
+})
+
+test('não congela sem snapshot: mantém o status e avisa', async () => {
+  const p = projectFromQuote(quote)
+  await repo.projects.save({ ...p, channelId: 'canal-inexistente' })
+  render(
+    <MemoryRouter initialEntries={[`/projeto/${p.id}`]}>
+      <Routes><Route path="/projeto/:id" element={<ProjectScreen />} /></Routes>
+    </MemoryRouter>,
+  )
+  await userEvent.selectOptions(await screen.findByLabelText('Status'), 'Entregue')
+  expect(await screen.findByText('Não foi possível congelar: confira o canal de venda e a comissão em Config.')).toBeInTheDocument()
+  expect((await repo.projects.get(p.id))!.status).toBe('approved')
+})
