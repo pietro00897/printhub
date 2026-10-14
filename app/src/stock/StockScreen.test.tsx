@@ -82,7 +82,8 @@ test('Novo rolo abre o formulário e cadastra', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
   expect(await screen.findByText('R-001')).toBeInTheDocument()
-  expect(screen.queryByRole('form', { name: 'Novo rolo' })).toBeNull()
+  // A lista atualiza pela live query antes de o formulário fechar (ele fecha depois que a gravação termina).
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Novo rolo' })).toBeNull())
 })
 
 test('a aba Catálogo mostra os filamentos sem duplicar o título', async () => {
