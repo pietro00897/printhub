@@ -80,14 +80,14 @@ interface PrinterDriver {
   Impressora inalcançável por 3 polls → `offline`.
 - **Snapshots:**
   - Imprimindo: um a cada 60 s no bucket `cams` (atualiza `snapshot_path`).
-  - **Ao vivo:** o app avisa que alguém está olhando enviando `viewing` num canal Realtime `printer:<printerId>`.
-    Enquanto houver um `viewing` nos últimos 30 s, o agente manda um JPEG redimensionado para no máx. 640 px e ≤ 200 KB pelo **broadcast** desse canal, a cada 2 s.
+  - **Ao vivo:** o app avisa que alguém está olhando enviando `viewing` num canal Realtime privado `printer:<uid>:<printerId>`.
+    Enquanto houver um `viewing` nos últimos 30 s, o agente manda um JPEG redimensionado para no máx. 640 px e ≤ 150 KB pelo **broadcast** desse canal, a cada 2 s.
     A redução usa `sharp`; se não instalar no Pi, o agente pede o snapshot pequeno à câmera ou pula.
 - **Transições:** printing → finished/cancelled/error grava `print_history` (`grams` do metadata do arquivo quando disponível: no Moonraker, `filament_weight_total`/por extrusor do `server/files/metadata`; no Flashforge, o arquivo que o agente enviou, lido com o `parseSlicedFile`).
   Um print iniciado pelo app carrega `projectId`/`partId` do payload.
 - **Lane de comandos:** um **segundo loop** de claim só com as capabilities `printer:*` (independente do loop de fatiar/mercado), para pausar não esperar um fatiamento de 15 min.
   Um comando executa em até 10 s, `finish` com o novo status, e erro → `fail` com a mensagem do driver.
-- **`print`:** payload `{ path (job-files), fileName, projectId?, partId?, ifs?: { toolSlots: number[] } }`. O agente baixa, envia ao driver com `printNow` e apaga o arquivo da nuvem. Recusa se a impressora não está idle/finished.
+- **`print`:** payload `{ path (job-files), fileName, projectId?, partId?, ifs?: { toolSlots: number[] } }`. O agente baixa e envia ao driver com `printNow`. Ele só apaga o arquivo da nuvem com `cleanup: true`, que o app manda quando ele mesmo subiu o arquivo. As saídas de fatiamento ficam para o "Baixar G-code". Recusa se a impressora não está idle/finished.
 
 ## 4. App
 
