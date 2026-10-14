@@ -10,7 +10,7 @@ await build({
   platform: 'node',
   format: 'esm',
   target: 'node22',
-  external: ['systray2', 'playwright-core', 'sharp'],
+  external: ['systray2', 'playwright-core', 'sharp', 'onnxruntime-node'],
   // O leitor do app (../app/src/parser) importa fflate: resolve a partir do node_modules do agente.
   alias: { fflate: `${root}node_modules/fflate` },
   logLevel: 'info',

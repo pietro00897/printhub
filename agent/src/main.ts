@@ -8,6 +8,7 @@ import { installDomShim } from './domShim'
 import { createJobLoop, type JobHandler, type JobLoop } from './jobs/loop'
 import { handleMarket } from './jobs/market'
 import { handleSlice } from './jobs/slice'
+import { downloadModel } from './ai/model'
 import { createLogger, pruneLogs, type Logger } from './log'
 import { createBrowser } from './market/browser'
 import { createMarketCache, rateLimiter } from './market/cache'
@@ -22,6 +23,7 @@ import { createDetectDeps, detectCapabilities, type Detected } from './slicer/de
 export interface CliArgs {
   headless: boolean
   login: boolean
+  downloadModel: boolean
   configPath: string
 }
 
@@ -30,11 +32,12 @@ export function defaultConfigPath(platform: string = process.platform, execDir: 
 }
 
 export function parseArgs(argv: string[], platform: string = process.platform, execDir: string = process.cwd()): CliArgs {
-  const args: CliArgs = { headless: false, login: false, configPath: defaultConfigPath(platform, execDir) }
+  const args: CliArgs = { headless: false, login: false, downloadModel: false, configPath: defaultConfigPath(platform, execDir) }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--headless') args.headless = true
     else if (a === '--login') args.login = true
+    else if (a === '--download-model') args.downloadModel = true
     else if (a === '--config') {
       const v = argv[++i]
       if (!v) throw new Error('--config precisa de um caminho')
@@ -235,6 +238,13 @@ async function main(): Promise<void> {
   const logDir = join(baseDir, 'logs')
   const log = createLogger(logDir)
   pruneLogs(logDir)
+  if (args.downloadModel) {
+    const dest = config.ai.modelPath ?? join(baseDir, 'models', 'failure.onnx')
+    log.info(`Baixando o modelo de IA para ${dest}...`)
+    await downloadModel({ url: config.ai.modelUrl, sha256: config.ai.modelSha256, dest })
+    log.info('Modelo baixado e conferido.')
+    process.exit(0)
+  }
   log.info(`Agente "${config.name}" iniciado${args.headless ? ' (sem interface)' : ''}.`)
 
   const storage = createSessionStorage(join(baseDir, 'session.json'))

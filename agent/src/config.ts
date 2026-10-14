@@ -16,7 +16,21 @@ export interface AgentConfig {
   slicers: Partial<Record<SlicerKind, SlicerConfig>>
   market: { amazon: boolean; shopee: boolean; browser: BrowserKind }
   printers: PrinterConfig[]
+  ai: AiConfig
 }
+
+export interface AiConfig {
+  enabled: boolean
+  intervalS: number
+  /** null = `<baseDir>/models/failure.onnx` */
+  modelPath: string | null
+  modelUrl: string
+  modelSha256: string
+  threads: number
+}
+
+export const DEFAULT_MODEL_URL = 'https://www.obico.io/static_pub/ml-models/model-weights-5a6b1be1fa.onnx'
+export const DEFAULT_MODEL_SHA256 = '0a6ebd8e30dbf6a450c50f9c0a5406f04ba7eb1c99fd5996e888c78bb383b9aa'
 
 export interface MoonrakerPrinterConfig {
   printerId: string
@@ -74,6 +88,36 @@ function optionalString(obj: Record<string, unknown>, key: string, field: string
   if (v === undefined || v === null) return null
   if (typeof v !== 'string' || v.trim() === '') fail(field, 'deve ser um texto não vazio')
   return v
+}
+
+function optionalInt(obj: Record<string, unknown>, key: string, field: string, fallback: number, min: number): number {
+  const v = obj[key]
+  if (v === undefined) return fallback
+  if (typeof v !== 'number' || !Number.isInteger(v) || v < min) fail(field, `deve ser um número inteiro maior ou igual a ${min}`)
+  return v
+}
+
+function parseAi(raw: unknown): AiConfig {
+  const ai: AiConfig = {
+    enabled: true,
+    intervalS: 15,
+    modelPath: null,
+    modelUrl: DEFAULT_MODEL_URL,
+    modelSha256: DEFAULT_MODEL_SHA256,
+    threads: 2,
+  }
+  if (raw === undefined) return ai
+  if (!isObject(raw)) fail('ai', 'deve ser um objeto')
+  const sha = optionalString(raw, 'modelSha256', 'ai.modelSha256')
+  if (sha !== null && !/^[0-9a-fA-F]{64}$/.test(sha)) fail('ai.modelSha256', 'deve ter 64 caracteres hexadecimais')
+  return {
+    enabled: optionalBool(raw, 'enabled', 'ai.enabled', true),
+    intervalS: optionalInt(raw, 'intervalS', 'ai.intervalS', 15, 1),
+    modelPath: optionalString(raw, 'modelPath', 'ai.modelPath'),
+    modelUrl: optionalString(raw, 'modelUrl', 'ai.modelUrl') ?? ai.modelUrl,
+    modelSha256: sha?.toLowerCase() ?? ai.modelSha256,
+    threads: optionalInt(raw, 'threads', 'ai.threads', 2, 1),
+  }
 }
 
 const DEFAULT_LIGHT_GCODE = {
@@ -170,7 +214,7 @@ export function parseConfig(raw: unknown, platform: string = process.platform): 
     }
   }
 
-  return { name, locationId, supabaseUrl, supabaseAnonKey, slicers, market, printers: parsePrinters(raw.printers) }
+  return { name, locationId, supabaseUrl, supabaseAnonKey, slicers, market, printers: parsePrinters(raw.printers), ai: parseAi(raw.ai) }
 }
 
 export async function loadConfig(

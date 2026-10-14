@@ -13,6 +13,7 @@ const config: AgentConfig = {
   },
   market: { amazon: true, shopee: false, browser: 'chromium' },
   printers: [],
+  ai: { enabled: true, intervalS: 15, modelPath: null, modelUrl: 'u', modelSha256: 'h', threads: 2 },
 }
 
 function deps(over: Partial<DetectDeps> = {}): { d: DetectDeps; warns: string[]; execs: string[][] } {
