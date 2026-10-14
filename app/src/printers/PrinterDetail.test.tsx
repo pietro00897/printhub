@@ -1,0 +1,50 @@
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { db } from '../db/db'
+import { repo } from '../db/repo'
+import type { PrinterProfile, PrinterStatus } from '../domain/types'
+
+const m = vi.hoisted(() => ({ agents: [] as unknown[], statuses: new Map<string, unknown>(), history: [] as unknown[] }))
+vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: vi.fn() }) }))
+vi.mock('./usePrinterStatus', () => ({ usePrinterStatus: () => ({ statuses: m.statuses, loading: false, error: null }) }))
+vi.mock('./usePrintHistory', () => ({ usePrintHistory: () => ({ history: m.history, loading: false, error: null }) }))
+vi.mock('./CameraView', () => ({ CameraView: (p: { lanUrl: string | null }) => <div>camera {p.lanUrl}</div> }))
+vi.mock('./PrinterControls', () => ({ PrinterControls: (p: { capabilities: string[] }) => <div>controls {p.capabilities.join(',')}</div> }))
+
+import { PrinterDetail } from './PrinterDetail'
+
+const prof = { id: 'p1', name: 'Neptune', powerW: 1, purchaseCents: 1, lifeHours: 1, maintenanceCentsPerHour: 0, createdAt: '', updatedAt: '', deletedAt: null } as unknown as PrinterProfile
+const status: PrinterStatus = {
+  printerId: 'p1', agentId: 'a1', state: 'printing', progress: 0.5, fileName: 'peça.gcode', elapsedS: 10, remainingS: 600, nozzle: 210, nozzleTarget: 215,
+  bed: 60, bedTarget: 60, light: null, message: null, snapshotPath: null, updatedAt: new Date().toISOString(),
+}
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+  await repo.printers.save(prof)
+  m.agents = [{ id: 'a1', name: 'PC', locationId: null, paused: false, lastSeen: new Date().toISOString(), printers: [{ printerId: 'p1', driver: 'moonraker', capabilities: ['pause', 'homeAxes'], cameraStreamUrl: 'http://cam/stream' }] }]
+  m.statuses = new Map([['p1', status]])
+  m.history = [{ id: 'h1', printerId: 'p1', fileName: 'antiga.gcode', startedAt: '2026-10-14T10:00:00Z', finishedAt: '2026-10-14T11:05:00Z', result: 'completed', grams: [{ tool: 0, grams: 41.6 }], projectId: null, partId: null, deducted: true }]
+})
+
+const renderAt = (id: string) => render(
+  <MemoryRouter initialEntries={[`/impressora/${id}`]}><Routes><Route path="impressora/:id" element={<PrinterDetail />} /></Routes></MemoryRouter>,
+)
+
+test('mostra cabeçalho, câmera, controles por capability e histórico', async () => {
+  renderAt('p1')
+  expect(await screen.findByText('Neptune')).toBeInTheDocument()
+  expect(screen.getByText('Imprimindo')).toBeInTheDocument()
+  expect(screen.getByText('50% · Restam 10min')).toBeInTheDocument()
+  expect(screen.getByText('camera http://cam/stream')).toBeInTheDocument()
+  expect(screen.getByText('controls pause,homeAxes')).toBeInTheDocument()
+  expect(screen.getByText('antiga.gcode')).toBeInTheDocument()
+  expect(screen.getByText('Concluída · 1h 05min · 42 g')).toBeInTheDocument()
+})
+
+test('impressora inexistente', async () => {
+  renderAt('zzz')
+  expect(await screen.findByText('Impressora não encontrada.')).toBeInTheDocument()
+})
