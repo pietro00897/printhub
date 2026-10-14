@@ -13,6 +13,7 @@ export function PartForm({ part, ctx, onSave, onCancel }: { part: Part; ctx: Quo
   const [hoursText, setHoursText] = useState(part.printHours > 0 ? formatHours(part.printHours) : '')
   const [warnings, setWarnings] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
+  const hoursInvalid = hoursText.trim() !== '' && parseHoursInput(hoursText) === undefined
 
   async function onFile(file: File) {
     setError(null)
@@ -33,6 +34,7 @@ export function PartForm({ part, ctx, onSave, onCancel }: { part: Part; ctx: Quo
       className="space-y-3 rounded-xl bg-white p-4 shadow-sm dark:bg-zinc-900"
       onSubmit={(e) => {
         e.preventDefault()
+        if (hoursInvalid) return
         onSave({ ...draft, printHours: parseHoursInput(hoursText) ?? 0 })
       }}
     >
@@ -64,12 +66,13 @@ export function PartForm({ part, ctx, onSave, onCancel }: { part: Part; ctx: Quo
           </select>
         </Field>
         <TextInput label="Tempo de impressão" placeholder="4h20" value={hoursText} onChange={setHoursText} />
+        {hoursInvalid && <p role="alert" className="text-sm text-red-600 md:col-span-2">Tempo inválido. Ex.: 2h30</p>}
         <NumberInput label="Quantidade" value={draft.quantity} onChange={(n) => setDraft({ ...draft, quantity: Math.round(n) })} />
         <NumberInput label="Reimpressões" value={draft.reprints} onChange={(n) => setDraft({ ...draft, reprints: Math.max(0, Math.round(n)) })} />
       </div>
       <MaterialsEditor materials={draft.materials} filaments={ctx.filaments} onChange={(materials) => setDraft({ ...draft, materials })} />
       <div className="flex gap-2">
-        <button className={buttonCls} disabled={!draft.name.trim() || draft.quantity < 1} title="Informe o nome e uma quantidade maior que zero">Salvar</button>
+        <button className={buttonCls} disabled={!draft.name.trim() || draft.quantity < 1 || hoursInvalid} title="Informe o nome e uma quantidade maior que zero">Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
       </div>
     </form>

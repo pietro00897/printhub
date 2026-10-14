@@ -87,7 +87,7 @@ describe('projectFromQuote', () => {
       quoteId: 'q1',
       status: 'approved',
       channelId: quote.channelId,
-      laborHours: 1,
+      laborHours: 3, // 1h por unidade x 3
       packagingCents: 200,
       shippingCents: 500,
       overrides: { marginPct: 70 },
@@ -160,7 +160,7 @@ describe('projectBreakdown / setProjectStatus', () => {
   test('entregue grava snapshot que congela o preço do filamento', () => {
     const p = filled()
     const before = projectBreakdown(p, ctx)!
-    const done = setProjectStatus(p, 'delivered', ctx)
+    const done = setProjectStatus(p, 'delivered', ctx)!
     expect(done.status).toBe('delivered')
     expect(done.snapshot?.breakdown).toEqual(before)
     expect(done.snapshot?.channelName).toBe(SEED_CHANNELS[0].name)
@@ -177,18 +177,24 @@ describe('projectBreakdown / setProjectStatus', () => {
   })
 
   test('cancelado também congela', () => {
-    expect(setProjectStatus(filled(), 'cancelled', ctx).snapshot).not.toBeNull()
+    expect(setProjectStatus(filled(), 'cancelled', ctx)!.snapshot).not.toBeNull()
   })
 
   test('voltar para pronto limpa o snapshot', () => {
-    const done = setProjectStatus(filled(), 'delivered', ctx)
-    const back = setProjectStatus(done, 'ready', ctx)
+    const done = setProjectStatus(filled(), 'delivered', ctx)!
+    const back = setProjectStatus(done, 'ready', ctx)!
     expect(back.status).toBe('ready')
     expect(back.snapshot).toBeNull()
   })
 
+  test('sem como calcular o snapshot, congelar devolve null', () => {
+    const bad = { ...ctx, channels: [{ ...SEED_CHANNELS[0], commissionPct: 100 }] }
+    expect(setProjectStatus(filled(), 'delivered', bad)).toBeNull()
+    expect(setProjectStatus(filled(), 'printing', bad)).not.toBeNull()
+  })
+
   test('status intermediário não grava snapshot', () => {
-    expect(setProjectStatus(filled(), 'printing', ctx).snapshot).toBeNull()
+    expect(setProjectStatus(filled(), 'printing', ctx)!.snapshot).toBeNull()
   })
 })
 

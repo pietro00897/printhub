@@ -17,10 +17,10 @@ export function ProjectSummary(props: {
   ctx: QuoteContext
   breakdown: ProjectBreakdown | null
   frozen: boolean
-  onChange: (next: Project) => void
+  onChange: (patch: (current: Project) => Project) => void
 }) {
   const { project: p, ctx, breakdown: b, frozen } = props
-  const set = (patch: Partial<Project>) => props.onChange({ ...p, ...patch })
+  const set = (patch: Partial<Project>) => props.onChange((cur) => ({ ...cur, ...patch }))
   const snap = p.snapshot
   const channelName = snap?.channelName ?? ctx.channels.find((c) => c.id === p.channelId)?.name ?? ''
 

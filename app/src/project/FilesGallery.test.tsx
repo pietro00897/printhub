@@ -1,11 +1,12 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/db'
 import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { Project } from '../domain/types'
 import { getLocalFile } from '../files/fileStore'
+import { compressImage } from '../files/media'
 import type { QuoteContext } from '../quote/form'
 import { FilesGallery, type PartUpload } from './FilesGallery'
 import { newPart, newProject } from './record'
@@ -27,8 +28,18 @@ vi.mock('../viewer/ViewerModal', () => ({
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
-function Harness({ initial, deviceId = 'dev-1', spy, partUpload }: { initial: Project; deviceId?: string; spy?: (p: Project) => void; partUpload?: PartUpload }) {
+type Edit = (fn: (p: Project) => Project) => void
+
+// Simula o ProjectScreen: aplica cada patch sobre o estado mais recente. `edit` imita uma edição externa.
+function Harness({ initial, deviceId = 'dev-1', spy, partUpload, editRef }: { initial: Project; deviceId?: string; spy?: (p: Project) => void; partUpload?: PartUpload; editRef?: { current: Edit | null } }) {
   const [project, setProject] = useState(initial)
+  const latest = useRef(initial)
+  const apply: Edit = (fn) => {
+    latest.current = fn(latest.current)
+    spy?.(latest.current)
+    setProject(latest.current)
+  }
+  if (editRef) editRef.current = apply
   return (
     <FilesGallery
       project={project}
@@ -36,7 +47,7 @@ function Harness({ initial, deviceId = 'dev-1', spy, partUpload }: { initial: Pr
       disabled={false}
       ctx={ctx}
       partUpload={partUpload}
-      onChange={(p) => { spy?.(p); setProject(p) }}
+      onChange={async (fn) => apply(fn)}
     />
   )
 }
@@ -129,5 +140,37 @@ describe('FilesGallery', () => {
     expect((spy.mock.calls.at(-1)![0] as Project).parts[0].fileIds).toHaveLength(1)
     await userEvent.click(screen.getByRole('button', { name: 'Sim' }))
     await waitFor(() => expect((spy.mock.calls.at(-1)![0] as Project).parts[0].printHours).toBe(3))
+  })
+
+  it('edição feita durante um anexo em andamento é preservada', async () => {
+    let release: () => void = () => {}
+    vi.mocked(compressImage).mockImplementationOnce(
+      () => new Promise<Blob>((resolve) => { release = () => resolve(new Blob([new Uint8Array([1])], { type: 'image/jpeg' })) }),
+    )
+    const editRef: { current: Edit | null } = { current: null }
+    const spy = vi.fn()
+    render(<Harness initial={newProject(ctx)} spy={spy} editRef={editRef} />)
+    await userEvent.upload(screen.getByLabelText('Tirar foto'), new File(['x'], 'foto.jpg', { type: 'image/jpeg' }))
+    act(() => editRef.current!((p) => ({ ...p, notes: 'editado durante o anexo' })))
+    await waitFor(() => expect(release).not.toBe(undefined))
+    release()
+    await screen.findByRole('img', { name: 'foto.jpg' })
+    const last = spy.mock.calls.at(-1)![0] as Project
+    expect(last.notes).toBe('editado durante o anexo')
+    expect(last.files).toHaveLength(1)
+  })
+
+  it('miniatura não é perdida por um anexo posterior', async () => {
+    const editRef: { current: Edit | null } = { current: null }
+    const spy = vi.fn()
+    render(<Harness initial={newProject(ctx)} spy={spy} editRef={editRef} />)
+    await userEvent.upload(screen.getByLabelText('Anexar arquivo'), new File(['solid x'], 'peca.stl'))
+    await userEvent.click(await screen.findByRole('button', { name: 'Abrir peca.stl' }))
+    await userEvent.click(await screen.findByText('gerar-thumb'))
+    await userEvent.upload(screen.getByLabelText('Anexar arquivo'), new File(['solid y'], 'outra.stl'))
+    await screen.findByText('outra.stl')
+    const last = spy.mock.calls.at(-1)![0] as Project
+    expect(last.files).toHaveLength(2)
+    expect(last.files[0].thumbDataUrl).toBe('data:image/png;base64,THUMB')
   })
 })
