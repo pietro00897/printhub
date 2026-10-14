@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, within, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
@@ -78,9 +78,12 @@ test('avisa estoque baixo e código repetido', async () => {
 test('Novo rolo abre o formulário e cadastra', async () => {
   await renderScreen()
   await userEvent.click(await screen.findByRole('button', { name: 'Novo rolo' }))
+  // Salvar só habilita depois que filamentos e locais chegam pela live query.
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled())
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
   expect(await screen.findByText('R-001')).toBeInTheDocument()
-  expect(screen.queryByRole('form', { name: 'Novo rolo' })).toBeNull()
+  // A lista atualiza pela live query antes de o formulário fechar (ele fecha depois que a gravação termina).
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Novo rolo' })).toBeNull())
 })
 
 test('a aba Catálogo mostra os filamentos sem duplicar o título', async () => {

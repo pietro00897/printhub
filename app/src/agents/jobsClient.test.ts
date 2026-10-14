@@ -26,7 +26,7 @@ vi.mock('../cloud/supabase', () => ({
   },
 }))
 
-import { cancelJob, createMarketJob, createSliceJob, downloadUrl, getJob, storageExt, watchJob } from './jobsClient'
+import { cancelJob, createMarketJob, createSliceJob, downloadUrl, getJob, storageExt, uploadJobFile, watchJob } from './jobsClient'
 
 const row = (patch: Record<string, unknown> = {}) => ({
   id: 'j1', kind: 'slice', status: 'queued', requires: 'slice:orca', payload: {}, result: null, error: null, agent_id: null,
@@ -161,4 +161,16 @@ test('watchJob: poll atrasado que volta depois do final não é emitido', async 
   await vi.advanceTimersByTimeAsync(0)
   expect(cb).toHaveBeenCalledTimes(1)
   expect(cb).toHaveBeenCalledWith(expect.objectContaining({ status: 'done' }))
+})
+
+test('uploadJobFile sobe em <uid>/<id>/input.<ext> e devolve id e caminho', async () => {
+  const out = await uploadJobFile(new Blob(['G1 X0']), 'peça.GCODE')
+  expect(out.path).toBe(`u1/${out.id}/input.gcode`)
+  expect(h.storageFrom).toHaveBeenCalledWith('job-files')
+  expect((h.upload.mock.calls[0] as unknown as [string])[0]).toBe(out.path)
+})
+
+test('uploadJobFile propaga erro de upload', async () => {
+  h.upload.mockResolvedValueOnce({ error: { message: 'cota' } })
+  await expect(uploadJobFile(new Blob(['x']), 'a.gcode')).rejects.toThrow('cota')
 })

@@ -1,0 +1,107 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useAgents } from '../agents/useAgents'
+import { repo } from '../db/repo'
+import { CameraView } from './CameraView'
+import { effectiveState } from './effectiveState'
+import { formatAgo, formatRemaining, formatTemp } from './format'
+import { PrinterControls } from './PrinterControls'
+import { agentPrinter, printerCapabilities } from './printersClient'
+import { STATE_COLORS, STATE_LABELS } from './stateStyle'
+import { usePrintHistory } from './usePrintHistory'
+import { usePrinterStatus } from './usePrinterStatus'
+
+const RESULT_LABELS = { completed: 'Concluída', cancelled: 'Cancelada', error: 'Erro' } as const
+
+function formatDuration(startIso: string, endIso: string): string {
+  const s = Math.max(0, (new Date(endIso).getTime() - new Date(startIso).getTime()) / 1000)
+  return formatRemaining(s)
+}
+
+function useNow(intervalMs = 5000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), intervalMs)
+    return () => clearInterval(t)
+  }, [intervalMs])
+  return now
+}
+
+export function PrinterDetail() {
+  const { id } = useParams<{ id: string }>()
+  const now = useNow()
+  const printer = useLiveQuery(async () => (id ? ((await repo.printers.list()).find((p) => p.id === id) ?? null) : null), [id])
+  const { agents } = useAgents()
+  const { statuses } = usePrinterStatus()
+  const { history } = usePrintHistory(id, 20)
+  if (printer === undefined) return <p>Carregando…</p>
+  if (!printer || !id) {
+    return (
+      <div className="space-y-2">
+        <p>Impressora não encontrada.</p>
+        <Link to="/impressoras" className="text-orange-600 underline">Voltar</Link>
+      </div>
+    )
+  }
+  const status = statuses.get(id)
+  const ap = agentPrinter(agents, id)
+  const state = effectiveState(status, now)
+  const caps = printerCapabilities(agents, id)
+
+  return (
+    <div className="space-y-4">
+      <Link to="/impressoras" className="text-sm text-orange-600 underline">← Impressoras</Link>
+      <header className="space-y-1">
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="truncate text-xl font-bold">{printer.name}</h1>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>
+        </div>
+        {status ? (
+          <>
+            {status.fileName && <div className="truncate text-sm">{status.fileName}</div>}
+            {(state === 'printing' || state === 'paused') && (
+              <div className="text-sm text-zinc-500">{Math.round(status.progress * 100)}% · Restam {formatRemaining(status.remainingS)}</div>
+            )}
+            <div className="flex flex-wrap gap-x-4 text-sm text-zinc-600 dark:text-zinc-300">
+              <span>Bico {formatTemp(status.nozzle, status.nozzleTarget)}</span>
+              <span>Mesa {formatTemp(status.bed, status.bedTarget)}</span>
+            </div>
+            {status.message && state === 'error' && <p className="text-sm text-red-600">{status.message}</p>}
+            <div className="text-xs text-zinc-500">{formatAgo(status.updatedAt, now)}</div>
+          </>
+        ) : (
+          <p className="text-sm text-zinc-500">{ap ? 'Aguardando status…' : 'Sem agente configurado'}</p>
+        )}
+      </header>
+
+      {ap && (
+        <>
+          <CameraView
+            printerId={id}
+            lanUrl={ap.cameraStreamUrl}
+            snapshotPath={status?.snapshotPath ?? null}
+            snapshotVersion={status?.updatedAt}
+          />
+          <PrinterControls printerId={id} status={status} capabilities={caps} now={now} />
+        </>
+      )}
+
+      <section aria-label="Histórico" className="space-y-2">
+        <h2 className="font-semibold">Histórico</h2>
+        {history.length === 0 && <p className="text-sm text-zinc-500">Nenhuma impressão registrada.</p>}
+        <ul className="space-y-1">
+          {history.map((h) => (
+            <li key={h.id} className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-white p-2 text-sm shadow-sm dark:bg-zinc-900">
+              <span className="min-w-0 truncate">{h.fileName}</span>
+              <span className="text-zinc-500">
+                {RESULT_LABELS[h.result]} · {formatDuration(h.startedAt, h.finishedAt)}
+                {h.grams && h.grams.length > 0 ? ` · ${Math.round(h.grams.reduce((a, g) => a + g.grams, 0))} g` : ''}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}

@@ -162,9 +162,9 @@ export const PROJECT_STATUS_LABELS: Record<ProjectStatus, string> = {
 
 export const FROZEN_PROJECT_STATUSES: ProjectStatus[] = ['delivered', 'cancelled']
 
-export type PartStatus = 'todo' | 'printed' | 'failed'
+export type PartStatus = 'todo' | 'printing' | 'printed' | 'failed'
 
-export const PART_STATUS_LABELS: Record<PartStatus, string> = { todo: 'A imprimir', printed: 'Impressa', failed: 'Falhou' }
+export const PART_STATUS_LABELS: Record<PartStatus, string> = { todo: 'A imprimir', printing: 'Imprimindo', printed: 'Impressa', failed: 'Falhou' }
 
 export type FileKind = 'stl' | '3mf' | 'obj' | 'gcode' | 'photo' | 'other'
 
@@ -277,6 +277,15 @@ export interface SpoolEvent extends Syncable {
 
 export type AgentPresets = Partial<Record<SlicerKind, { machine?: string[]; process?: string[]; filament?: string[] }>>
 
+export type PrinterCapability = 'pause' | 'upload' | 'temp' | 'light' | 'jog' | 'home' | 'homeAxes' | 'camera' | 'ifs'
+
+export interface AgentPrinter {
+  printerId: string
+  driver: 'moonraker' | 'flashforge'
+  capabilities: PrinterCapability[]
+  cameraStreamUrl: string | null
+}
+
 export interface Agent {
   id: string
   name: string
@@ -285,6 +294,8 @@ export interface Agent {
   version: string
   capabilities: string[]
   presets: AgentPresets
+  /** Impressoras que o agente enxerga (sem segredos). */
+  printers?: AgentPrinter[]
   paused: boolean
   lastSeen: string | null
   createdAt: string
@@ -314,12 +325,58 @@ export interface MarketPayload {
   keywords: string
 }
 
+export type PrinterState = 'offline' | 'idle' | 'printing' | 'paused' | 'finished' | 'error'
+
+export interface PrinterStatus {
+  printerId: string
+  agentId: string | null
+  state: PrinterState
+  /** 0 a 1 */
+  progress: number
+  fileName: string | null
+  elapsedS: number | null
+  remainingS: number | null
+  nozzle: number | null
+  nozzleTarget: number | null
+  bed: number | null
+  bedTarget: number | null
+  light: boolean | null
+  message: string | null
+  snapshotPath: string | null
+  updatedAt: string
+}
+
+export interface PrintHistory {
+  id: string
+  printerId: string
+  fileName: string
+  startedAt: string
+  finishedAt: string
+  result: 'completed' | 'cancelled' | 'error'
+  grams: { tool: number; grams: number }[] | null
+  projectId: string | null
+  partId: string | null
+  deducted: boolean
+}
+
+export type PrinterCommand =
+  /** `fileName` = arquivo que o app viu imprimindo; o agente recusa se a impressão mudou. */
+  | { action: 'pause' | 'resume' | 'cancel'; fileName?: string }
+  /** `cleanup: true` só quando o app mesmo enviou o arquivo ao `job-files` para esta impressão: o agente o apaga depois. */
+  | { action: 'print'; path: string; fileName: string; projectId?: string; partId?: string; ifs?: { toolSlots: number[] }; cleanup?: boolean }
+  | { action: 'temp'; target: 'nozzle' | 'bed'; value: number }
+  | { action: 'light'; on: boolean }
+  | { action: 'home'; axes: ('x' | 'y' | 'z')[] }
+  | { action: 'jog'; axis: 'x' | 'y' | 'z'; mm: number }
+
+export type PrinterPayload = PrinterCommand & { printerId: string }
+
 export interface Job {
   id: string
-  kind: 'slice' | 'market'
+  kind: 'slice' | 'market' | 'printer'
   status: JobStatus
   requires: string
-  payload: SlicePayload | MarketPayload
+  payload: SlicePayload | MarketPayload | PrinterPayload
   result: SliceResult | MarketSourceResult | null
   error: string | null
   agentId: string | null

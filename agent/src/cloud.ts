@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
 import type { AgentConfig } from './config'
 import type { SessionStorage } from './session'
 
@@ -10,7 +10,7 @@ export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export interface JobRow {
   id: string
   owner_id: string
-  kind: 'slice' | 'market'
+  kind: 'slice' | 'market' | 'printer'
   status: JobStatus
   requires: string
   payload: Record<string, unknown>
@@ -19,6 +19,8 @@ export interface JobRow {
   agent_id: string | null
   attempts: number
   created_at: string
+  /** Hora do servidor em que o job foi pego (null fora de um claim). */
+  claimed_at?: string | null
 }
 
 export interface AgentInfo {
@@ -26,6 +28,8 @@ export interface AgentInfo {
   version: string
   capabilities: string[]
   presets: Record<string, unknown>
+  /** Impressoras configuradas, sem segredos: `[{ printerId, driver, capabilities, cameraStreamUrl }]`. */
+  printers?: unknown[]
 }
 
 export interface IdFs {
@@ -43,10 +47,41 @@ export interface CloudDeps {
   now?: () => Date
 }
 
+export interface PrinterStatusRow {
+  printer_id: string
+  state: string
+  progress: number
+  file_name: string | null
+  elapsed_s: number | null
+  remaining_s: number | null
+  nozzle: number | null
+  nozzle_target: number | null
+  bed: number | null
+  bed_target: number | null
+  light: boolean | null
+  message: string | null
+  snapshot_path?: string
+}
+
+export interface PrintHistoryRow {
+  printer_id: string
+  file_name: string
+  started_at: string
+  finished_at: string
+  result: 'completed' | 'cancelled' | 'error'
+  grams: Array<{ tool: number; grams: number }> | null
+  project_id: string | null
+  part_id: string | null
+}
+
 export interface Cloud {
   login(email: string, password: string): Promise<void>
   isLoggedIn(): Promise<boolean>
   upsertAgent(info: AgentInfo): Promise<string>
+  /** Id do usuário logado (dono dos canais Realtime `printer:<uid>:<printerId>`). */
+  userId(): Promise<string>
+  /** Atualiza só `agents.printers` (ex.: a URL da câmera só aparece depois do primeiro status). */
+  updateAgentPrinters(printers: unknown[]): Promise<void>
   /** Atualiza `last_seen` e devolve se o agente foi pausado pelo app. */
   presence(): Promise<{ paused: boolean }>
   claim(caps: string[]): Promise<JobRow | null>
@@ -61,7 +96,16 @@ export interface Cloud {
   upload(path: string, data: Buffer | Uint8Array, contentType: string): Promise<void>
   removeFiles(paths: string[]): Promise<void>
   listOldOutputs(days: number): Promise<string[]>
-  onJobInserted(cb: (job: JobRow) => void): { unsubscribe(): void }
+  onJobInserted(cb: (job: JobRow) => void, channelName?: string): { unsubscribe(): void }
+  /** Upsert do status da impressora, sempre com o `agent_id` deste agente. */
+  upsertPrinterStatus(row: PrinterStatusRow): Promise<void>
+  insertHistory(row: PrintHistoryRow): Promise<void>
+  /** Grava `<uid>/<printerId>/latest.jpg` no bucket `cams` e devolve o caminho. */
+  uploadSnapshot(printerId: string, jpeg: Buffer | Uint8Array): Promise<string>
+  /** Envia um evento pelo canal privado (ex.: `printer:<id>`). */
+  broadcast(channel: string, event: string, payload: unknown): Promise<void>
+  /** Escuta um evento do canal privado. Chame antes de qualquer `broadcast` no mesmo canal. */
+  onBroadcast(channel: string, event: string, cb: (payload: unknown) => void): { unsubscribe(): void }
 }
 
 const BUCKET = 'job-files'
@@ -91,6 +135,7 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
   const now = deps.now ?? (() => new Date())
   const agentIdPath = deps.agentIdPath ?? join(process.cwd(), 'agent-id')
   let agentId: string | null = null
+  const channels = new Map<string, { channel: RealtimeChannel; subscribed: boolean }>()
 
   async function getAgentId(): Promise<string> {
     if (agentId) return agentId
@@ -160,12 +205,21 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
           version: info.version,
           capabilities: info.capabilities,
           presets: info.presets,
+          ...(info.printers ? { printers: info.printers } : {}),
           last_seen: now().toISOString(),
         },
         { onConflict: 'id' },
       )
       check(error, 'Não consegui registrar o agente')
       return id
+    },
+
+    userId,
+
+    async updateAgentPrinters(printers) {
+      const id = await getAgentId()
+      const { error } = await client.from('agents').update({ printers }).eq('id', id)
+      check(error, 'Não consegui atualizar as impressoras do agente')
     },
 
     async presence() {
@@ -255,9 +309,56 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
       return old
     },
 
-    onJobInserted(cb) {
+    async upsertPrinterStatus(row) {
+      const agent = await getAgentId()
+      const { error } = await client
+        .from('printer_status')
+        .upsert({ ...row, agent_id: agent, updated_at: now().toISOString() }, { onConflict: 'printer_id' })
+      check(error, 'Não consegui atualizar o status da impressora')
+    },
+
+    async insertHistory(row) {
+      const { error } = await client.from('print_history').insert({ ...row, deducted: false })
+      check(error, 'Não consegui gravar o histórico')
+    },
+
+    async uploadSnapshot(printerId, jpeg) {
+      const path = `${await userId()}/${printerId}/latest.jpg`
+      const { error } = await client.storage.from('cams').upload(path, jpeg, { contentType: 'image/jpeg', upsert: true })
+      check(error, 'Não consegui enviar a foto')
+      return path
+    },
+
+    async broadcast(name, event, payload) {
+      let entry = channels.get(name)
+      if (!entry) {
+        entry = { channel: client.channel(name, { config: { private: true } }), subscribed: false }
+        channels.set(name, entry)
+      }
+      if (!entry.subscribed) {
+        entry.subscribed = true
+        entry.channel.subscribe()
+      }
+      const r = await entry.channel.send({ type: 'broadcast', event, payload })
+      if (r !== 'ok') throw new Error(`Não consegui enviar pelo canal ${name}: ${String(r)}`)
+    },
+
+    onBroadcast(name, event, cb) {
+      if (channels.has(name)) throw new Error(`O canal ${name} já está ativo`)
+      const channel = client.channel(name, { config: { private: true } })
+      channels.set(name, { channel, subscribed: true })
+      channel.on('broadcast', { event }, (msg: { payload?: unknown }) => cb(msg.payload)).subscribe()
+      return {
+        unsubscribe: () => {
+          channels.delete(name)
+          void client.removeChannel(channel)
+        },
+      }
+    },
+
+    onJobInserted(cb, channelName = 'agent-jobs') {
       const channel = client
-        .channel('agent-jobs')
+        .channel(channelName)
         .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'jobs' }, (payload) =>
           cb(payload.new as JobRow),
         )

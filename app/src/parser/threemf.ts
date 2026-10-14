@@ -37,7 +37,9 @@ export function parse3mf(bytes: Uint8Array): ParsedSlice {
       for (const f of Array.from(plate.getElementsByTagName('filament'))) {
         const id = f.getAttribute('id') ?? String(byId.size + 1)
         const prev = byId.get(id)
+        const n = Number(id)
         byId.set(id, {
+          tool: prev?.tool ?? (Number.isInteger(n) && n >= 1 ? n - 1 : byId.size),
           grams: Math.round(((prev?.grams ?? 0) + Number(f.getAttribute('used_g') ?? 0)) * 100) / 100,
           type: f.getAttribute('type') ?? undefined,
           colorHex: f.getAttribute('color') ?? undefined,

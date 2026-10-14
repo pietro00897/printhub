@@ -59,4 +59,45 @@ describe('loadConfig', () => {
       }),
     ).rejects.toThrow('Não consegui ler')
   })
+
+  describe('printers', () => {
+    const load = (printers: unknown) => loadConfig('a.json', fsWith({ ...base, printers }))
+
+    it('padrão é lista vazia', async () => {
+      expect((await loadConfig('a.json', fsWith(base))).printers).toEqual([])
+    })
+
+    it('aceita moonraker e flashforge com padrões', async () => {
+      const cfg = await load([
+        { printerId: 'p1', driver: 'moonraker', host: '192.168.0.60', apiKey: 'k' },
+        { printerId: 'p2', driver: 'flashforge', host: '192.168.0.50', serialNumber: 'SN', checkCode: 'CC' },
+      ])
+      expect(cfg.printers[0]).toMatchObject({
+        printerId: 'p1',
+        driver: 'moonraker',
+        apiKey: 'k',
+        camera: { snapshotUrl: null, streamUrl: null },
+        lightGcode: { on: 'SET_LED LED=chamber_light WHITE=1', off: 'SET_LED LED=chamber_light WHITE=0' },
+      })
+      expect(cfg.printers[1]).toEqual({ printerId: 'p2', driver: 'flashforge', host: '192.168.0.50', serialNumber: 'SN', checkCode: 'CC' })
+    })
+
+    it('lightGcode null desliga a luz', async () => {
+      const cfg = await load([{ printerId: 'p1', driver: 'moonraker', host: 'h', lightGcode: null }])
+      expect((cfg.printers[0] as { lightGcode: unknown }).lightGcode).toBeNull()
+    })
+
+    it('rejeita driver inválido, host ausente e credenciais Flashforge ausentes', async () => {
+      await expect(load([{ printerId: 'p', driver: 'octoprint', host: 'h' }])).rejects.toThrow('printers[0].driver')
+      await expect(load([{ printerId: 'p', driver: 'moonraker' }])).rejects.toThrow('"printers[0].host" é obrigatório')
+      await expect(load([{ printerId: 'p', driver: 'flashforge', host: 'h', checkCode: 'c' }])).rejects.toThrow('serialNumber')
+      await expect(load([{ printerId: 'p', driver: 'flashforge', host: 'h', serialNumber: 's' }])).rejects.toThrow('checkCode')
+      await expect(load('x')).rejects.toThrow('"printers" deve ser uma lista')
+    })
+
+    it('rejeita printerId repetido', async () => {
+      const p = { printerId: 'p', driver: 'moonraker', host: 'h' }
+      await expect(load([p, p])).rejects.toThrow('repetido')
+    })
+  })
 })
