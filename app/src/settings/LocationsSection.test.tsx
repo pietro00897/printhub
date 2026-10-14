@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { getDeviceLocation } from '../db/deviceLocation'
+import { getDeviceLocation, setDeviceLocation } from '../db/deviceLocation'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { ensureSeeds } from '../db/seeds'
@@ -78,4 +78,27 @@ test('Config salva o limite de estoque baixo', async () => {
   await userEvent.type(f, '200')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
   await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.lowStockG).toBe(200))
+})
+
+test('arquivar o local do aparelho limpa a escolha', async () => {
+  await setDeviceLocation('seed-location-casa-b')
+  render(<LocationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Arquivar Casa B' }))
+  await vi.waitFor(async () => expect(await getDeviceLocation()).toBeNull())
+})
+
+test('o seletor ignora um local do aparelho arquivado ou inexistente', async () => {
+  await setDeviceLocation('seed-location-casa-b')
+  await repo.locations.update('seed-location-casa-b', (l) => ({ ...l, archived: true }))
+  render(<LocationsSection />)
+  expect(await screen.findByLabelText('Este aparelho fica em')).toHaveValue('')
+})
+
+test('subir troca as duas linhas de uma vez (ambas sujas com o mesmo updatedAt)', async () => {
+  await db.locations.toCollection().modify({ dirty: 0 })
+  render(<LocationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Subir Casa B' }))
+  await vi.waitFor(async () => expect(await db.locations.where('dirty').equals(1).count()).toBe(2))
+  const rows = await db.locations.where('dirty').equals(1).toArray()
+  expect(new Set(rows.map((r) => r.updatedAt)).size).toBe(1)
 })

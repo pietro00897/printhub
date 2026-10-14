@@ -53,3 +53,20 @@ test('a tara segue a do último rolo do mesmo filamento', async () => {
   render(<SpoolForm filaments={filaments} locations={locations} spools={await repo.spools.list()} onDone={() => {}} />)
   expect(screen.getByLabelText('Tara (g)')).toHaveValue('245')
 })
+
+test('local padrão arquivado ou inexistente cai no primeiro local selecionável', async () => {
+  const filaments = await repo.filaments.list()
+  const locations = (await repo.locations.list()).sort((a, b) => a.order - b.order)
+  const archived = { ...locations[1], archived: true }
+  render(<SpoolForm filaments={filaments} locations={[locations[0], archived]} spools={[]} defaultLocationId={archived.id} onDone={() => {}} />)
+  expect(screen.getByLabelText('Local')).toHaveValue(locations[0].id)
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => expect((await repo.spools.list())[0]?.locationId).toBe(locations[0].id))
+})
+
+test('local padrão válido é usado', async () => {
+  const filaments = await repo.filaments.list()
+  const locations = (await repo.locations.list()).sort((a, b) => a.order - b.order)
+  render(<SpoolForm filaments={filaments} locations={locations} spools={[]} defaultLocationId={locations[1].id} onDone={() => {}} />)
+  expect(screen.getByLabelText('Local')).toHaveValue(locations[1].id)
+})
