@@ -41,3 +41,9 @@ gh secret set VITE_SUPABASE_ANON_KEY
    Os nomes aparecem no app em Config → Agentes e nos padrões de cada impressora.
 5. **Raspberry Pi:** veja `agent/README.md` (`install-pi.sh`, depois o comando `--login` que ele mostra). O Pi atende as pesquisas de mercado.
    Para fatiar no Pi, instale o OrcaSlicer ARM64 da comunidade e configure em `/etc/printhub-agent.json`.
+
+## 6. Impressoras (Fase 3)
+
+1. `supabase db push` (cria `printer_status`, `print_history`, o bucket `cams` e as permissões do canal ao vivo).
+2. No agente de cada casa, configure o bloco `printers` (veja `agent/README.md`, seção "Impressoras") e reinicie o agente.
+3. No app, a aba **Impressoras** mostra o status em até 10 s. Na mesma rede, a câmera abre ao vivo. Fora de casa, ela usa fotos a cada 2 s.
