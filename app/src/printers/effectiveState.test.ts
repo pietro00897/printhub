@@ -5,7 +5,7 @@ import { effectiveState, STALE_AFTER_MS } from './effectiveState'
 const NOW = Date.parse('2026-10-14T12:00:00Z')
 const st = (state: PrinterStatus['state'], agoMs: number): PrinterStatus => ({
   printerId: 'p1', agentId: 'a', state, progress: 0, fileName: null, elapsedS: null, remainingS: null, nozzle: null, nozzleTarget: null,
-  bed: null, bedTarget: null, light: null, message: null, snapshotPath: null, updatedAt: new Date(NOW - agoMs).toISOString(),
+  bed: null, bedTarget: null, light: null, message: null, snapshotPath: null, aiState: 'off', aiScore: null, updatedAt: new Date(NOW - agoMs).toISOString(),
 })
 
 test('sem status: offline', () => {

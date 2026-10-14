@@ -1,0 +1,106 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { hasCapability } from '../agents/agentsClient'
+import { insertJob } from '../agents/jobsClient'
+import { useAgents } from '../agents/useAgents'
+import { repo } from '../db/repo'
+import { SETTINGS_ID } from '../db/seeds'
+import { openExternal } from '../platform/openExternal'
+import { DEFAULT_NTFY_SERVER, generateTopic } from './ntfyTopic'
+import { TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
+
+const stripServer = (server: string) => server.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+
+export function NotificationsSection() {
+  const settings = useLiveQuery(() => repo.settings.get(SETTINGS_ID), [])
+  const { agents } = useAgents()
+  const [confirming, setConfirming] = useState(false)
+  const [serverDraft, setServerDraft] = useState<string | null>(null)
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
+  const [sending, setSending] = useState(false)
+  if (!settings) return null
+
+  const topic = settings.ntfyTopic ?? ''
+  const server = settings.ntfyServer || DEFAULT_NTFY_SERVER
+  const host = stripServer(server)
+  const canNotify = hasCapability(agents, 'notify')
+
+  const patch = (p: { ntfyServer?: string; ntfyTopic?: string }) =>
+    repo.settings.update(SETTINGS_ID, (cur) => ({ ...cur, ...p }))
+
+  const open = async () => {
+    try {
+      await openExternal(`ntfy://${host}/${topic}`)
+    } catch {
+      await openExternal(`https://${host}/${topic}`)
+    }
+  }
+
+  const sendTest = async () => {
+    setSending(true)
+    setMessage(null)
+    try {
+      await insertJob({
+        kind: 'notify',
+        requires: 'notify',
+        payload: { title: 'Teste do PrintHub', message: 'Se você está vendo isto, as notificações funcionam.' },
+      })
+      setMessage({ text: 'Teste enviado: confira o ntfy no celular.', error: false })
+    } catch (e) {
+      setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-bold">Notificações</h2>
+      <div className="grid gap-3 rounded-xl bg-white p-4 shadow-sm dark:bg-zinc-900">
+        {!topic ? (
+          <>
+            <p className="text-sm text-zinc-500">Os alertas da IA chegam pelo app ntfy. Gere um tópico privado para começar.</p>
+            <div>
+              <button type="button" className={buttonCls} onClick={() => void patch({ ntfyTopic: generateTopic() })}>Gerar tópico</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-sm">Tópico: <code data-testid="ntfy-topic">{topic}</code></p>
+            <TextInput
+              label="Servidor ntfy"
+              value={serverDraft ?? server}
+              onChange={setServerDraft}
+            />
+            {serverDraft !== null && serverDraft !== server && (
+              <div>
+                <button
+                  type="button"
+                  className={secondaryButtonCls}
+                  onClick={() => { void patch({ ntfyServer: serverDraft.trim() || DEFAULT_NTFY_SERVER }).then(() => setServerDraft(null)) }}
+                >
+                  Salvar servidor
+                </button>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={secondaryButtonCls} onClick={() => void open()}>Abrir no ntfy</button>
+              <button type="button" className={secondaryButtonCls} disabled={!canNotify || sending} onClick={() => void sendTest()}>Enviar teste</button>
+              {confirming ? (
+                <>
+                  <button type="button" className={secondaryButtonCls} onClick={() => { void patch({ ntfyTopic: generateTopic() }); setConfirming(false) }}>Confirmar novo tópico</button>
+                  <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(false)}>Cancelar</button>
+                </>
+              ) : (
+                <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(true)}>Gerar novo</button>
+              )}
+            </div>
+            {!canNotify && <p className="text-xs text-zinc-500">Nenhum agente online com notificações</p>}
+            {confirming && <p className="text-xs text-amber-700">O tópico atual deixa de funcionar: você precisará assinar o novo no ntfy.</p>}
+            {message && <p role={message.error ? 'alert' : 'status'} className={`text-sm ${message.error ? 'text-red-700' : 'text-green-700'}`}>{message.text}</p>}
+          </>
+        )}
+      </div>
+    </section>
+  )
+}

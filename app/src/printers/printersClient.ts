@@ -23,6 +23,8 @@ interface StatusRow {
   light: boolean | null
   message: string | null
   snapshot_path: string | null
+  ai_state: PrinterStatus['aiState'] | null
+  ai_score: number | null
   updated_at: string
 }
 
@@ -55,6 +57,8 @@ function statusFromRow(r: StatusRow): PrinterStatus {
     light: r.light ?? null,
     message: r.message ?? null,
     snapshotPath: r.snapshot_path ?? null,
+    aiState: r.ai_state ?? 'off',
+    aiScore: r.ai_score ?? null,
     updatedAt: r.updated_at,
   }
 }

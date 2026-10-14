@@ -17,7 +17,7 @@ const prof = (id: string, name: string): PrinterProfile =>
 
 const status = (patch: Partial<PrinterStatus>): PrinterStatus => ({
   printerId: 'p1', agentId: 'a1', state: 'idle', progress: 0, fileName: null, elapsedS: null, remainingS: null,
-  nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0, light: null, message: null, snapshotPath: null,
+  nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0, light: null, message: null, snapshotPath: null, aiState: 'off', aiScore: null,
   updatedAt: new Date().toISOString(), ...patch,
 })
 

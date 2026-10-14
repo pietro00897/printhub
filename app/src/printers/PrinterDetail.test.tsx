@@ -17,7 +17,7 @@ import { PrinterDetail } from './PrinterDetail'
 const prof = { id: 'p1', name: 'Neptune', powerW: 1, purchaseCents: 1, lifeHours: 1, maintenanceCentsPerHour: 0, createdAt: '', updatedAt: '', deletedAt: null } as unknown as PrinterProfile
 const status: PrinterStatus = {
   printerId: 'p1', agentId: 'a1', state: 'printing', progress: 0.5, fileName: 'peça.gcode', elapsedS: 10, remainingS: 600, nozzle: 210, nozzleTarget: 215,
-  bed: 60, bedTarget: 60, light: null, message: null, snapshotPath: null, updatedAt: new Date().toISOString(),
+  bed: 60, bedTarget: 60, light: null, message: null, snapshotPath: null, aiState: 'off', aiScore: null, updatedAt: new Date().toISOString(),
 }
 
 beforeEach(async () => {

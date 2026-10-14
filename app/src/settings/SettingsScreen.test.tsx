@@ -86,3 +86,25 @@ test('perfis padrão: opções vêm dos agentes para o fatiador e o salvo é per
   const ad5x = screen.getByRole('form', { name: 'Impressora Flashforge AD5X' })
   expect(within(ad5x).getByLabelText('Perfil de processo').tagName).toBe('INPUT')
 })
+
+test('salva as opções de IA da impressora', async () => {
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  const toggle = within(form).getByLabelText('IA de falhas')
+  expect(toggle).toBeChecked()
+  await userEvent.click(toggle)
+  await userEvent.selectOptions(within(form).getByLabelText('Sensibilidade da IA'), 'alta')
+  const min = within(form).getByLabelText('Pausar sozinho após (min)')
+  await userEvent.clear(min)
+  await userEvent.type(min, '0')
+  await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => {
+    const p = (await repo.printers.list()).find((x) => x.name === 'Flashforge AD5X')
+    expect(p?.ai).toEqual({ enabled: false, sensitivity: 'alta', autoPauseMin: 0 })
+  })
+})
+
+test('mostra a seção Notificações', async () => {
+  render(<SettingsScreen />)
+  expect(await screen.findByRole('heading', { name: 'Notificações' })).toBeInTheDocument()
+})
