@@ -3,8 +3,10 @@ import { CalcError, calculateQuote } from '../calc/calculateQuote'
 import { WARNING_LABELS, findWarnings } from '../calc/warnings'
 import { formatBRL } from '../domain/money'
 import { STATUS_LABELS, type CalcBreakdown, type Quote } from '../domain/types'
+import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
+import { ConnectedSlicePanel } from '../slice/SlicePanel'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
 import { applyParsedSlice, buildCalcInput, emptyForm, formFromQuote, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { MaterialsEditor } from './MaterialsEditor'
@@ -21,6 +23,7 @@ export function QuickQuoteEditor({ ctx, initial, footer }: { ctx: QuoteContext; 
   const [form, setForm] = useState<QuoteForm>(() => (initial ? formFromQuote(initial) : emptyForm(ctx)))
   const [missing, setMissing] = useState<MissingField[]>([])
   const [parseWarnings, setParseWarnings] = useState<string[]>([])
+  const [sliceFile, setSliceFile] = useState<File | null>(null)
 
   const input = useMemo(() => buildCalcInput(form, ctx), [form, ctx])
   const { breakdown, error } = useMemo(() => {
@@ -39,13 +42,31 @@ export function QuickQuoteEditor({ ctx, initial, footer }: { ctx: QuoteContext; 
     setMissing((m) => m.filter((field) => !(field in patch)))
   }
 
-  async function onFile(file: File) {
-    const parsed = await parseSlicedFile(file)
+  function applyParsed(parsed: ParsedSlice) {
     // `missing` depends only on the parsed file and ctx, not on the form, so it is safe to compute outside the updater.
     setForm((prev) => applyParsedSlice(prev, parsed, ctx).form)
     setMissing(applyParsedSlice(emptyForm(ctx), parsed, ctx).missing)
     setParseWarnings(parsed.warnings)
   }
+
+  async function onFile(file: File) {
+    setSliceFile(null)
+    // STL e 3MF sem fatiamento seguem para o agente em vez de preencher o formulário.
+    if (file.name.toLowerCase().endsWith('.stl')) {
+      setSliceFile(file)
+      setParseWarnings([])
+      return
+    }
+    const parsed = await parseSlicedFile(file)
+    if (parsed.warnings.includes('not-sliced')) {
+      setSliceFile(file)
+      setParseWarnings([])
+      return
+    }
+    applyParsed(parsed)
+  }
+
+  const slicePrinter = ctx.printers.find((p) => p.id === form.printerId) ?? ctx.printers[0]
 
   return (
     <div className="space-y-4">
@@ -57,11 +78,11 @@ export function QuickQuoteEditor({ ctx, initial, footer }: { ctx: QuoteContext; 
 
       <fieldset disabled={frozen} className="space-y-4">
         <label className="block cursor-pointer rounded-xl border-2 border-dashed border-zinc-300 p-4 text-center text-sm dark:border-zinc-700">
-          Escolher arquivo fatiado (.gcode, .3mf, .gx)
+          Escolher arquivo fatiado (.gcode, .3mf, .gx) ou .stl para fatiar
           <input
             type="file"
             aria-label="Arquivo fatiado"
-            accept=".gcode,.gco,.3mf,.gx"
+            accept=".gcode,.gco,.3mf,.gx,.stl"
             className="sr-only"
             onChange={(e) => {
               const file = e.target.files?.[0]
@@ -74,6 +95,10 @@ export function QuickQuoteEditor({ ctx, initial, footer }: { ctx: QuoteContext; 
           <ul className="text-sm text-amber-700">
             {parseWarnings.map((w) => <li key={w}>{PARSE_WARNING_LABELS[w] ?? w}</li>)}
           </ul>
+        )}
+
+        {sliceFile && slicePrinter && (
+          <ConnectedSlicePanel key={`${sliceFile.name}-${sliceFile.size}`} file={sliceFile} printer={slicePrinter} onResult={(r) => applyParsed(r.parsed)} />
         )}
 
         <div className="grid gap-3 md:grid-cols-2">

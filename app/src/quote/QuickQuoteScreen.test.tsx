@@ -2,7 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { SessionContext } from '../app/session'
 import { calculateQuote } from '../calc/calculateQuote'
 import { db } from '../db/db'
@@ -13,6 +13,8 @@ import { projectFromQuote } from '../project/record'
 import { buildCalcInput, emptyForm, type QuoteContext } from './form'
 import { QuickQuoteScreen } from './QuickQuoteScreen'
 import { buildQuoteRecord } from './record'
+
+vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: [], loading: false, error: null, online: true, refresh: async () => {} }) }))
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const session = { user: { id: 'u1' } } as Session

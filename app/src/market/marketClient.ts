@@ -1,5 +1,6 @@
+import { hasCapability, ONLINE_WINDOW_MS } from '../agents/agentsClient'
 import { newId, nowIso } from '../domain/ids'
-import type { MarketSearch, MarketSourceResult } from '../domain/types'
+import type { Agent, MarketPayload, MarketSearch, MarketSourceResult } from '../domain/types'
 
 export class OfflineError extends Error {
   constructor() {
@@ -25,10 +26,29 @@ export function positionVsMarket(priceCents: number, medianCents: number, tolera
   return 'within'
 }
 
+/** Mediana das medianas das fontes com resultado ok. */
 export function referenceMedian(results: MarketSourceResult[]): number | null {
-  const ml = results.find((r) => r.source === 'mercadolivre' && r.summary)
-  const any = ml ?? results.find((r) => r.summary)
-  return any?.summary?.medianCents ?? null
+  const medians = results
+    .filter((r) => r.status === 'ok' && r.summary)
+    .map((r) => r.summary!.medianCents)
+    .sort((x, y) => x - y)
+  if (medians.length === 0) return null
+  const mid = Math.floor(medians.length / 2)
+  return medians.length % 2 ? medians[mid] : Math.round((medians[mid - 1] + medians[mid]) / 2)
+}
+
+export const amazonSearchUrl = (keywords: string) => `https://www.amazon.com.br/s?k=${encodeURIComponent(keywords)}`
+
+/** Agente (não pausado) visto agora com a capacidade de mercado da fonte? */
+export function hasOnlineAgent(agents: Agent[], source: MarketPayload['source'], now: number = Date.now()): boolean {
+  return hasCapability(agents, `market:${source}`, now, ONLINE_WINDOW_MS)
+}
+
+/** Substitui o resultado da mesma fonte ou acrescenta. */
+export function mergeResult(results: MarketSourceResult[], incoming: MarketSourceResult): MarketSourceResult[] {
+  return results.some((r) => r.source === incoming.source)
+    ? results.map((r) => (r.source === incoming.source ? incoming : r))
+    : [...results, incoming]
 }
 
 export function newMarketSearch(keywords: string, results: MarketSourceResult[], quoteId: string | null): MarketSearch {

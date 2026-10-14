@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useAgents } from '../agents/useAgents'
 import { useUserId } from '../app/session'
 import { useSync } from '../app/syncContext'
 import { useOnline } from '../app/useOnline'
@@ -9,7 +10,7 @@ import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { newId } from '../domain/ids'
 import type { Quote } from '../domain/types'
-import { newMarketSearch, searchMarket } from '../market/marketClient'
+import { mergeResult, newMarketSearch, searchMarket } from '../market/marketClient'
 import { projectFromQuote } from '../project/record'
 import { MarketPanel } from './MarketPanel'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
@@ -25,6 +26,9 @@ export function QuickQuoteScreen() {
   const userId = useUserId()
   const { requestSync } = useSync()
   const ctx = useQuoteContext()
+  const { agents } = useAgents()
+  // Pesquisa de mercado salva mais recente: os jobs do agente que chegam depois atualizam este registro.
+  const lastSearch = useRef<{ id: string; saved: Promise<unknown> } | null>(null)
   const quote = useLiveQuery(async () => (id ? ((await repo.quotes.get(id)) ?? null) : null), [id])
   const project = useLiveQuery(async () => (id ? ((await db.projects.where('quoteId').equals(id).filter((p) => !p.deleted).first()) ?? null) : null), [id])
   // Id reservado para o orçamento novo: pesquisas de mercado feitas antes de salvar já ficam ligadas a ele.
@@ -70,7 +74,16 @@ export function QuickQuoteScreen() {
               priceCents={breakdown.finalPriceCents}
               online={online}
               search={(k) => searchMarket(k, (name, options) => supabase.functions.invoke(name, { body: options.body as Record<string, unknown> }), online)}
-              onResults={(k, r) => void repo.marketSearches.save(newMarketSearch(k, r, existing?.id ?? draftId))}
+              agents={agents}
+              onResults={(k, r) => {
+                const search = newMarketSearch(k, r, existing?.id ?? draftId)
+                lastSearch.current = { id: search.id, saved: repo.marketSearches.save(search) }
+              }}
+              onSourceResult={(_k, result) => {
+                const last = lastSearch.current
+                if (!last) return
+                void last.saved.then(() => repo.marketSearches.update(last.id, (cur) => ({ ...cur, results: mergeResult(cur.results, result) })))
+              }}
             />
             <QuoteActions
               online={online}

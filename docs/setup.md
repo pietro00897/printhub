@@ -30,3 +30,14 @@ Crie `app/.env.local` a partir de `app/.env.example`, com a URL e a chave do pas
 gh secret set VITE_SUPABASE_URL
 gh secret set VITE_SUPABASE_ANON_KEY
 ```
+
+## 5. Agente (Fase 1c)
+
+1. Aplique a migration nova: `supabase db push` (cria `agents`, `jobs`, `claim_job` e o bucket `job-files`).
+2. Baixe os artefatos `printhub-agent-windows` e `printhub-agent-pi` do workflow **Release** (eles saem na próxima tag).
+3. **PC (Casa A) e notebook (Casa B):** descompacte o `.zip` em `C:\PrintHub\agente`, rode `PrintHub Agente.cmd` uma vez e edite o `agent.json` criado
+   (nome, `locationId`, URL/anon key do Supabase e caminhos do OrcaSlicer e do Orca-Flashforge). Rode de novo, faça o login na página que abre e marque "Iniciar com o Windows" no menu da bandeja.
+4. **Perfis:** no OrcaSlicer e no Orca-Flashforge, exporte os perfis de impressora, processo e filamento (JSON) para `profilesDir/machine`, `profilesDir/process` e `profilesDir/filament`.
+   Os nomes aparecem no app em Config → Agentes e nos padrões de cada impressora.
+5. **Raspberry Pi:** veja `agent/README.md` (`install-pi.sh`, depois o comando `--login` que ele mostra). O Pi atende as pesquisas de mercado.
+   Para fatiar no Pi, instale o OrcaSlicer ARM64 da comunidade e configure em `/etc/printhub-agent.json`.

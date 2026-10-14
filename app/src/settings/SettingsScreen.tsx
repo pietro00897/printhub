@@ -3,8 +3,11 @@ import { useState } from 'react'
 import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import { newId } from '../domain/ids'
-import type { CostSettings, PrinterProfile, SalesChannel } from '../domain/types'
-import { MoneyInput, NumberInput, TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
+import type { Agent, CostSettings, PrinterProfile, SalesChannel, SlicePresets, SlicerKind } from '../domain/types'
+import { Field, MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { presetOptions, printerSlicer } from '../agents/agentsClient'
+import { useAgents } from '../agents/useAgents'
+import { AgentsSection } from './AgentsSection'
 import { LocationsSection } from './LocationsSection'
 
 const card = 'grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900'
@@ -42,8 +45,29 @@ function CostForm({ initial }: { initial: CostSettings }) {
   )
 }
 
-function PrinterRow({ printer }: { printer: PrinterProfile }) {
+const PRESET_FIELDS: { key: keyof SlicePresets; label: string }[] = [
+  { key: 'machine', label: 'Perfil de máquina' },
+  { key: 'process', label: 'Perfil de processo' },
+  { key: 'filament', label: 'Perfil de filamento' },
+]
+
+function PresetField({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+  if (options.length === 0) return <TextInput label={label} value={value} onChange={onChange} />
+  const list = value && !options.includes(value) ? [value, ...options] : options
+  return (
+    <Field label={label}>
+      <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">Nenhum</option>
+        {list.map((o) => <option key={o} value={o}>{o}</option>)}
+      </select>
+    </Field>
+  )
+}
+
+function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agent[] }) {
   const [p, setP] = useState(printer)
+  const slicer = printerSlicer(p)
+  const setPreset = (key: keyof SlicePresets, value: string) => setP({ ...p, slicer, slicePresets: { ...p.slicePresets, [key]: value || undefined } })
   return (
     <form aria-label={`Impressora ${printer.name}`} className={card} onSubmit={(e) => { e.preventDefault(); void repo.printers.save(p) }}>
       <TextInput label="Nome" value={p.name} onChange={(name) => setP({ ...p, name })} />
@@ -51,6 +75,15 @@ function PrinterRow({ printer }: { printer: PrinterProfile }) {
       <MoneyInput label="Valor de compra" cents={p.purchaseCents} onChange={(purchaseCents) => setP({ ...p, purchaseCents })} />
       <NumberInput label="Vida útil (h)" value={p.lifeHours} onChange={(lifeHours) => setP({ ...p, lifeHours })} />
       <MoneyInput label="Manutenção por hora" cents={p.maintenanceCentsPerHour} onChange={(maintenanceCentsPerHour) => setP({ ...p, maintenanceCentsPerHour })} />
+      <Field label="Fatiador">
+        <select className={inputCls} value={slicer} onChange={(e) => setP({ ...p, slicer: e.target.value as SlicerKind })}>
+          <option value="orca">Orca Slicer</option>
+          <option value="orca-flashforge">Orca-Flashforge</option>
+        </select>
+      </Field>
+      {PRESET_FIELDS.map(({ key, label }) => (
+        <PresetField key={key} label={label} value={p.slicePresets?.[key] ?? ''} options={presetOptions(agents, slicer, key)} onChange={(v) => setPreset(key, v)} />
+      ))}
       <div className="flex items-end gap-2">
         <button className={buttonCls}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={() => void repo.printers.remove(p.id)}>Remover</button>
@@ -78,6 +111,7 @@ export function SettingsScreen({ onLogout }: { onLogout?: () => void }) {
   const settings = useLiveQuery(() => repo.settings.get(SETTINGS_ID), [])
   const printers = useLiveQuery(() => repo.printers.list(), []) ?? []
   const channels = useLiveQuery(() => repo.channels.list(), []) ?? []
+  const { agents } = useAgents()
   if (!settings) return <p>Carregando…</p>
 
   return (
@@ -90,9 +124,11 @@ export function SettingsScreen({ onLogout }: { onLogout?: () => void }) {
 
       <LocationsSection />
 
+      <AgentsSection />
+
       <section className="space-y-3">
         <h2 className="text-lg font-bold">Impressoras</h2>
-        {printers.map((p) => <PrinterRow key={p.id} printer={p} />)}
+        {printers.map((p) => <PrinterRow key={p.id} printer={p} agents={agents} />)}
         <button
           type="button"
           className={secondaryButtonCls}
