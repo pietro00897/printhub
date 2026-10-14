@@ -3,7 +3,7 @@ import { buttonCls, secondaryButtonCls } from '../ui/fields'
 
 type Handler = () => Promise<void>
 
-export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: Handler; onWhatsApp: Handler; onPdf: Handler; onDuplicate: Handler }) {
+export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: Handler; onWhatsApp: Handler; onPdf: Handler; onDuplicate: Handler; project?: { label: string; onClick: Handler } }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -28,6 +28,9 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
           <button type="button" className={secondaryButtonCls} disabled={busy} onClick={run(props.onDuplicate)}>Duplicar</button>
         ) : (
           <button type="button" className={secondaryButtonCls} disabled={busy} onClick={run(props.onSave)}>Salvar</button>
+        )}
+        {props.project && (
+          <button type="button" className={secondaryButtonCls} disabled={busy} onClick={run(props.project.onClick)}>{props.project.label}</button>
         )}
       </div>
       {!props.online && (
