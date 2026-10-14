@@ -1,0 +1,243 @@
+import { describe, expect, test } from 'vitest'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import type { Project, Quote } from '../domain/types'
+import type { QuoteContext } from '../quote/form'
+import {
+  buildProjectCalcInput,
+  newPart,
+  newProject,
+  partFromParsed,
+  partGrams,
+  progress,
+  projectBreakdown,
+  projectFromQuote,
+  setProjectStatus,
+} from './record'
+
+const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const NOW = '2026-10-14T10:00:00.000Z'
+
+const filled = (): Project => {
+  const p = newProject(ctx, NOW)
+  return { ...p, name: 'Suporte', parts: [{ ...p.parts[0], printHours: 2, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }] }
+}
+
+const quote: Quote = {
+  id: 'q1',
+  createdAt: NOW,
+  updatedAt: NOW,
+  deleted: false,
+  customer: 'Ana',
+  description: 'Vaso',
+  quantity: 3,
+  channelId: SEED_CHANNELS[0].id,
+  printerId: SEED_PRINTERS[0].id,
+  printHours: 2.5,
+  laborHours: 1,
+  packagingCents: 200,
+  shippingCents: 500,
+  materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }],
+  overrides: { marginPct: 70 },
+  finalPriceCents: null,
+  status: 'approved',
+  publicToken: 'tok',
+  pdfUrl: null,
+  snapshot: null,
+}
+
+describe('newPart / newProject', () => {
+  test('peça nasce com os padrões', () => {
+    const part = newPart(ctx)
+    expect(part).toMatchObject({
+      name: 'Peça 1',
+      printerId: SEED_PRINTERS[0].id,
+      printHours: 0,
+      quantity: 1,
+      reprints: 0,
+      status: 'todo',
+      fileIds: [],
+      materials: [{ filamentId: SEED_FILAMENTS.find((f) => !f.archived)!.id, grams: 0 }],
+    })
+  })
+
+  test('projeto nasce aprovado com uma peça', () => {
+    const p = newProject(ctx, NOW)
+    expect(p).toMatchObject({
+      name: '',
+      status: 'approved',
+      channelId: SEED_CHANNELS[0].id,
+      packagingCents: SEED_SETTINGS.packagingCents,
+      files: [],
+      snapshot: null,
+      quoteId: null,
+      createdAt: NOW,
+      updatedAt: NOW,
+      deleted: false,
+    })
+    expect(p.parts).toHaveLength(1)
+  })
+})
+
+describe('projectFromQuote', () => {
+  test('copia os campos do orçamento', () => {
+    const p = projectFromQuote(quote, NOW)
+    expect(p).toMatchObject({
+      name: 'Vaso',
+      customer: 'Ana',
+      quoteId: 'q1',
+      status: 'approved',
+      channelId: quote.channelId,
+      laborHours: 1,
+      packagingCents: 200,
+      shippingCents: 500,
+      overrides: { marginPct: 70 },
+      finalPriceCents: null,
+      snapshot: null,
+    })
+    expect(p.parts).toHaveLength(1)
+    expect(p.parts[0]).toMatchObject({
+      name: 'Vaso',
+      printerId: quote.printerId,
+      printHours: 2.5,
+      quantity: 3,
+      reprints: 0,
+      status: 'todo',
+      materials: quote.materials,
+    })
+  })
+
+  test('sem descrição usa nomes padrão', () => {
+    const p = projectFromQuote({ ...quote, description: '' }, NOW)
+    expect(p.name).toBe('Projeto')
+    expect(p.parts[0].name).toBe('Peça 1')
+  })
+
+  test('orçamento congelado traz o preço do snapshot', () => {
+    const snapshot = { breakdown: { finalPriceCents: 9900 } } as Quote['snapshot']
+    expect(projectFromQuote({ ...quote, snapshot }, NOW).finalPriceCents).toBe(9900)
+    expect(projectFromQuote({ ...quote, snapshot, finalPriceCents: 8000 }, NOW).finalPriceCents).toBe(8000)
+  })
+})
+
+describe('buildProjectCalcInput', () => {
+  test('monta a entrada com cópias = quantidade + reimpressões', () => {
+    const p = filled()
+    p.parts[0].quantity = 2
+    p.parts[0].reprints = 1
+    const input = buildProjectCalcInput(p, ctx)!
+    expect(input.parts[0].copies).toBe(3)
+    expect(input.parts[0].machine.materials).toEqual([{ grams: 40, pricePerKgCents: 10000 }])
+    expect(input.failureRatePct).toBe(SEED_SETTINGS.failureRatePct)
+    expect(input.marginPct).toBe(SEED_SETTINGS.marginPct)
+  })
+
+  test('overrides vencem as configurações', () => {
+    const input = buildProjectCalcInput({ ...filled(), overrides: { failureRatePct: 3, marginPct: 90 } }, ctx)!
+    expect(input.failureRatePct).toBe(3)
+    expect(input.marginPct).toBe(90)
+  })
+
+  test('canal inexistente dá null', () => {
+    expect(buildProjectCalcInput({ ...filled(), channelId: 'x' }, ctx)).toBeNull()
+  })
+
+  test('impressora inexistente usa custo zero sem quebrar', () => {
+    const p = filled()
+    p.parts[0].printerId = 'x'
+    const input = buildProjectCalcInput(p, ctx)!
+    expect(input.parts[0].machine.printer).toEqual({ powerW: 0, purchaseCents: 0, lifeHours: 0, maintenanceCentsPerHour: 0 })
+    expect(projectBreakdown(p, ctx)).not.toBeNull()
+  })
+})
+
+describe('projectBreakdown / setProjectStatus', () => {
+  test('calcula sem snapshot e dá null em CalcError', () => {
+    expect(projectBreakdown(filled(), ctx)!.parts).toHaveLength(1)
+    const bad = { ...ctx, channels: [{ ...SEED_CHANNELS[0], commissionPct: 100 }] }
+    expect(projectBreakdown(filled(), bad)).toBeNull()
+  })
+
+  test('entregue grava snapshot que congela o preço do filamento', () => {
+    const p = filled()
+    const before = projectBreakdown(p, ctx)!
+    const done = setProjectStatus(p, 'delivered', ctx)
+    expect(done.status).toBe('delivered')
+    expect(done.snapshot?.breakdown).toEqual(before)
+    expect(done.snapshot?.channelName).toBe(SEED_CHANNELS[0].name)
+    expect(done.snapshot?.parts[0]).toMatchObject({
+      partId: p.parts[0].id,
+      printerName: SEED_PRINTERS[0].name,
+      materials: [{ label: 'PLA Preto (Genérico)', grams: 40, pricePerKgCents: 10000 }],
+    })
+    expect(done.snapshot?.marginPct).toBe(SEED_SETTINGS.marginPct)
+
+    const pricier = { ...ctx, filaments: ctx.filaments.map((f) => ({ ...f, pricePaidCents: f.pricePaidCents * 2 })) }
+    expect(projectBreakdown(done, pricier)).toEqual(before)
+    expect(projectBreakdown(p, pricier)).not.toEqual(before)
+  })
+
+  test('cancelado também congela', () => {
+    expect(setProjectStatus(filled(), 'cancelled', ctx).snapshot).not.toBeNull()
+  })
+
+  test('voltar para pronto limpa o snapshot', () => {
+    const done = setProjectStatus(filled(), 'delivered', ctx)
+    const back = setProjectStatus(done, 'ready', ctx)
+    expect(back.status).toBe('ready')
+    expect(back.snapshot).toBeNull()
+  })
+
+  test('status intermediário não grava snapshot', () => {
+    expect(setProjectStatus(filled(), 'printing', ctx).snapshot).toBeNull()
+  })
+})
+
+describe('partFromParsed', () => {
+  test('aplica horas e dois materiais do fatiador', () => {
+    const part = newPart(ctx)
+    const next = partFromParsed(
+      part,
+      {
+        hours: 3.5,
+        printerModel: SEED_PRINTERS[0].name,
+        materials: [
+          { grams: 30, type: 'PLA' },
+          { grams: 12, type: 'PETG' },
+        ],
+        warnings: [],
+      },
+      ctx,
+    )
+    expect(next.id).toBe(part.id)
+    expect(next.printHours).toBe(3.5)
+    expect(next.printerId).toBe(SEED_PRINTERS[0].id)
+    expect(next.materials).toHaveLength(2)
+    expect(next.materials.map((m) => m.grams)).toEqual([30, 12])
+    expect(next.materials.every((m) => m.filamentId)).toBe(true)
+  })
+
+  test('sem dados no arquivo mantém a peça', () => {
+    const part = { ...newPart(ctx), printHours: 2, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }] }
+    const next = partFromParsed(part, { materials: [], warnings: [] }, ctx)
+    expect(next.printHours).toBe(2)
+    expect(next.materials).toEqual(part.materials)
+    expect(next.printerId).toBe(part.printerId)
+  })
+})
+
+describe('progress / partGrams', () => {
+  test('conta peças impressas, não cópias', () => {
+    const p = filled()
+    p.parts = [
+      { ...p.parts[0], quantity: 5, status: 'printed' },
+      { ...p.parts[0], id: 'b', status: 'todo' },
+      { ...p.parts[0], id: 'c', status: 'failed' },
+    ]
+    expect(progress(p)).toEqual({ printed: 1, total: 3 })
+  })
+
+  test('soma gramas por unidade', () => {
+    const part = { ...newPart(ctx), materials: [{ filamentId: 'a', grams: 30 }, { filamentId: 'b', grams: 12.5 }] }
+    expect(partGrams(part)).toBe(42.5)
+  })
+})
