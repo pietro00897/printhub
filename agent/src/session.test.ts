@@ -16,6 +16,12 @@ function memFs() {
     unlink: async (p) => {
       files.delete(p)
     },
+    rename: async (from, to) => {
+      const f = files.get(from)
+      if (!f) throw new Error('ENOENT')
+      files.set(to, f)
+      files.delete(from)
+    },
   }
   return { files, fs }
 }
@@ -31,8 +37,52 @@ describe('createSessionStorage', () => {
     const s = createSessionStorage('/x/session.json', 'linux', fakeProtector, fs)
     await s.setItem('k', 'v')
     expect(files.get('/x/session.json')).toEqual({ data: '{"k":"v"}', mode: 0o600 })
+    expect(files.has('/x/session.json.tmp')).toBe(false)
     expect(await s.getItem('k')).toBe('v')
     expect(await s.getItem('outra')).toBeNull()
+  })
+
+  it('setItem concorrentes terminam com JSON válido contendo todas as chaves, via arquivo temporário', async () => {
+    const files = new Map<string, string>()
+    const written: string[] = []
+    const delay = () => new Promise((r) => setTimeout(r, Math.random() * 3))
+    const fs: SessionFs = {
+      readFile: async (p) => {
+        await delay()
+        const f = files.get(p)
+        if (f === undefined) throw new Error('ENOENT')
+        return f
+      },
+      writeFile: async (p, data) => {
+        await delay()
+        written.push(p)
+        files.set(p, data)
+      },
+      mkdir: async () => {},
+      unlink: async (p) => void files.delete(p),
+      rename: async (from, to) => {
+        await delay()
+        files.set(to, files.get(from) ?? '')
+        files.delete(from)
+      },
+    }
+    const s = createSessionStorage('/s.json', 'linux', fakeProtector, fs)
+    await Promise.all(Array.from({ length: 20 }, (_, i) => s.setItem(`k${i}`, `v${i}`)))
+    const parsed = JSON.parse(files.get('/s.json') ?? '') as Record<string, string>
+    expect(Object.keys(parsed)).toHaveLength(20)
+    expect(parsed.k13).toBe('v13')
+    expect(written.every((p) => p === '/s.json.tmp')).toBe(true)
+    expect(files.has('/s.json.tmp')).toBe(false)
+  })
+
+  it('uma falha não trava as próximas operações', async () => {
+    const { files, fs } = memFs()
+    let fail = true
+    const flaky: SessionFs = { ...fs, writeFile: async (p, d, m) => (fail ? ((fail = false), Promise.reject(new Error('disco'))) : fs.writeFile(p, d, m)) }
+    const s = createSessionStorage('/s.json', 'linux', fakeProtector, flaky)
+    await expect(s.setItem('a', '1')).rejects.toThrow('disco')
+    await s.setItem('b', '2')
+    expect(JSON.parse(files.get('/s.json')?.data ?? '')).toEqual({ b: '2' })
   })
 
   it('no Windows protege o conteúdo e lê de volta', async () => {

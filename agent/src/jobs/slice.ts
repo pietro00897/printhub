@@ -19,7 +19,7 @@ export interface SliceFs {
 }
 
 export interface SliceDeps {
-  cloud: Pick<Cloud, 'download' | 'upload' | 'removeFiles'>
+  cloud: Pick<Cloud, 'download' | 'upload'>
   config: AgentConfig
   fs?: SliceFs
   tmpRoot?: string
@@ -34,6 +34,8 @@ export interface SliceResult {
   parsed: ParsedSlice
   outputPath: string
   outputName: string
+  /** Arquivos da nuvem a apagar depois que o resultado for registrado (a entrada). */
+  cleanup: string[]
   log: string[]
 }
 
@@ -129,10 +131,11 @@ export async function handleSlice(job: JobRow, deps: SliceDeps): Promise<SliceRe
 
     const buf = await fs.readFile(join(outDir, outputName))
     const parsed = await parse(new File([new Uint8Array(buf)], outputName))
-    const outputPath = `${job.owner_id}/${job.id}/${outputName}`
+    // A chave no storage é sempre ASCII (`output.gcode.3mf`); o nome real segue em `outputName`.
+    const outputPath = `${job.owner_id}/${job.id}/output.${outputName.toLowerCase().endsWith('.3mf') ? 'gcode.3mf' : 'gcode'}`
     await deps.cloud.upload(outputPath, buf, 'application/octet-stream')
-    await deps.cloud.removeFiles([payload.inputPath])
-    return { parsed, outputPath, outputName, log: result.log }
+    // A entrada só é apagada pelo loop depois que o `finish` der certo: se ele falhar, o job pode rodar de novo.
+    return { parsed, outputPath, outputName, cleanup: [payload.inputPath], log: result.log }
   } finally {
     await fs.rm(tmp).catch(() => {})
   }
