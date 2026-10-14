@@ -34,12 +34,14 @@ export function parseGcodeText(text: string): ParsedSlice {
     const types = splitList(lastMatch(text, /;\s*filament_type\s*=[ \t]*([^\r\n]+)/g), ';')
     const colors = splitList(lastMatch(text, /;\s*filament_colou?r\s*=[ \t]*([^\r\n]+)/g), ';')
     materials = grams
-      .map((g, i) => ({ grams: g, type: types[i] || undefined, colorHex: colors[i] || undefined }))
+      .map((g, i) => ({ grams: g, type: types[i] || undefined, colorHex: colors[i] || undefined, tool: i }))
       .filter((m) => m.grams > 0)
   } else {
     const meters = splitList(lastMatch(text, /^;Filament used:[ \t]*([^\r\n]+)/gm), ',').map((s) => parseFloat(s))
     if (meters.length && meters.every(Number.isFinite)) {
-      materials = meters.filter((m) => m > 0).map((m) => ({ grams: Math.round(gramsFromMeters(m) * 100) / 100 }))
+      materials = meters
+        .map((m, i) => ({ grams: Math.round(gramsFromMeters(m) * 100) / 100, tool: i }))
+        .filter((_, i) => meters[i] > 0)
       warnings.push('grams-estimated-from-length')
     }
   }
