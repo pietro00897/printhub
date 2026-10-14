@@ -39,7 +39,7 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
   )
 }
 
-export function FilamentsScreen() {
+export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const filaments = useLiveQuery(() => repo.filaments.list(), []) ?? []
   const [editing, setEditing] = useState<Filament | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -47,8 +47,8 @@ export function FilamentsScreen() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">Filamentos</h1>
+      <div className={`flex items-center ${embedded ? 'justify-end' : 'justify-between'}`}>
+        {!embedded && <h1 className="text-xl font-bold">Filamentos</h1>}
         <button type="button" className={buttonCls} onClick={() => setEditing(blank())}>Novo filamento</button>
       </div>
       {editing && (

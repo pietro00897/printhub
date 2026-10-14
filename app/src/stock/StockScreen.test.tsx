@@ -1,0 +1,130 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, expect, test } from 'vitest'
+import { db } from '../db/db'
+import { repo } from '../db/repo'
+import { ensureSeeds } from '../db/seeds'
+import { StockScreen } from './StockScreen'
+import { consumeSpool, createSpools, setSpoolStatus } from './stockService'
+
+async function renderScreen(path = '/estoque') {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/estoque" element={<StockScreen />} />
+        <Route path="/rolo/:id" element={<p>Rolo aberto</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+let filaments: Awaited<ReturnType<typeof repo.filaments.list>>
+let locations: Awaited<ReturnType<typeof repo.locations.list>>
+
+beforeEach(async () => {
+  await db.delete()
+  await db.open()
+  await ensureSeeds(db)
+  filaments = await repo.filaments.list()
+  locations = (await repo.locations.list()).sort((a, b) => a.order - b.order)
+})
+
+test('sem rolos mostra o aviso e o resumo zerado', async () => {
+  await renderScreen()
+  expect(await screen.findByText('Nenhum rolo cadastrado. Toque em Novo rolo.')).toBeInTheDocument()
+  expect(screen.getByText(/0 rolos · 0,0 kg/)).toBeInTheDocument()
+})
+
+test('agrupa por local com resumo e restante formatado', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1240, tareG: 200 })
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[1].id, initialNetG: 1000, tareG: 200, quantity: 2 })
+  await consumeSpool(a.id, 100)
+  await renderScreen()
+  const casaA = await screen.findByRole('region', { name: 'Casa A' })
+  expect(within(casaA).getByRole('heading')).toHaveTextContent('Casa A · 1 rolo · 1,1 kg')
+  expect(within(casaA).getByText(/1\.140 g/)).toBeInTheDocument()
+  expect(within(casaA).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '92')
+  expect(within(screen.getByRole('region', { name: 'Casa B' })).getByRole('heading')).toHaveTextContent('Casa B · 2 rolos · 2,0 kg')
+  expect(screen.getByText(/3 rolos · 3,1 kg/)).toBeInTheDocument()
+})
+
+test('filtra por local, busca e status', async () => {
+  const [a, b] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200, quantity: 2 })
+  const other = await repo.filaments.save({ ...filaments[0], id: 'f-other', colorName: 'Vermelho' })
+  await createSpools({ filamentId: other.id, locationId: locations[1].id, initialNetG: 1000, tareG: 200 })
+  await setSpoolStatus(b.id, 'empty')
+  await renderScreen()
+  await screen.findByRole('region', { name: 'Casa B' })
+  expect(screen.queryByText('R-002')).toBeNull()
+  await userEvent.selectOptions(screen.getByLabelText('Local'), locations[0].id)
+  expect(screen.queryByRole('region', { name: 'Casa B' })).toBeNull()
+  expect(screen.getByText(a.code)).toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('Status'), 'empty')
+  expect(await screen.findByText('R-002')).toBeInTheDocument()
+  await userEvent.type(screen.getByLabelText('Busca'), 'r-001')
+  expect(screen.getByText(/Nenhum rolo encontrado/)).toBeInTheDocument()
+})
+
+test('avisa estoque baixo e código repetido', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await consumeSpool(a.id, 900)
+  await repo.spools.save({ ...a, id: 'dup', createdAt: '2026-10-15T00:00:00.000Z' })
+  await renderScreen()
+  expect((await screen.findAllByText('estoque baixo')).length).toBeGreaterThan(0)
+  expect(screen.getAllByText('código repetido')).toHaveLength(2)
+})
+
+test('Novo rolo abre o formulário e cadastra', async () => {
+  await renderScreen()
+  await userEvent.click(await screen.findByRole('button', { name: 'Novo rolo' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  expect(await screen.findByText('R-001')).toBeInTheDocument()
+  expect(screen.queryByRole('form', { name: 'Novo rolo' })).toBeNull()
+})
+
+test('a aba Catálogo mostra os filamentos sem duplicar o título', async () => {
+  await renderScreen('/estoque?aba=catalogo')
+  expect(await screen.findByRole('button', { name: 'Novo filamento' })).toBeInTheDocument()
+  expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  expect(screen.getByRole('button', { name: 'Catálogo' })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(screen.getByRole('button', { name: 'Rolos' }))
+  expect(await screen.findByRole('button', { name: 'Novo rolo' })).toBeInTheDocument()
+})
+
+test('Total por filamento lista o total dos rolos ativos', async () => {
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200, quantity: 2 })
+  await renderScreen()
+  const summary = await screen.findByText('Total por filamento')
+  expect(within(summary.closest('details') as HTMLElement).getByText('2.000 g')).toBeInTheDocument()
+})
+
+test('cada rolo ativo tem as ações Pesar, Consumir e Mover', async () => {
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  for (const name of ['Pesar', 'Consumir', 'Mover']) expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+})
+
+test('Total por filamento mostra filamento só com rolo vazio, 0 g e estoque baixo', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await setSpoolStatus(a.id, 'empty')
+  await renderScreen()
+  const summary = await screen.findByText('Total por filamento')
+  const details = summary.closest('details') as HTMLElement
+  expect(within(details).getByText('0 g')).toBeInTheDocument()
+  expect(within(details).getByText('estoque baixo')).toBeInTheDocument()
+})
+
+test('filtro Arquivados mostra rolos de locais arquivados', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[1].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  await screen.findByText(a.code)
+  expect(within(screen.getByLabelText('Local')).queryByRole('option', { name: 'Arquivados' })).toBeNull()
+  await repo.locations.update(locations[0].id, (l) => ({ ...l, archived: true }))
+  // A opção só aparece depois que a live query reflete o arquivamento.
+  await within(screen.getByLabelText('Local')).findByRole('option', { name: 'Arquivados' })
+  await userEvent.selectOptions(screen.getByLabelText('Local'), 'Arquivados')
+  expect(await screen.findByRole('region', { name: locations[0].name })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: locations[1].name })).toBeNull()
+})

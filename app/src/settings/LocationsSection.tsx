@@ -1,0 +1,104 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { getDeviceLocation, setDeviceLocation } from '../db/deviceLocation'
+import { repo } from '../db/repo'
+import { newId } from '../domain/ids'
+import type { Location } from '../domain/types'
+import { usableLocationId } from '../stock/stock'
+import { swapLocationOrder } from '../stock/stockService'
+import { TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+
+function NameInput({ location }: { location: Location }) {
+  const [name, setName] = useState(location.name)
+  return (
+    <input
+      aria-label={`Nome do local ${location.name}`}
+      className={inputCls}
+      value={name}
+      onChange={(e) => setName(e.target.value)}
+      onBlur={() => {
+        const next = name.trim()
+        if (!next) setName(location.name)
+        else if (next !== location.name) void repo.locations.update(location.id, (l) => ({ ...l, name: next }))
+      }}
+    />
+  )
+}
+
+export function LocationsSection() {
+  const locations = useLiveQuery(() => repo.locations.list(), [])
+  const spools = useLiveQuery(() => repo.spools.list(), []) ?? []
+  const deviceId = useLiveQuery(() => getDeviceLocation(), [])
+  const [newName, setNewName] = useState('')
+  const [blocked, setBlocked] = useState<string | null>(null)
+  if (!locations) return null
+
+  const sorted = [...locations].sort((a, b) => a.order - b.order)
+  const visible = sorted.filter((l) => !l.archived)
+  const archived = sorted.filter((l) => l.archived)
+  const activeIn = (id: string) => spools.filter((s) => s.locationId === id && s.status === 'active').length
+
+  const swap = (a: Location, b: Location) => swapLocationOrder(a.id, b.id)
+  const archive = async (l: Location) => {
+    const n = activeIn(l.id)
+    if (n > 0) {
+      setBlocked(`Mova os ${n} rolos ativos antes de arquivar ${l.name}`)
+      return
+    }
+    setBlocked(null)
+    await repo.locations.update(l.id, (x) => ({ ...x, archived: true }))
+    if (deviceId === l.id) await setDeviceLocation(null)
+  }
+  const add = async () => {
+    const name = newName.trim()
+    if (!name) return
+    const order = Math.max(-1, ...locations.map((l) => l.order)) + 1
+    await repo.locations.save({ id: newId(), updatedAt: '', deleted: false, name, order, archived: false })
+    setNewName('')
+  }
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-lg font-bold">Locais</h2>
+      <label className="block space-y-1">
+        <span className="text-sm text-zinc-500">Este aparelho fica em</span>
+        <select
+          className={inputCls}
+          value={usableLocationId(locations, deviceId) ?? ''}
+          onChange={(e) => void setDeviceLocation(e.target.value || null)}
+        >
+          <option value="">Nenhum</option>
+          {visible.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      </label>
+      {blocked && <p role="alert" className="text-sm text-amber-700">{blocked}</p>}
+      <ul className="space-y-2">
+        {visible.map((l, i) => (
+          <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-sm dark:bg-zinc-900">
+            <div className="flex-1"><NameInput location={l} /></div>
+            <button type="button" className={secondaryButtonCls} aria-label={`Subir ${l.name}`} disabled={i === 0} onClick={() => void swap(l, visible[i - 1])}>↑</button>
+            <button type="button" className={secondaryButtonCls} aria-label={`Descer ${l.name}`} disabled={i === visible.length - 1} onClick={() => void swap(l, visible[i + 1])}>↓</button>
+            <button type="button" className={secondaryButtonCls} aria-label={`Arquivar ${l.name}`} onClick={() => void archive(l)}>Arquivar</button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex items-end gap-2">
+        <div className="flex-1"><TextInput label="Novo local" value={newName} onChange={setNewName} /></div>
+        <button type="button" className={buttonCls} onClick={() => void add()}>Adicionar local</button>
+      </div>
+      {archived.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-sm text-zinc-500">Arquivados ({archived.length})</summary>
+          <ul className="mt-2 space-y-2">
+            {archived.map((l) => (
+              <li key={l.id} className="flex items-center justify-between rounded-xl bg-white p-3 shadow-sm dark:bg-zinc-900">
+                <span>{l.name}</span>
+                <button type="button" className={secondaryButtonCls} aria-label={`Restaurar ${l.name}`} onClick={() => void repo.locations.update(l.id, (x) => ({ ...x, archived: false }))}>Restaurar</button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  )
+}

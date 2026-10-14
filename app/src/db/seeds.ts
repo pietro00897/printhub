@@ -1,5 +1,5 @@
 import type { Table } from 'dexie'
-import type { CostSettings, Filament, PrinterProfile, SalesChannel, Syncable } from '../domain/types'
+import type { CostSettings, Filament, Location, PrinterProfile, SalesChannel, Syncable } from '../domain/types'
 import type { PrintHubDB, Stored } from './db'
 
 // Data antiga: qualquer edição real (local ou vinda da nuvem) sempre vence o seed.
@@ -22,9 +22,15 @@ export const SEED_FILAMENTS: Filament[] = [
   { id: 'seed-filament-pla', brand: 'Genérico', type: 'PLA', colorName: 'Preto', colorHex: '#000000', pricePaidCents: 10000, spoolWeightG: 1000, archived: false, updatedAt: EPOCH, deleted: false },
 ]
 
+export const SEED_LOCATIONS: Location[] = [
+  { id: 'seed-location-casa-a', name: 'Casa A', order: 0, archived: false, updatedAt: EPOCH, deleted: false },
+  { id: 'seed-location-casa-b', name: 'Casa B', order: 1, archived: false, updatedAt: EPOCH, deleted: false },
+  { id: 'seed-location-transito', name: 'Em trânsito', order: 2, archived: false, updatedAt: EPOCH, deleted: false },
+]
+
 export const SEED_SETTINGS: CostSettings = {
   id: SETTINGS_ID, energyCentsPerKwh: 90, laborCentsPerHour: 2500, failureRatePct: 10, marginPct: 60,
-  packagingCents: 200, quoteValidityDays: 7, headerName: 'PrintHub 3D', headerContact: '',
+  packagingCents: 200, quoteValidityDays: 7, lowStockG: 150, headerName: 'PrintHub 3D', headerContact: '',
   updatedAt: EPOCH, deleted: false,
 }
 
@@ -35,10 +41,11 @@ async function seedTable<T extends Syncable>(table: Table<Stored<T>, string>, it
 }
 
 export async function ensureSeeds(db: PrintHubDB): Promise<void> {
-  await db.transaction('rw', [db.printers, db.channels, db.filaments, db.settings], async () => {
+  await db.transaction('rw', [db.printers, db.channels, db.filaments, db.settings, db.locations], async () => {
     await seedTable(db.printers, SEED_PRINTERS)
     await seedTable(db.channels, SEED_CHANNELS)
     await seedTable(db.filaments, SEED_FILAMENTS)
     await seedTable(db.settings, [SEED_SETTINGS])
+    await seedTable(db.locations, SEED_LOCATIONS)
   })
 }

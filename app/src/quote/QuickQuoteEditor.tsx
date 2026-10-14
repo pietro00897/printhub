@@ -103,6 +103,7 @@ export function QuickQuoteEditor({ ctx, initial, footer }: { ctx: QuoteContext; 
           materials={form.materials}
           filaments={ctx.filaments}
           highlight={missing.includes('materials')}
+          quantity={form.quantity}
           onChange={(materials) => update({ materials })}
         />
       </fieldset>
