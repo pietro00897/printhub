@@ -48,7 +48,7 @@ function fromRow(r: JobRow): Job {
   }
 }
 
-async function insertJob(row: { id?: string; kind: Job['kind']; requires: string; payload: Job['payload'] }): Promise<Job> {
+export async function insertJob(row: { id?: string; kind: Job['kind']; requires: string; payload: Job['payload'] }): Promise<Job> {
   const { data, error } = await supabase.from('jobs').insert(row).select().single()
   if (error) throw new Error(error.message)
   return fromRow(data as JobRow)
