@@ -39,3 +39,12 @@
 28. Comparar o preço mostra Mercado Livre, Shopee e Amazon. Pause todos os agentes: a Amazon vira só o link "Ver na Amazon".
 29. Durante um fatiamento, feche o agente pela bandeja. Em até 3 min o job volta para a fila e termina quando o agente voltar.
 30. No Pi (headless), `systemctl status printhub-agent` fica ativo e ele atende as pesquisas de mercado.
+
+## Fase 3 — Impressoras
+
+31. Fora de casa (4G), abra Impressoras: as duas aparecem com status e foto. No detalhe, a foto atualiza a cada ~2 s.
+32. Em casa (mesma Wi-Fi), o detalhe mostra "Ao vivo (rede local)" com o vídeo da Neptune e da AD5X.
+33. Pause e retome uma impressão na AD5X (driver Flashforge) e na Neptune (Moonraker).
+34. Fatie um STL de 2 cores no agente → "Imprimir em AD5X" com os slots 1 e 3 → a impressão começa e a peça vira "Imprimindo".
+35. Ao terminar, o banner pergunta e desconta as gramas do rolo da casa da impressora.
+36. Mover eixos fica bloqueado durante a impressão, e temperatura fora do limite é recusada pelo agente.
