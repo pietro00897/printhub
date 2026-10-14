@@ -91,12 +91,12 @@ create policy "cams: apagar da própria pasta" on storage.objects
   for delete to authenticated
   using (bucket_id = 'cams' and (storage.foldername(name))[1] = auth.uid()::text);
 
--- Realtime Authorization: broadcast em canais privados `printer:<printerId>` (app envia `viewing`, agente envia fotos).
--- O canal é por impressora e o usuário é único, então o prefixo do tópico basta.
+-- Realtime Authorization: broadcast em canais privados `printer:<uid>:<printerId>` (app envia `viewing`, agente envia fotos).
+-- O uid do dono vai no tópico e a policy confere o prefixo: um usuário não escuta nem escreve nos canais de outro.
 create policy "printer: ler broadcast dos canais de impressora" on realtime.messages
   for select to authenticated
-  using (realtime.topic() like 'printer:%' and realtime.messages.extension = 'broadcast');
+  using (realtime.topic() like ('printer:' || auth.uid()::text || ':%') and realtime.messages.extension = 'broadcast');
 
 create policy "printer: enviar broadcast nos canais de impressora" on realtime.messages
   for insert to authenticated
-  with check (realtime.topic() like 'printer:%' and realtime.messages.extension = 'broadcast');
+  with check (realtime.topic() like ('printer:' || auth.uid()::text || ':%') and realtime.messages.extension = 'broadcast');
