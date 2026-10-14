@@ -9,6 +9,7 @@ import { useSession } from './app/useSession'
 import { supabase } from './cloud/supabase'
 import { db } from './db/db'
 import { ensureSeeds } from './db/seeds'
+import { PrintersScreen } from './printers/PrintersScreen'
 import { ProjectScreen } from './project/ProjectScreen'
 import { ProjectsScreen } from './projects/ProjectsScreen'
 import { QuickQuoteScreen } from './quote/QuickQuoteScreen'
@@ -54,6 +55,7 @@ export default function App() {
               <Route path="orcamentos" element={<QuotesScreen />} />
               <Route path="projetos" element={<ProjectsScreen />} />
               <Route path="projeto/:id" element={<ProjectScreen />} />
+              <Route path="impressoras" element={<PrintersScreen />} />
               <Route path="estoque" element={<StockScreen />} />
               <Route path="rolo/:id" element={<SpoolScreen />} />
               <Route path="filamentos" element={<Navigate to="/estoque?aba=catalogo" replace />} />

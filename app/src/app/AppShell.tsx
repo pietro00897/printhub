@@ -1,10 +1,11 @@
 import { NavLink, Outlet } from 'react-router-dom'
 
-const LINKS = [
+const LINKS: { to: string; label: string; short?: string; end: boolean }[] = [
   { to: '/', label: 'Orçamento', end: true },
   { to: '/orcamentos', label: 'Orçamentos', end: false },
   { to: '/projetos', label: 'Projetos', end: false },
   { to: '/estoque', label: 'Estoque', end: false },
+  { to: '/impressoras', label: 'Impressoras', short: 'Impress.', end: false },
   { to: '/config', label: 'Config', end: false },
 ]
 
@@ -20,11 +21,19 @@ export function AppShell({ syncLabel }: { syncLabel?: string }) {
             key={l.to}
             to={l.to}
             end={l.end}
+            aria-label={l.short ? l.label : undefined}
             className={({ isActive }) =>
               `flex-1 px-1 py-3 text-center text-xs whitespace-nowrap sm:text-sm md:flex-none md:rounded-lg md:px-2 md:text-left md:text-sm ${isActive ? 'font-semibold text-orange-600' : ''}`
             }
           >
-            {l.label}
+            {l.short ? (
+              <>
+                <span className="md:hidden">{l.short}</span>
+                <span className="hidden md:inline">{l.label}</span>
+              </>
+            ) : (
+              l.label
+            )}
           </NavLink>
         ))}
         {syncLabel && (

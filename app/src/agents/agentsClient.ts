@@ -12,6 +12,7 @@ interface AgentRow {
   version: string
   capabilities: string[]
   presets: Agent['presets']
+  printers: Agent['printers'] | null
   paused: boolean
   last_seen: string | null
   created_at: string
@@ -26,6 +27,7 @@ function fromRow(r: AgentRow): Agent {
     version: r.version,
     capabilities: r.capabilities ?? [],
     presets: r.presets ?? {},
+    printers: r.printers ?? [],
     paused: r.paused,
     lastSeen: r.last_seen,
     createdAt: r.created_at,
