@@ -40,14 +40,23 @@ export function ProjectScreen() {
   const navigate = useNavigate()
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deviceId, setDeviceId] = useState<string | null>(null)
+  const [freezeError, setFreezeError] = useState(false)
   const [partUpload, setPartUpload] = useState<PartUpload | null>(null)
   useEffect(() => { void getDeviceId().then(setDeviceId) }, [])
 
   if (project === undefined || !ctx || !deviceId) return <p>Carregando…</p>
   if (project === null) return <p>Projeto não encontrado.</p>
 
-  const save = (next: Project) => {
-    void repo.projects.save(next).then(() => requestSync())
+  // Todo edit é um patch aplicado à linha mais recente, nunca a uma cópia de render.
+  const save = (patch: (current: Project) => Project) => repo.projects.update(id, patch).then(() => requestSync())
+  const changeStatus = (status: ProjectStatus) => {
+    setFreezeError(false)
+    let failed = false
+    void save((cur) => {
+      const next = setProjectStatus(cur, status, ctx)
+      failed = next === null
+      return next ?? cur
+    }).then(() => { if (failed) setFreezeError(true) })
   }
   const frozen = FROZEN_PROJECT_STATUSES.includes(project.status)
   const breakdown = projectBreakdown(project, ctx)
@@ -57,13 +66,13 @@ export function ProjectScreen() {
       <h1 className="text-xl font-bold">{project.name || 'Sem nome'}</h1>
 
       <div className="grid gap-3 md:grid-cols-2">
-        <BlurText key={`name-${project.id}`} label="Nome" value={project.name} onCommit={(name) => save({ ...project, name })} />
-        <BlurText key={`customer-${project.id}`} label="Cliente" value={project.customer} onCommit={(customer) => save({ ...project, customer })} />
+        <BlurText key={`name-${project.id}`} label="Nome" value={project.name} onCommit={(name) => void save((cur) => ({ ...cur, name }))} />
+        <BlurText key={`customer-${project.id}`} label="Cliente" value={project.customer} onCommit={(customer) => void save((cur) => ({ ...cur, customer }))} />
         <Field label="Status">
           <select
             className={inputCls}
             value={project.status}
-            onChange={(e) => save(setProjectStatus(project, e.target.value as ProjectStatus, ctx))}
+            onChange={(e) => changeStatus(e.target.value as ProjectStatus)}
           >
             {Object.entries(PROJECT_STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
           </select>
@@ -73,13 +82,20 @@ export function ProjectScreen() {
             type="date"
             className={inputCls}
             value={project.dueDate ?? ''}
-            onChange={(e) => save({ ...project, dueDate: e.target.value || null })}
+            onChange={(e) => {
+              const dueDate = e.target.value || null
+              void save((cur) => ({ ...cur, dueDate }))
+            }}
           />
         </Field>
         <div className="md:col-span-2">
-          <BlurText key={`notes-${project.id}`} label="Notas" multiline value={project.notes} onCommit={(notes) => save({ ...project, notes })} />
+          <BlurText key={`notes-${project.id}`} label="Notas" multiline value={project.notes} onCommit={(notes) => void save((cur) => ({ ...cur, notes }))} />
         </div>
       </div>
+
+      {freezeError && (
+        <p role="alert" className="text-sm text-red-600">Não foi possível congelar: confira o canal de venda e a comissão em Config.</p>
+      )}
 
       {frozen && (
         <div role="status" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
@@ -94,9 +110,9 @@ export function ProjectScreen() {
           breakdown={breakdown}
           files={project.files}
           onAttach={(partId, files) => setPartUpload({ nonce: Date.now(), partId, files })}
-          onChange={(parts) => save({ ...project, parts })}
+          onChange={(patch) => void save(patch)}
         />
-        <ProjectSummary project={project} ctx={ctx} breakdown={breakdown} frozen={frozen} onChange={save} />
+        <ProjectSummary project={project} ctx={ctx} breakdown={breakdown} frozen={frozen} onChange={(patch) => void save(patch)} />
       </fieldset>
 
       <FilesGallery project={project} deviceId={deviceId} disabled={frozen} ctx={ctx} partUpload={partUpload} onChange={save} />

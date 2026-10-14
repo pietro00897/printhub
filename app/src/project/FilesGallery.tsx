@@ -2,8 +2,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { db } from '../db/db'
 import type { FileKind, FileRef, Project } from '../domain/types'
-import { attachFile, isLocal, removeAttachment, setThumbnail } from '../files/attach'
-import { getLocalFile, requestPersistentStorage, storageEstimate } from '../files/fileStore'
+import { isLocal, setThumbnail, storeAttachment, withAttachment, withoutAttachment } from '../files/attach'
+import { getLocalFile, removeLocalFile, requestPersistentStorage, storageEstimate } from '../files/fileStore'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { exportFile } from '../platform/exportFile'
 import type { QuoteContext } from '../quote/form'
@@ -34,7 +34,8 @@ export function FilesGallery(props: {
   disabled: boolean
   ctx: QuoteContext
   partUpload?: PartUpload | null
-  onChange: (next: Project) => void
+  // Recebe um patch aplicado ao projeto mais recente (nunca a um cópia de render).
+  onChange: (patch: (current: Project) => Project) => void | Promise<void>
 }) {
   const { project, deviceId, disabled, ctx, onChange } = props
   const [errors, setErrors] = useState<string[]>([])
@@ -42,8 +43,6 @@ export function FilesGallery(props: {
   const [removing, setRemoving] = useState<string | null>(null)
   const [offer, setOffer] = useState<{ partId: string; file: File } | null>(null)
   const [storage, setStorage] = useState<{ usedBytes: number; quotaBytes: number } | null>(null)
-  const latest = useRef(project)
-  latest.current = project
   const thumbed = useRef(new Set<string>())
   const handled = useRef(0)
 
@@ -52,18 +51,16 @@ export function FilesGallery(props: {
   const refreshStorage = () => { void storageEstimate().then(setStorage) }
   useEffect(refreshStorage, [project.files.length])
 
-  // Sequencial: cada arquivo salva o projeto antes do próximo, para não perder referências.
+  // Sequencial: a parte lenta roda por arquivo; depois um patch acrescenta só essa referência.
   const attachAll = async (files: File[], partId: string | null) => {
     setErrors([])
     void requestPersistentStorage()
-    let current = latest.current
     const failed: string[] = []
     for (const file of files) {
       try {
-        current = await attachFile(current, file, { partId, deviceId })
-        onChange(current)
-        const kind = current.files[current.files.length - 1].kind
-        if (partId && (kind === 'gcode' || kind === '3mf')) setOffer({ partId, file })
+        const ref = await storeAttachment(project.id, file, { partId, deviceId })
+        await onChange((cur) => withAttachment(cur, ref))
+        if (partId && (ref.kind === 'gcode' || ref.kind === '3mf')) setOffer({ partId, file })
       } catch {
         failed.push(`Não foi possível anexar ${file.name}.`)
       }
@@ -101,8 +98,7 @@ export function FilesGallery(props: {
     setOffer(null)
     try {
       const parsed = await parseSlicedFile(file)
-      const cur = latest.current
-      onChange({ ...cur, parts: cur.parts.map((p) => (p.id === partId ? partFromParsed(p, parsed, ctx) : p)) })
+      await onChange((cur) => ({ ...cur, parts: cur.parts.map((p) => (p.id === partId ? partFromParsed(p, parsed, ctx) : p)) }))
     } catch {
       setErrors(['Não foi possível ler os dados deste arquivo.'])
     }
@@ -110,7 +106,8 @@ export function FilesGallery(props: {
 
   const remove = async (file: FileRef) => {
     setRemoving(null)
-    onChange(await removeAttachment(latest.current, file.id))
+    await removeLocalFile(file.id)
+    await onChange((cur) => withoutAttachment(cur, file.id))
   }
 
   const labelCls = `${secondaryButtonCls} cursor-pointer ${disabled ? 'pointer-events-none opacity-40' : ''}`
@@ -200,10 +197,10 @@ export function FilesGallery(props: {
             data={viewing.data}
             onClose={() => setViewing(null)}
             onThumbnail={(url) => {
-              const cur = latest.current.files.find((f) => f.id === viewing.file.id)
+              const cur = project.files.find((f) => f.id === viewing.file.id)
               if (!cur || cur.thumbDataUrl || thumbed.current.has(cur.id)) return
               thumbed.current.add(cur.id)
-              onChange(setThumbnail(latest.current, cur.id, url))
+              void onChange((p) => setThumbnail(p, cur.id, url))
             }}
           />
         </Suspense>

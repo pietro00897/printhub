@@ -32,3 +32,26 @@ test('list e get ignoram removidos', async () => {
   expect(raw?.deleted).toBe(true)
   expect(raw?.dirty).toBe(1)
 })
+
+test('update relê a linha, aplica fn e marca dirty', async () => {
+  const r = repos(db)
+  await r.filaments.save(filament('f1'))
+  await db.filaments.update('f1', { dirty: 0 })
+  // edição concorrente entre o save e o update não é perdida
+  await db.filaments.update('f1', { brand: 'Outra' })
+  const next = await r.filaments.update('f1', (f) => ({ ...f, colorName: 'Verde' }))
+  expect(next).toMatchObject({ brand: 'Outra', colorName: 'Verde' })
+  expect(next).not.toHaveProperty('dirty')
+  expect((await db.filaments.get('f1'))?.dirty).toBe(1)
+})
+
+test('update não grava se fn devolve o mesmo objeto, nem em linha removida ou inexistente', async () => {
+  const r = repos(db)
+  await r.filaments.save(filament('f1'))
+  await db.filaments.update('f1', { dirty: 0 })
+  await r.filaments.update('f1', (f) => f)
+  expect((await db.filaments.get('f1'))?.dirty).toBe(0)
+  await r.filaments.remove('f1')
+  expect(await r.filaments.update('f1', (f) => ({ ...f, brand: 'X' }))).toBeUndefined()
+  expect(await r.filaments.update('nada', (f) => ({ ...f }))).toBeUndefined()
+})

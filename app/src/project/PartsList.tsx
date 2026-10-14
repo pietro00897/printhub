@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { formatHours } from '../domain/duration'
 import { formatBRL } from '../domain/money'
-import { PART_STATUS_LABELS, type FileRef, type Part, type PartStatus, type ProjectBreakdown } from '../domain/types'
+import { PART_STATUS_LABELS, type FileRef, type Part, type PartStatus, type Project, type ProjectBreakdown } from '../domain/types'
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { PartForm } from './PartForm'
@@ -13,12 +13,13 @@ export function PartsList(props: {
   breakdown: ProjectBreakdown | null
   files: FileRef[]
   onAttach: (partId: string, files: File[]) => void
-  onChange: (parts: Part[]) => void
+  onChange: (patch: (current: Project) => Project) => void
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const { parts, ctx, onChange } = props
-  const patch = (id: string, p: Partial<Part>) => onChange(parts.map((x) => (x.id === id ? { ...x, ...p } : x)))
+  const setParts = (fn: (parts: Part[]) => Part[]) => onChange((cur) => ({ ...cur, parts: fn(cur.parts) }))
+  const patch = (id: string, p: Partial<Part>) => setParts((all) => all.map((x) => (x.id === id ? { ...x, ...p } : x)))
 
   return (
     <section aria-label="Peças" className="space-y-2">
@@ -29,7 +30,7 @@ export function PartsList(props: {
           className={secondaryButtonCls}
           onClick={() => {
             const part = newPart(ctx, `Peça ${parts.length + 1}`)
-            onChange([...parts, part])
+            setParts((all) => [...all, part])
             setEditing(part.id)
           }}
         >
@@ -105,7 +106,12 @@ export function PartsList(props: {
                       className={buttonCls}
                       onClick={() => {
                         setConfirming(null)
-                        onChange(parts.filter((x) => x.id !== part.id))
+                        // arquivos da peça removida ficam no projeto, só sem peça
+                        onChange((cur) => ({
+                          ...cur,
+                          parts: cur.parts.filter((x) => x.id !== part.id),
+                          files: cur.files.map((f) => (f.partId === part.id ? { ...f, partId: null } : f)),
+                        }))
                       }}
                     >
                       Confirmar

@@ -14,6 +14,7 @@ import { projectFromQuote } from './record'
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }
 const quote = buildQuoteRecord(form, ctx, calculateQuote(buildCalcInput(form, ctx)!))
+const NOW = '2026-10-14T10:00:00.000Z'
 const norm = (s: string | null) => (s ?? '').replace(/\s/g, ' ')
 
 async function renderProject() {
@@ -109,4 +110,39 @@ test('excluir projeto remove do banco e volta para a lista', async () => {
   await userEvent.click(within(document.body).getByRole('button', { name: 'Confirmar' }))
   expect(await screen.findByText('Lista de projetos')).toBeInTheDocument()
   expect(await repo.projects.get(p.id)).toBeUndefined()
+})
+
+test('remover peça solta os arquivos dela (partId null)', async () => {
+  const p = projectFromQuote(quote)
+  const partId = p.parts[0].id
+  await repo.projects.save({
+    ...p,
+    parts: [{ ...p.parts[0], fileIds: ['f1'] }],
+    files: [{ id: 'f1', name: 'x.stl', kind: 'stl', mime: '', sizeBytes: 1, thumbDataUrl: null, deviceId: 'd', partId, createdAt: NOW }],
+  })
+  render(
+    <MemoryRouter initialEntries={[`/projeto/${p.id}`]}>
+      <Routes><Route path="/projeto/:id" element={<ProjectScreen />} /></Routes>
+    </MemoryRouter>,
+  )
+  await screen.findByDisplayValue('Vaso')
+  await userEvent.click(within(screen.getByRole('region', { name: 'Peças' })).getByRole('button', { name: 'Remover' }))
+  await userEvent.click(within(screen.getByRole('region', { name: 'Peças' })).getByRole('button', { name: 'Confirmar' }))
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.parts).toHaveLength(0))
+  const saved = (await repo.projects.get(p.id))!
+  expect(saved.files).toHaveLength(1)
+  expect(saved.files[0].partId).toBeNull()
+})
+
+test('não congela sem snapshot: mantém o status e avisa', async () => {
+  const p = projectFromQuote(quote)
+  await repo.projects.save({ ...p, channelId: 'canal-inexistente' })
+  render(
+    <MemoryRouter initialEntries={[`/projeto/${p.id}`]}>
+      <Routes><Route path="/projeto/:id" element={<ProjectScreen />} /></Routes>
+    </MemoryRouter>,
+  )
+  await userEvent.selectOptions(await screen.findByLabelText('Status'), 'Entregue')
+  expect(await screen.findByText('Não foi possível congelar: confira o canal de venda e a comissão em Config.')).toBeInTheDocument()
+  expect((await repo.projects.get(p.id))!.status).toBe('approved')
 })

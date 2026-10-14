@@ -14,14 +14,14 @@ function readBytes(blob: Blob): Promise<ArrayBuffer> {
   })
 }
 
-export async function attachFile(
-  project: Project,
+// Parte lenta (compressão, miniatura, gravação do blob): não depende do estado do projeto.
+export async function storeAttachment(
+  projectId: string,
   file: File,
   opts: { partId?: string | null; deviceId: string },
   db: PrintHubDB = defaultDb,
-): Promise<Project> {
+): Promise<FileRef> {
   const kind = fileKind(file.name, file.type)
-  const partId = opts.partId ?? null
   let blob: Blob = file
   let thumb: string | null = null
   let mime = file.type || 'application/octet-stream'
@@ -32,8 +32,8 @@ export async function attachFile(
   }
   const id = newId()
   const data = await readBytes(blob)
-  await putLocalFile(project.id, data, mime, id, db)
-  const ref: FileRef = {
+  await putLocalFile(projectId, data, mime, id, db)
+  return {
     id,
     name: file.name,
     kind,
@@ -41,20 +41,23 @@ export async function attachFile(
     sizeBytes: data.byteLength,
     thumbDataUrl: thumb,
     deviceId: opts.deviceId,
-    partId,
+    partId: opts.partId ?? null,
     createdAt: nowIso(),
   }
+}
+
+// Patch puro: acrescenta só esta referência ao projeto mais recente.
+export function withAttachment(project: Project, ref: FileRef): Project {
   return {
     ...project,
     files: [...project.files, ref],
-    parts: partId
-      ? project.parts.map((p) => (p.id === partId ? { ...p, fileIds: [...p.fileIds, id] } : p))
+    parts: ref.partId
+      ? project.parts.map((p) => (p.id === ref.partId ? { ...p, fileIds: [...p.fileIds, ref.id] } : p))
       : project.parts,
   }
 }
 
-export async function removeAttachment(project: Project, fileId: string, db: PrintHubDB = defaultDb): Promise<Project> {
-  await removeLocalFile(fileId, db)
+export function withoutAttachment(project: Project, fileId: string): Project {
   return {
     ...project,
     files: project.files.filter((f) => f.id !== fileId),
@@ -62,8 +65,23 @@ export async function removeAttachment(project: Project, fileId: string, db: Pri
   }
 }
 
+export async function attachFile(
+  project: Project,
+  file: File,
+  opts: { partId?: string | null; deviceId: string },
+  db: PrintHubDB = defaultDb,
+): Promise<Project> {
+  return withAttachment(project, await storeAttachment(project.id, file, opts, db))
+}
+
+export async function removeAttachment(project: Project, fileId: string, db: PrintHubDB = defaultDb): Promise<Project> {
+  await removeLocalFile(fileId, db)
+  return withoutAttachment(project, fileId)
+}
+
+// Só preenche se ainda estiver vazia, para não sobrescrever a miniatura de uma foto.
 export function setThumbnail(project: Project, fileId: string, thumbDataUrl: string): Project {
-  return { ...project, files: project.files.map((f) => (f.id === fileId ? { ...f, thumbDataUrl } : f)) }
+  return { ...project, files: project.files.map((f) => (f.id === fileId && !f.thumbDataUrl ? { ...f, thumbDataUrl } : f)) }
 }
 
 export const isLocal = (f: FileRef, deviceId: string) => f.deviceId === deviceId

@@ -59,7 +59,7 @@ export function projectFromQuote(q: Quote, now = nowIso()): Project {
     quoteId: q.id,
     status: 'approved',
     channelId: q.channelId,
-    laborHours: q.laborHours,
+    laborHours: q.laborHours * q.quantity, // orçamento: por unidade; projeto: total
     packagingCents: q.packagingCents,
     shippingCents: q.shippingCents,
     overrides: q.overrides,
@@ -150,13 +150,15 @@ function makeProjectSnapshot(p: Project, ctx: QuoteContext, breakdown: ProjectBr
   }
 }
 
-export function setProjectStatus(p: Project, status: ProjectStatus, ctx: QuoteContext): Project {
+// Devolve null se precisa congelar e não dá para calcular o snapshot (status não muda).
+export function setProjectStatus(p: Project, status: ProjectStatus, ctx: QuoteContext): Project | null {
   let snapshot: ProjectSnapshot | null = null
   if (FROZEN_PROJECT_STATUSES.includes(status)) {
     if (p.snapshot) snapshot = p.snapshot
     else {
       const breakdown = calculate(p, ctx)
-      snapshot = breakdown ? makeProjectSnapshot(p, ctx, breakdown) : null
+      if (!breakdown) return null
+      snapshot = makeProjectSnapshot(p, ctx, breakdown)
     }
   }
   return { ...p, status, snapshot }
