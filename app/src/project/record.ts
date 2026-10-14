@@ -1,6 +1,6 @@
 import { calculateProject, type ProjectCalcInput } from '../calc/calculateProject'
 import { CalcError } from '../calc/calculateQuote'
-import { formatHours, parseHoursInput } from '../domain/duration'
+import { formatHours } from '../domain/duration'
 import { newId, nowIso } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import { FROZEN_PROJECT_STATUSES } from '../domain/types'
@@ -173,7 +173,7 @@ export function partFromParsed(part: Part, parsed: ParsedSlice, ctx: QuoteContex
   return {
     ...part,
     printerId: next.printerId,
-    printHours: parseHoursInput(next.hoursText) ?? part.printHours,
+    printHours: parsed.hours ?? part.printHours,
     materials: next.materials,
   }
 }
