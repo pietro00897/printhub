@@ -70,7 +70,7 @@ export function PartForm({ part, ctx, onSave, onCancel }: { part: Part; ctx: Quo
         <NumberInput label="Quantidade" value={draft.quantity} onChange={(n) => setDraft({ ...draft, quantity: Math.round(n) })} />
         <NumberInput label="Reimpressões" value={draft.reprints} onChange={(n) => setDraft({ ...draft, reprints: Math.max(0, Math.round(n)) })} />
       </div>
-      <MaterialsEditor materials={draft.materials} filaments={ctx.filaments} onChange={(materials) => setDraft({ ...draft, materials })} />
+      <MaterialsEditor materials={draft.materials} filaments={ctx.filaments} quantity={draft.quantity + draft.reprints} onChange={(materials) => setDraft({ ...draft, materials })} />
       <div className="flex gap-2">
         <button className={buttonCls} disabled={!draft.name.trim() || draft.quantity < 1 || hoursInvalid} title="Informe o nome e uma quantidade maior que zero">Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>

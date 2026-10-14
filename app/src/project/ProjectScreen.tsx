@@ -105,6 +105,8 @@ export function ProjectScreen() {
 
       <fieldset disabled={frozen} className="space-y-4">
         <PartsList
+          projectId={project.id}
+          frozen={frozen}
           parts={project.parts}
           ctx={ctx}
           breakdown={breakdown}

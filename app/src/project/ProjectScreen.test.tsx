@@ -146,3 +146,64 @@ test('não congela sem snapshot: mantém o status e avisa', async () => {
   expect(await screen.findByText('Não foi possível congelar: confira o canal de venda e a comissão em Config.')).toBeInTheDocument()
   expect((await repo.projects.get(p.id))!.status).toBe('approved')
 })
+
+async function seedSpool(g = 1000) {
+  const { createSpools } = await import('../stock/stockService')
+  const [s] = await createSpools({ filamentId: SEED_FILAMENTS[0].id, locationId: 'seed-location-casa-a', initialNetG: g, tareG: 200 })
+  return s
+}
+
+test('marcar peça como Impressa salva o status e abre o diálogo de desconto', async () => {
+  const spool = await seedSpool()
+  const p = await renderProject()
+  await userEvent.selectOptions(await screen.findByLabelText('Status de Vaso'), 'Impressa')
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.parts[0].status).toBe('printed'))
+  expect(await screen.findByRole('form', { name: 'Descontar do estoque' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Descontar' }))
+  await waitFor(async () => expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(1))
+  const ev = (await repo.spoolEvents.list()).find((e) => e.kind === 'consume')!
+  expect([ev.spoolId, ev.deltaG, ev.projectId]).toEqual([spool.id, 40, p.id])
+  expect(screen.queryByRole('form', { name: 'Descontar do estoque' })).toBeNull()
+})
+
+test('não abre o diálogo se a peça já tem desconto (sem desconto duplo)', async () => {
+  const { deductForPart } = await import('../stock/stockService')
+  const spool = await seedSpool()
+  const p = await renderProject()
+  await deductForPart(p.id, p.parts[0].id, [{ filamentId: SEED_FILAMENTS[0].id, grams: 40, spoolId: spool.id }])
+  await userEvent.selectOptions(await screen.findByLabelText('Status de Vaso'), 'Impressa')
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.parts[0].status).toBe('printed'))
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.queryByRole('form', { name: 'Descontar do estoque' })).toBeNull()
+})
+
+test('Pular não desconta', async () => {
+  await seedSpool()
+  await renderProject()
+  await userEvent.selectOptions(await screen.findByLabelText('Status de Vaso'), 'Impressa')
+  await userEvent.click(await screen.findByRole('button', { name: 'Pular' }))
+  expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(0)
+})
+
+test('tirar a peça de Impressa oferece estornar o desconto', async () => {
+  await seedSpool()
+  await renderProject()
+  await userEvent.selectOptions(await screen.findByLabelText('Status de Vaso'), 'Impressa')
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await waitFor(async () => expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(1))
+  await userEvent.selectOptions(screen.getByLabelText('Status de Vaso'), 'A imprimir')
+  expect(await screen.findByText(/Estornar o desconto do estoque \(40 g\)/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Estornar' }))
+  await waitFor(async () => expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume' && !e.deleted)).toHaveLength(0))
+})
+
+test('Manter não estorna', async () => {
+  await seedSpool()
+  await renderProject()
+  await userEvent.selectOptions(await screen.findByLabelText('Status de Vaso'), 'Impressa')
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await waitFor(async () => expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(1))
+  await userEvent.selectOptions(screen.getByLabelText('Status de Vaso'), 'Falhou')
+  await userEvent.click(await screen.findByRole('button', { name: 'Manter' }))
+  expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume' && !e.deleted)).toHaveLength(1)
+})

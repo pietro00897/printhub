@@ -4,10 +4,15 @@ import { formatBRL } from '../domain/money'
 import { PART_STATUS_LABELS, type FileRef, type Part, type PartStatus, type Project, type ProjectBreakdown } from '../domain/types'
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { partDeductions, revertPart } from '../stock/stockService'
+import { formatG } from '../stock/format'
+import { DeductDialog } from './DeductDialog'
 import { PartForm } from './PartForm'
 import { newPart, partGrams } from './record'
 
 export function PartsList(props: {
+  projectId: string
+  frozen: boolean
   parts: Part[]
   ctx: QuoteContext
   breakdown: ProjectBreakdown | null
@@ -17,8 +22,21 @@ export function PartsList(props: {
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
+  const [deducting, setDeducting] = useState<string | null>(null)
+  const [reverting, setReverting] = useState<{ partId: string; name: string; grams: number } | null>(null)
   const { parts, ctx, onChange } = props
   const setParts = (fn: (parts: Part[]) => Part[]) => onChange((cur) => ({ ...cur, parts: fn(cur.parts) }))
+  const changeStatus = async (part: Part, status: PartStatus) => {
+    patch(part.id, { status })
+    if (props.frozen) return
+    const done = await partDeductions(props.projectId, part.id)
+    if (status === 'printed' && part.status !== 'printed') {
+      // sem consumos prévios: não desconta duas vezes
+      if (done.length === 0 && partGrams(part) > 0) setDeducting(part.id)
+    } else if (part.status === 'printed' && status !== 'printed' && done.length > 0) {
+      setReverting({ partId: part.id, name: part.name, grams: done.reduce((sum, e) => sum + (e.deltaG ?? 0), 0) })
+    }
+  }
   const patch = (id: string, p: Partial<Part>) => setParts((all) => all.map((x) => (x.id === id ? { ...x, ...p } : x)))
 
   return (
@@ -73,7 +91,7 @@ export function PartsList(props: {
                   aria-label={`Status de ${part.name}`}
                   className={`${inputCls} w-auto`}
                   value={part.status}
-                  onChange={(e) => patch(part.id, { status: e.target.value as PartStatus })}
+                  onChange={(e) => void changeStatus(part, e.target.value as PartStatus)}
                 >
                   {Object.entries(PART_STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                 </select>
@@ -124,10 +142,26 @@ export function PartsList(props: {
                   <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(part.id)}>Remover</button>
                 )}
               </div>
+              {deducting === part.id && (
+                <DeductDialog projectId={props.projectId} part={part} onClose={() => setDeducting(null)} />
+              )}
             </li>
           )
         })}
       </ul>
+      {reverting && (
+        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+          <span>Estornar o desconto do estoque ({formatG(reverting.grams)})?</span>
+          <button
+            type="button"
+            className={buttonCls}
+            onClick={() => { const r = reverting; setReverting(null); void revertPart(props.projectId, r.partId) }}
+          >
+            Estornar
+          </button>
+          <button type="button" className={secondaryButtonCls} onClick={() => setReverting(null)}>Manter</button>
+        </div>
+      )}
     </section>
   )
 }
