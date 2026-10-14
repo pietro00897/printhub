@@ -1,0 +1,187 @@
+import { describe, expect, it } from 'vitest'
+import { createCloud, type IdFs } from './cloud'
+import type { AgentConfig } from './config'
+import type { SessionStorage } from './session'
+import { createFakeSupabase, type FakeOptions, type RecordedCall } from './testing/fakeSupabase'
+
+const config: AgentConfig = {
+  name: 'PC Casa A',
+  locationId: 'loc-a',
+  supabaseUrl: 'http://x',
+  supabaseAnonKey: 'k',
+  slicers: {},
+  market: { amazon: true, shopee: true, browser: 'chromium' },
+}
+const storage: SessionStorage = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
+const NOW = new Date('2026-10-14T12:00:00Z')
+
+function setup(opts: FakeOptions = {}, savedId: string | null = null) {
+  const fake = createFakeSupabase(opts)
+  const written: Record<string, string> = {}
+  const fs: IdFs = {
+    readFile: async (p) => {
+      if (savedId !== null && p === '/d/agent-id') return savedId
+      if (written[p] !== undefined) return written[p]
+      throw new Error('ENOENT')
+    },
+    writeFile: async (p, d) => {
+      written[p] = d
+    },
+    mkdir: async () => {},
+  }
+  const cloud = createCloud(config, storage, {
+    client: fake.client,
+    agentIdPath: '/d/agent-id',
+    fs,
+    randomUUID: () => 'novo-uuid',
+    now: () => NOW,
+  })
+  return { fake, cloud, written }
+}
+
+const ops = (c: RecordedCall) => c.ops.map(([n]) => n)
+const op = (c: RecordedCall, name: string) => c.ops.find(([n]) => n === name)?.[1]
+
+describe('agent id', () => {
+  it('gera e persiste o id na primeira execução, e reaproveita depois', async () => {
+    const { cloud, written, fake } = setup()
+    expect(await cloud.upsertAgent({ platform: 'linux', version: '1', capabilities: [], presets: {} })).toBe('novo-uuid')
+    expect(written['/d/agent-id']).toBe('novo-uuid')
+    await cloud.presence()
+    expect(op(fake.calls[1], 'eq')).toEqual(['id', 'novo-uuid'])
+  })
+
+  it('usa o id salvo', async () => {
+    const { cloud } = setup({}, 'salvo-123\n')
+    expect(await cloud.upsertAgent({ platform: 'linux', version: '1', capabilities: [], presets: {} })).toBe('salvo-123')
+  })
+})
+
+describe('createCloud', () => {
+  it('login e isLoggedIn', async () => {
+    const { cloud, fake } = setup()
+    await cloud.login('a@b.c', 'senha')
+    expect(fake.calls[0]).toEqual({ target: 'auth', ops: [['signInWithPassword', [{ email: 'a@b.c', password: 'senha' }]]] })
+    expect(await cloud.isLoggedIn()).toBe(true)
+    expect(await setup({ userId: null }).cloud.isLoggedIn()).toBe(false)
+  })
+
+  it('login com erro vira mensagem em pt-BR', async () => {
+    const { cloud } = setup({ signIn: () => ({ error: { message: 'Invalid login' } }) })
+    await expect(cloud.login('a', 'b')).rejects.toThrow('Não consegui entrar: Invalid login')
+  })
+
+  it('upsertAgent faz upsert por id', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.upsertAgent({ platform: 'win32', version: '0.1.0', capabilities: ['slice:orca'], presets: { orca: {} } })
+    const c = fake.calls[0]
+    expect(c.target).toBe('from:agents')
+    expect(op(c, 'upsert')).toEqual([
+      {
+        id: 'id1',
+        name: 'PC Casa A',
+        location_id: 'loc-a',
+        platform: 'win32',
+        version: '0.1.0',
+        capabilities: ['slice:orca'],
+        presets: { orca: {} },
+        last_seen: NOW.toISOString(),
+      },
+      { onConflict: 'id' },
+    ])
+  })
+
+  it('presence atualiza last_seen', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.presence()
+    expect(op(fake.calls[0], 'update')).toEqual([{ last_seen: NOW.toISOString() }])
+  })
+
+  it('claim chama a rpc e devolve o job ou null', async () => {
+    const job = { id: 'j1', kind: 'slice' }
+    const { cloud, fake } = setup({ respond: () => ({ data: [job] }) }, 'id1')
+    expect(await cloud.claim(['slice:orca'])).toEqual(job)
+    expect(fake.calls[0].ops[0]).toEqual(['rpc', ['claim_job', { p_agent: 'id1', p_caps: ['slice:orca'] }]])
+    expect(await setup({ respond: () => ({ data: [] }) }, 'id1').cloud.claim([])).toBeNull()
+  })
+
+  it('claim propaga erro', async () => {
+    const { cloud } = setup({ respond: () => ({ error: { message: 'boom' } }) }, 'id1')
+    await expect(cloud.claim([])).rejects.toThrow('Não consegui pegar um trabalho: boom')
+  })
+
+  it('heartbeat grava heartbeat_at e devolve o status', async () => {
+    const { cloud, fake } = setup({ respond: () => ({ data: { status: 'cancelled' } }) })
+    expect(await cloud.heartbeat('j1')).toBe('cancelled')
+    const c = fake.calls[0]
+    expect(c.target).toBe('from:jobs')
+    expect(op(c, 'update')).toEqual([{ heartbeat_at: NOW.toISOString() }])
+    expect(op(c, 'eq')).toEqual(['id', 'j1'])
+    expect(op(c, 'select')).toEqual(['status'])
+  })
+
+  it('finish e fail só fecham jobs ainda em execução', async () => {
+    const { cloud, fake } = setup()
+    await cloud.finish('j1', { ok: 1 })
+    await cloud.fail('j2', 'deu ruim')
+    expect(op(fake.calls[0], 'update')).toEqual([{ status: 'done', result: { ok: 1 }, finished_at: NOW.toISOString() }])
+    expect(fake.calls[0].ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['id', 'j1'], ['status', 'running']])
+    expect(op(fake.calls[1], 'update')).toEqual([{ status: 'failed', error: 'deu ruim', finished_at: NOW.toISOString() }])
+    expect(ops(fake.calls[1])).toContain('eq')
+  })
+
+  it('finish propaga erro', async () => {
+    const { cloud } = setup({ respond: () => ({ error: { message: 'x' } }) })
+    await expect(cloud.finish('j', {})).rejects.toThrow('Não consegui concluir o trabalho: x')
+  })
+
+  it('requeueStale devolve o total', async () => {
+    const { cloud, fake } = setup({ respond: () => ({ data: 3 }) })
+    expect(await cloud.requeueStale()).toBe(3)
+    expect(fake.calls[0].ops[0]).toEqual(['rpc', ['requeue_stale_jobs', undefined]])
+  })
+
+  it('download, upload e remove usam o bucket job-files', async () => {
+    const { cloud, fake } = setup({
+      respond: (c) => (op(c, 'download') ? { data: new Blob([new Uint8Array([1, 2, 3])]) } : {}),
+    })
+    expect([...(await cloud.download('u/j/a.stl'))]).toEqual([1, 2, 3])
+    await cloud.upload('u/j/o.gcode.3mf', Buffer.from('x'), 'application/octet-stream')
+    await cloud.removeFiles(['u/j/a.stl'])
+    await cloud.removeFiles([])
+    expect(fake.calls.map((c) => c.target)).toEqual(['storage:job-files', 'storage:job-files', 'storage:job-files'])
+    expect(op(fake.calls[1], 'upload')).toEqual(['u/j/o.gcode.3mf', Buffer.from('x'), { contentType: 'application/octet-stream', upsert: true }])
+    expect(op(fake.calls[2], 'remove')).toEqual([['u/j/a.stl']])
+  })
+
+  it('download com erro lança mensagem em pt-BR', async () => {
+    const { cloud } = setup({ respond: () => ({ error: { message: 'Not found' } }) })
+    await expect(cloud.download('u/x')).rejects.toThrow('Não consegui baixar u/x: Not found')
+  })
+
+  it('listOldOutputs devolve só arquivos mais velhos que N dias', async () => {
+    const { cloud } = setup({
+      respond: (c) => {
+        const arg = op(c, 'list')?.[0]
+        if (arg === 'user-1') return { data: [{ name: 'job-a' }, { name: 'job-b' }] }
+        if (arg === 'user-1/job-a') return { data: [{ name: 'velho.gcode.3mf', created_at: '2026-10-01T00:00:00Z' }] }
+        return { data: [{ name: 'novo.gcode.3mf', created_at: '2026-10-13T00:00:00Z' }] }
+      },
+    })
+    expect(await cloud.listOldOutputs(7)).toEqual(['user-1/job-a/velho.gcode.3mf'])
+  })
+
+  it('onJobInserted assina INSERT em jobs e permite cancelar', () => {
+    const { cloud, fake } = setup()
+    const got: unknown[] = []
+    const sub = cloud.onJobInserted((j) => got.push(j))
+    const ch = fake.channels[0]
+    expect(ch.calls[0][1][0]).toBe('postgres_changes')
+    expect(ch.calls[0][1][1]).toEqual({ event: 'INSERT', schema: 'public', table: 'jobs' })
+    expect(ch.calls[1][0]).toBe('subscribe')
+    ch.handlers[0]({ new: { id: 'j9' } })
+    expect(got).toEqual([{ id: 'j9' }])
+    sub.unsubscribe()
+    expect(fake.removed).toEqual(['agent-jobs'])
+  })
+})
