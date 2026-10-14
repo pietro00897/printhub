@@ -5,6 +5,7 @@ import { SETTINGS_ID } from '../db/seeds'
 import { newId } from '../domain/ids'
 import type { CostSettings, PrinterProfile, SalesChannel } from '../domain/types'
 import { MoneyInput, NumberInput, TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
+import { LocationsSection } from './LocationsSection'
 
 const card = 'grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900'
 
@@ -30,6 +31,7 @@ function CostForm({ initial }: { initial: CostSettings }) {
       <NumberInput label="Margem padrão (%)" value={s.marginPct} onChange={(marginPct) => set({ marginPct })} />
       <MoneyInput label="Embalagem padrão" cents={s.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
       <NumberInput label="Validade do orçamento (dias)" value={s.quoteValidityDays} onChange={(quoteValidityDays) => set({ quoteValidityDays })} />
+      <NumberInput label="Estoque baixo abaixo de (g)" value={s.lowStockG ?? 150} onChange={(lowStockG) => set({ lowStockG })} />
       <TextInput label="Nome no orçamento" value={s.headerName} onChange={(headerName) => set({ headerName })} />
       <TextInput label="Contato no orçamento" value={s.headerContact} onChange={(headerContact) => set({ headerContact })} />
       <div className="flex items-center gap-3 md:col-span-2">
@@ -85,6 +87,8 @@ export function SettingsScreen({ onLogout }: { onLogout?: () => void }) {
         <h2 className="text-lg font-bold">Custos</h2>
         <CostForm initial={settings} />
       </section>
+
+      <LocationsSection />
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">Impressoras</h2>

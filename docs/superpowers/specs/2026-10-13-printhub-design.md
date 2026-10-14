@@ -156,7 +156,8 @@ lucro        = preço_final − custo_total − (preço_final × comissão%) −
 | **1a** | Orçamento rápido, configurações, catálogo de filamentos, WhatsApp/PDF/link, comparação ML + Shopee | — |
 | 1b ✅ | Projetos (várias peças, fotos, arquivos, status), visualizador 3D (three.js / React Three Fiber), orçamento promovido a projeto. Spec: `2026-10-14-fase-1b-projetos.md` | 1a |
 | 1c | Agente v1, fila de jobs, STL com fatiamento automático (OrcaSlicer CLI), Amazon BR, raspagem robusta | 1a |
-| 2 | Estoque: rolos, peso restante, localização (Casa A / Casa B / em trânsito), leitura e gravação NFC no formato **TigerTag** pelo Android | 1a |
+| 2 ✅ | Estoque: rolos, peso restante (pesagem + desconto por peça impressa), locais editáveis com histórico. Spec: `2026-10-14-fase-2-estoque.md` | 1a |
+| 2b | Leitura e gravação NFC no formato **TigerTag** pelo Android (campo `tagUid` já reservado no rolo) | 2 |
 | 3 | Hub de impressoras: drivers Moonraker (Neptune) e Flashforge (AD5X), câmeras, comandos, baixa automática de filamento | 1c, 2 |
 | 4 | IA de monitoramento local no agente (avaliar modelo do Obico), pausa automática, push no Android | 3 |
 

@@ -1,7 +1,11 @@
 import { beforeEach, expect, test } from 'vitest'
 import { PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
-import type { Filament, Project } from '../domain/types'
+import type { Filament, Project, SpoolEvent } from '../domain/types'
+import { newProject } from '../project/record'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { spoolRemaining } from '../stock/stock'
+import { createSpools, deductForPart } from '../stock/stockService'
 import { syncOnce } from './syncEngine'
 import type { PushItem, RemoteRecord, RemoteStore } from './types'
 
@@ -122,4 +126,47 @@ test('projeto sujo é enviado como kind projects e arquivos locais não sobem', 
   expect(await syncOnce(b, remote)).toEqual({ pushed: 0, pulled: 1 })
   expect((await repos(b).projects.get('p1'))?.name).toBe('Suporte')
   expect(await b.localFiles.count()).toBe(0)
+})
+
+test('dois aparelhos consumindo offline do mesmo rolo: o restante soma os dois consumos', async () => {
+  const spool = {
+    id: 's1', filamentId: 'f1', locationId: 'l1', code: 'R-001', initialNetG: 1000, tareG: 200, status: 'active' as const,
+    tagUid: null, notes: '', createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '', deleted: false,
+  }
+  const evt = (id: string, kind: SpoolEvent['kind'], at: string, extra: Partial<SpoolEvent>): SpoolEvent => ({
+    id, spoolId: 's1', kind, at, netG: null, deltaG: null, fromLocationId: null, toLocationId: null,
+    projectId: null, partId: null, note: '', updatedAt: '', deleted: false, ...extra,
+  })
+  await repos(a).spools.save(spool)
+  await repos(a).spoolEvents.save(evt('e-create', 'create', '2026-01-01T00:00:00.000Z', { netG: 1000 }))
+  await syncOnce(a, remote)
+  await syncOnce(b, remote)
+  // offline: cada aparelho consome o seu
+  await repos(a).spoolEvents.save(evt('e-a', 'consume', '2026-01-02T00:00:00.000Z', { deltaG: 120 }))
+  await repos(b).spoolEvents.save(evt('e-b', 'consume', '2026-01-02T01:00:00.000Z', { deltaG: 80 }))
+  await syncOnce(a, remote)
+  await syncOnce(b, remote)
+  await syncOnce(a, remote)
+  expect(spoolRemaining(await repos(a).spoolEvents.list())).toBe(800)
+  expect(spoolRemaining(await repos(b).spoolEvents.list())).toBe(800)
+})
+
+test('dois aparelhos descontando a mesma peça: o restante reflete um desconto só', async () => {
+  const proj = newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
+  const project = { ...proj, id: 'p1', parts: [{ ...proj.parts[0], id: 'part1', status: 'printed' as const }] }
+  await repos(a).projects.save(project)
+  const [spool] = await createSpools({ filamentId: 'f1', locationId: 'l1', initialNetG: 1000, tareG: 200 }, new Date('2026-01-01T00:00:00Z'), a)
+  await syncOnce(a, remote)
+  await syncOnce(b, remote)
+  const allocs = [{ filamentId: 'f1', grams: 100, spoolId: spool.id, index: 0 }]
+  await deductForPart('p1', 'part1', allocs, new Date('2026-01-02T00:00:00Z'), a)
+  await deductForPart('p1', 'part1', allocs, new Date('2026-01-02T01:00:00Z'), b)
+  await syncOnce(a, remote)
+  await syncOnce(b, remote)
+  await syncOnce(a, remote)
+  for (const d of [a, b]) {
+    const events = (await repos(d).spoolEvents.list()).filter((e) => e.kind === 'consume')
+    expect(events).toHaveLength(1)
+    expect(spoolRemaining(await repos(d).spoolEvents.list())).toBe(900)
+  }
 })

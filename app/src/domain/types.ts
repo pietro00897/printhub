@@ -29,6 +29,7 @@ export interface CostSettings extends Syncable {
   marginPct: number
   packagingCents: number
   quoteValidityDays: number
+  lowStockG: number
   headerName: string
   headerContact: string
 }
@@ -225,4 +226,39 @@ export interface Project extends Syncable {
   files: FileRef[]
   snapshot: ProjectSnapshot | null
   createdAt: string
+}
+
+export interface Location extends Syncable {
+  name: string
+  order: number
+  archived: boolean
+}
+
+export type SpoolStatus = 'active' | 'empty' | 'archived'
+
+export interface Spool extends Syncable {
+  filamentId: string
+  locationId: string
+  code: string
+  initialNetG: number
+  tareG: number
+  status: SpoolStatus
+  tagUid: string | null
+  notes: string
+  createdAt: string
+}
+
+export type SpoolEventKind = 'create' | 'weigh' | 'consume' | 'move' | 'adjust'
+
+export interface SpoolEvent extends Syncable {
+  spoolId: string
+  kind: SpoolEventKind
+  at: string
+  netG: number | null
+  deltaG: number | null
+  fromLocationId: string | null
+  toLocationId: string | null
+  projectId: string | null
+  partId: string | null
+  note: string
 }

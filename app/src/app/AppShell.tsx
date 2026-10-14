@@ -4,7 +4,7 @@ const LINKS = [
   { to: '/', label: 'Orçamento', end: true },
   { to: '/orcamentos', label: 'Orçamentos', end: false },
   { to: '/projetos', label: 'Projetos', end: false },
-  { to: '/filamentos', label: 'Filamentos', end: false },
+  { to: '/estoque', label: 'Estoque', end: false },
   { to: '/config', label: 'Config', end: false },
 ]
 
