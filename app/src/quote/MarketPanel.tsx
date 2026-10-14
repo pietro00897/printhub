@@ -5,8 +5,8 @@ import { OfflineError, positionVsMarket, referenceMedian, type MarketPosition } 
 import { openExternal } from '../platform/openExternal'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 
-const SOURCE_NAMES: Record<MarketSource, string> = { mercadolivre: 'Mercado Livre', shopee: 'Shopee' }
-const SOURCE_CTA: Record<MarketSource, string> = { mercadolivre: 'Ver no Mercado Livre', shopee: 'Ver na Shopee' }
+const SOURCE_NAMES: Record<MarketSource, string> = { mercadolivre: 'Mercado Livre', shopee: 'Shopee', amazon: 'Amazon' }
+const SOURCE_CTA: Record<MarketSource, string> = { mercadolivre: 'Ver no Mercado Livre', shopee: 'Ver na Shopee', amazon: 'Ver na Amazon' }
 const POSITION_LABELS: Record<MarketPosition, string> = {
   below: 'Seu preço está abaixo do mercado',
   within: 'Seu preço está na faixa do mercado',

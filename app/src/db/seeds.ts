@@ -7,8 +7,8 @@ const EPOCH = '1970-01-01T00:00:00.000Z'
 export const SETTINGS_ID = 'singleton'
 
 export const SEED_PRINTERS: PrinterProfile[] = [
-  { id: 'seed-printer-ad5x', name: 'Flashforge AD5X', powerW: 120, purchaseCents: 300000, lifeHours: 5000, maintenanceCentsPerHour: 50, updatedAt: EPOCH, deleted: false },
-  { id: 'seed-printer-n4pro', name: 'Elegoo Neptune 4 Pro', powerW: 150, purchaseCents: 200000, lifeHours: 5000, maintenanceCentsPerHour: 50, updatedAt: EPOCH, deleted: false },
+  { id: 'seed-printer-ad5x', name: 'Flashforge AD5X', powerW: 120, purchaseCents: 300000, lifeHours: 5000, maintenanceCentsPerHour: 50, slicer: 'orca-flashforge', updatedAt: EPOCH, deleted: false },
+  { id: 'seed-printer-n4pro', name: 'Elegoo Neptune 4 Pro', powerW: 150, purchaseCents: 200000, lifeHours: 5000, maintenanceCentsPerHour: 50, slicer: 'orca', updatedAt: EPOCH, deleted: false },
 ]
 
 // Taxas de referência: o Pedro deve conferir em Config, porque os marketplaces mudam as regras.
