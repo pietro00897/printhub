@@ -41,13 +41,14 @@ export function QuickQuoteScreen() {
     if (q.id !== id) navigate(`/orcamento/${q.id}`, { replace: true })
   }
 
-  const projectAction = (q?: Quote) => {
+  const projectAction = (q: Quote | undefined, persist: () => Promise<Quote>) => {
     if (!q || q.status !== 'approved' || project === undefined) return undefined
     if (project) return { label: 'Abrir projeto', onClick: async () => navigate(`/projeto/${project.id}`) }
     return {
       label: 'Criar projeto',
       onClick: async () => {
-        const created = await repo.projects.save(projectFromQuote(q))
+        // grava antes as edições pendentes do formulário
+        const created = await repo.projects.save(projectFromQuote(await persist()))
         void requestSync()
         navigate(`/projeto/${created.id}`)
       },
@@ -77,7 +78,7 @@ export function QuickQuoteScreen() {
               onSave={async () => after(await persist())}
               onWhatsApp={async () => after(await shareOnWhatsApp(await persist(), ctx.settings, userId, online))}
               onPdf={async () => after(await openPdf(await persist(), ctx.settings, userId))}
-              project={projectAction(existing)}
+              project={projectAction(existing, persist)}
               onDuplicate={async () => {
                 if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
               }}

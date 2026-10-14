@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { secondaryButtonCls } from '../ui/fields'
+import { disposeObject } from './dispose'
 import { loadModel, type ModelKind } from './loadModel'
 import { rotateX90 } from './reseat'
 import { Scene } from './Scene'
@@ -20,6 +21,9 @@ export function ModelViewer({ kind, data, onThumbnail }: Props) {
       return { model: null, error: err instanceof Error ? err.message : 'Arquivo 3D inválido ou corrompido.' }
     }
   }, [kind, data])
+  // libera a GPU ao trocar de modelo ou desmontar
+  const loadedObject = result.model?.object
+  useEffect(() => () => { if (loadedObject) disposeObject(loadedObject) }, [loadedObject])
   const [sizeOverride, setSizeOverride] = useState<[number, number, number] | null>(null)
 
   if (!result.model) return <p role="alert" className="p-4 text-red-600">{result.error}</p>
