@@ -27,7 +27,7 @@ Avisar no celular na hora e pausar sozinho se o aviso for ignorado.
 - **Pré-processamento** (igual ao do Obico): decodificar o JPEG, redimensionar para 416×416 (bilinear), RGB, CHW, float32/255.
 - **Saída:** `boxes [1, N, 1, 4]` (x1, y1, x2, y2 normalizados) e `confs [1, N, 1]`.
 - **Pós-processamento** (implementação própria): descartar conf < 0,08 e aplicar NMS com IoU 0,45. O resultado é uma lista de `{ conf, box }`.
-- A decodificação do JPEG usa `jpeg-js` (JS puro, roda no Pi), e o redimensionamento é próprio.
+- A decodificação do JPEG usa `jpeg-js` (JS puro, roda no Pi), e o redimensionamento é próprio. Para fotos grandes, a imagem é reduzida antes por média de blocos. O pré-processamento e a inferência rodam num `worker_threads`, com timeout de 30 s, para não travar o agente.
 
 ### 2.2 Pontuação (implementação própria, sem copiar a do Obico)
 - **Score do frame:** a soma das confs das detecções (com teto em 1).
@@ -55,6 +55,11 @@ imprimindo → a cada 15 s: snapshot → inferência → score
 ```
 - A pausa automática é **local** (o agente chama `driver.pause()` direto): funciona mesmo sem internet.
 - Uma impressora só tem **um** alerta OPEN por vez.
+- **Robustez:**
+  - As configurações de IA ficam em cache no disco do agente. Sem cache e sem nuvem, a IA fica desligada, e nada é pausado sem saber o que você escolheu.
+  - Depois de uma pausa, o score zera e há um novo aquecimento de 90 s ao retomar.
+  - Um alerta órfão (a impressora ficou offline por mais de 2 min, a impressão anterior ou com mais de 2 h) é resolvido pelo agente.
+  - Um pause que não pegou em 60 s reabre o alerta.
 
 ## 4. Nuvem (migration nova)
 
@@ -62,7 +67,8 @@ imprimindo → a cada 15 s: snapshot → inferência → score
   - `id uuid pk`, `owner_id`, `printer_id text`, `created_at`, `score real`, `snapshot_path text`;
   - `status` ∈ {open, ignored, paused, auto_paused, resolved};
   - `resolved_at`, `resolved_by` ∈ {app, ntfy, agent, null};
-  - `action_token_hash text` (SHA-256 de um token aleatório de 32 bytes, só para o ntfy).
+  - `action_token_hash text` (SHA-256 de um token aleatório de 32 bytes, só para o ntfy);
+  - `file_name` (o arquivo em impressão: o pause do ntfy só vale para a mesma impressão).
   - RLS por dono e Realtime.
 - `printer_status` ganha `ai_state` ∈ {off, warming, watching, alert, error} e `ai_score real`.
 - Edge function **`ai-action`** (Deno, `verify_jwt = false`, que é a URL pública chamada pelos botões do ntfy): `POST /ai-action { alertId, token, action: 'pause' | 'ignore' }`.
