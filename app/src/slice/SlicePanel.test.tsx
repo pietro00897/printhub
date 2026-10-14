@@ -94,7 +94,7 @@ test('pronto entrega o resultado uma vez e oferece baixar o G-code', async () =>
   expect(onResult).toHaveBeenCalledWith(result)
   await userEvent.click(screen.getByRole('button', { name: 'Baixar G-code' }))
   expect(h.downloadUrl).toHaveBeenCalledWith('u1/j1/peca.gcode.3mf')
-  expect(open).toHaveBeenCalledWith('https://signed/out', '_blank', 'noopener')
+  expect(open).toHaveBeenCalledWith('https://signed/out', '_blank')
   open.mockRestore()
 })
 

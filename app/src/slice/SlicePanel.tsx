@@ -4,6 +4,7 @@ import { cancelJob, createSliceJob, downloadUrl } from '../agents/jobsClient'
 import { useAgents } from '../agents/useAgents'
 import { useJob } from '../agents/useJob'
 import { useOnline } from '../app/useOnline'
+import { openExternal } from '../platform/openExternal'
 import type { Agent, PrinterProfile, SlicePresets, SliceResult, SlicerKind } from '../domain/types'
 import { buttonCls, Field, inputCls, secondaryButtonCls, TextInput } from '../ui/fields'
 
@@ -106,7 +107,8 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput }: 
     try {
       const url = await getOutputUrl()
       setOutputUrl(url)
-      window.open(url, '_blank', 'noopener')
+      // Abre no navegador do sistema (Tauri/Capacitor não tratam window.open)
+      await openExternal(url)
     } catch (e) {
       setAttachError(e instanceof Error ? e.message : String(e))
     }
