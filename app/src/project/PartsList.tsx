@@ -47,7 +47,9 @@ export function PartsList(props: {
                   ctx={ctx}
                   onCancel={() => setEditing(null)}
                   onSave={(next) => {
-                    patch(part.id, next)
+                    // Só os campos do formulário: status e anexos podem ter mudado enquanto ele estava aberto.
+                    const { name, printerId, printHours, quantity, reprints, materials } = next
+                    patch(part.id, { name, printerId, printHours, quantity, reprints, materials })
                     setEditing(null)
                   }}
                 />
