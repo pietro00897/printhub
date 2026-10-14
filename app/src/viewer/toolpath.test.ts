@@ -54,6 +54,7 @@ describe('parseToolpath', () => {
     for (let i = 1; i <= 100; i++) lines.push(`G1 X${i} Y0 E${i}`)
     const t = parseToolpath(g(...lines), 10)
     expect(t.sampled).toBe(true)
+    expect(t.sampleEvery).toBeGreaterThan(1)
     expect(t.segmentCount).toBeLessThanOrEqual(10)
     expect(t.segmentCount).toBeGreaterThan(0)
     expect(t.positions.length).toBe(t.segmentCount * 6)

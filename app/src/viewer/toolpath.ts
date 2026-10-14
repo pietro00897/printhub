@@ -4,6 +4,7 @@ export interface Toolpath {
   layers: ToolpathLayer[]
   segmentCount: number
   sampled: boolean
+  sampleEvery: number // 1 = todos os segmentos
   bounds: { min: [number, number, number]; max: [number, number, number] } | null
 }
 
@@ -89,7 +90,7 @@ export function parseToolpath(text: string, maxSegments = 2_000_000): Toolpath {
   let total = 0
   scan(text, () => { total++ })
   if (total === 0) {
-    return { positions: new Float32Array(0), layers: [], segmentCount: 0, sampled: false, bounds: null }
+    return { positions: new Float32Array(0), layers: [], segmentCount: 0, sampled: false, sampleEvery: 1, bounds: null }
   }
 
   const k = total > maxSegments ? Math.ceil(total / maxSegments) : 1
@@ -124,5 +125,5 @@ export function parseToolpath(text: string, maxSegments = 2_000_000): Toolpath {
   })
   min = [min[0], min[1], min[2]]
   max = [max[0], max[1], max[2]]
-  return { positions, layers, segmentCount: idx, sampled: k > 1, bounds: { min, max } }
+  return { positions, layers, segmentCount: idx, sampled: k > 1, sampleEvery: k, bounds: { min, max } }
 }

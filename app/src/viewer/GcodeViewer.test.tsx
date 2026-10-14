@@ -14,6 +14,7 @@ vi.mock('./loadToolpath', () => ({
     ],
     segmentCount: 3,
     sampled: false,
+    sampleEvery: 1,
     bounds: { min: [0, 0, 0], max: [1, 1, 1] },
   }),
 }))
