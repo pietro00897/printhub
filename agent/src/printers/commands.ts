@@ -18,6 +18,10 @@ export interface CommandLaneDeps {
   printers: CommandPrinter[]
   history: Pick<History, 'noteStart'>
   log: Pick<Logger, 'info' | 'warn' | 'error'>
+  /** Envia o "Enviar teste" do ntfy (job `notify`). Sem ele, ou sem tópico, o job falha. */
+  notify?: (title: string, message: string) => Promise<void>
+  /** Capabilities extras no claim (ex.: `notify` quando há tópico configurado). */
+  extraCaps?: () => string[]
   pollMs?: number
   /** Heartbeat curto: comandos comuns acabam antes, o `print` (upload) pode levar 120 s. */
   heartbeatMs?: number
@@ -179,26 +183,36 @@ export function createCommandLane(deps: CommandLaneDeps): CommandLane {
         })
     }, heartbeatMs)
     try {
-      let outcome: { status: PrinterStatus | null } | null = null
+      let outcome: { result: unknown } | null = null
       let error: string | null = null
       try {
         // relógios do servidor nos dois lados: o do agente pode estar adiantado ou atrasado
         const age = Date.parse(job.claimed_at ?? '') - Date.parse(job.created_at)
         if (Number.isFinite(age) && age > maxAge) throw new Error('Comando expirou')
-        if (job.kind !== 'printer') throw new Error('Tipo de trabalho não é de impressora.')
-        const id = job.requires.startsWith('printer:') ? job.requires.slice('printer:'.length) : ''
-        const printer = byId.get(id)
-        if (!printer) throw new Error('Impressora não configurada neste agente.')
-        const payload = job.payload
-        if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Comando inválido.')
-        if (payload.printerId !== undefined && payload.printerId !== id) throw new Error('Comando inválido: impressora diferente da fila.')
-        outcome = { status: await executeCommand(printer, payload, deps) }
+        if (job.kind === 'notify') {
+          const p = job.payload
+          const title = p?.title
+          const message = p?.message
+          if (!isStr(title) || !isStr(message) || title.length > 200 || message.length > 1000) throw new Error('Notificação inválida.')
+          if (!deps.notify) throw new Error('Notificações não configuradas neste agente.')
+          await deps.notify(title, message)
+          outcome = { result: { sent: true } }
+        } else {
+          if (job.kind !== 'printer') throw new Error('Tipo de trabalho não é de impressora.')
+          const id = job.requires.startsWith('printer:') ? job.requires.slice('printer:'.length) : ''
+          const printer = byId.get(id)
+          if (!printer) throw new Error('Impressora não configurada neste agente.')
+          const payload = job.payload
+          if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Comando inválido.')
+          if (payload.printerId !== undefined && payload.printerId !== id) throw new Error('Comando inválido: impressora diferente da fila.')
+          outcome = { result: { status: await executeCommand(printer, payload, deps) } }
+        }
       } catch (e) {
         error = msg(e)
       }
       if (lost) return
       if (outcome) {
-        await cloud.finish(job.id, { status: outcome.status })
+        await cloud.finish(job.id, outcome.result)
         log.info(`Comando ${job.id} concluído.`)
       } else {
         log.warn(`Comando ${job.id} falhou: ${error}`)
@@ -216,7 +230,7 @@ export function createCommandLane(deps: CommandLaneDeps): CommandLane {
       for (;;) {
         let job: JobRow | null
         try {
-          job = await cloud.claim(caps)
+          job = await cloud.claim([...caps, ...(deps.extraCaps?.() ?? [])])
           backoff = 0
         } catch (e) {
           backoff = backoff === 0 ? BACKOFF_START_MS : Math.min(backoff * 2, BACKOFF_MAX_MS)
@@ -244,7 +258,7 @@ export function createCommandLane(deps: CommandLaneDeps): CommandLane {
       if (started || caps.length === 0) return
       started = true
       sub = cloud.onJobInserted((j) => {
-        if (j.kind === 'printer' && j.status === 'queued') void tick()
+        if ((j.kind === 'printer' || j.kind === 'notify') && j.status === 'queued') void tick()
       }, 'agent-printer-jobs')
       void tick()
     },

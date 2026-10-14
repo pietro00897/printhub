@@ -30,6 +30,7 @@ jobs:
           deno-version: v2.x
       - run: deno test cloud/supabase/functions/_shared
       - run: deno check cloud/supabase/functions/market-search/index.ts
+      - run: deno check cloud/supabase/functions/ai-action/index.ts
 
   agent:
     runs-on: ubuntu-latest
@@ -44,6 +45,8 @@ jobs:
           cache: npm
           cache-dependency-path: agent/package-lock.json
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
       - run: npm run lint
       - run: npm test -- --reporter=default --reporter=github-actions
       - run: npx tsc --noEmit

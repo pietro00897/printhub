@@ -32,7 +32,7 @@ const agentWith = (printers: { printerId: string; caps: string[] }[], patch: Par
     printers: printers.map((p) => ({ printerId: p.printerId, driver: 'flashforge', capabilities: p.caps, cameraStreamUrl: null })), ...patch }) as Agent
 const status = (printerId: string, state: PrinterState): PrinterStatus => ({
   printerId, agentId: 'a1', state, progress: 0, fileName: null, elapsedS: null, remainingS: null, nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0,
-  light: null, message: null, snapshotPath: null, updatedAt: new Date().toISOString(),
+  light: null, message: null, snapshotPath: null, aiState: 'off', aiScore: null, updatedAt: new Date().toISOString(),
 })
 const job = (patch: Partial<Job>) => ({ id: 'j1', kind: 'printer', status: 'queued', error: null, ...patch }) as Job
 

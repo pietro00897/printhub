@@ -3,7 +3,8 @@ import { MemoryRouter } from 'react-router-dom'
 import { expect, test, vi } from 'vitest'
 import type { PrintHistory } from '../domain/types'
 
-const m = vi.hoisted(() => ({ pending: [] as unknown[] }))
+const m = vi.hoisted(() => ({ pending: [] as unknown[], open: [] as unknown[] }))
+vi.mock('../printers/useAiAlerts', () => ({ useAiAlerts: () => ({ alerts: m.open, open: m.open }) }))
 vi.mock('../printers/usePendingDeductions', () => ({ usePendingDeductions: () => m.pending }))
 
 import { AppShell } from './AppShell'
@@ -22,4 +23,13 @@ test('badge na aba Impressoras conta as baixas pendentes', () => {
   render(<MemoryRouter><AppShell /></MemoryRouter>)
   expect(screen.getByLabelText('2 impressão(ões) para dar baixa')).toHaveTextContent('2')
   m.pending = []
+})
+
+test('badge soma os alertas da IA abertos', () => {
+  m.pending = [{ id: 'a' }] as PrintHistory[]
+  m.open = [{ id: 'x' }, { id: 'y' }]
+  render(<MemoryRouter><AppShell /></MemoryRouter>)
+  expect(screen.getByLabelText('3 item(ns) pendente(s) nas impressoras')).toHaveTextContent('3')
+  m.pending = []
+  m.open = []
 })

@@ -1,0 +1,96 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { db } from '../db/db'
+import { repo } from '../db/repo'
+import { SETTINGS_ID, ensureSeeds } from '../db/seeds'
+import type { Agent } from '../domain/types'
+import { NotificationsSection } from './NotificationsSection'
+import { generateTopic } from './ntfyTopic'
+
+const m = vi.hoisted(() => ({
+  agents: [] as Agent[],
+  insertJob: vi.fn(async () => ({})),
+  openExternal: vi.fn(async (_url: string) => {}),
+}))
+vi.mock('../agents/useAgents', () => ({
+  useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: async () => {} }),
+}))
+vi.mock('../agents/jobsClient', () => ({ insertJob: m.insertJob }))
+vi.mock('../platform/openExternal', () => ({ openExternal: m.openExternal }))
+
+const agent = (caps: string[]): Agent => ({
+  id: 'a1', name: 'PC', locationId: null, platform: 'linux', version: '1', capabilities: caps, presets: {},
+  paused: false, lastSeen: new Date().toISOString(), createdAt: '',
+})
+
+beforeEach(async () => {
+  vi.clearAllMocks()
+  m.agents = []
+  await db.delete()
+  await db.open()
+  await ensureSeeds(db)
+})
+
+const topicOf = async () => (await repo.settings.get(SETTINGS_ID))?.ntfyTopic
+
+test('generateTopic: printhub- + 24 caracteres base32', () => {
+  expect(generateTopic()).toMatch(/^printhub-[a-z2-7]{24}$/)
+  expect(generateTopic()).not.toBe(generateTopic())
+})
+
+test('sem tópico, Gerar tópico salva e mostra o tópico', async () => {
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Gerar tópico' }))
+  expect(await screen.findByTestId('ntfy-topic')).toHaveTextContent(/^printhub-[a-z2-7]{24}$/)
+  expect(await topicOf()).toMatch(/^printhub-/)
+})
+
+test('Abrir no ntfy usa ntfy://host/topic e cai para https se falhar', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Abrir no ntfy' }))
+  expect(m.openExternal).toHaveBeenCalledWith('ntfy://ntfy.sh/printhub-abc')
+  m.openExternal.mockRejectedValueOnce(new Error('sem app'))
+  await userEvent.click(screen.getByRole('button', { name: 'Abrir no ntfy' }))
+  await vi.waitFor(() => expect(m.openExternal).toHaveBeenLastCalledWith('https://ntfy.sh/printhub-abc'))
+})
+
+test('Enviar teste fica desabilitado sem agente online', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  m.agents = [{ ...agent(['slice:orca']), paused: true }]
+  render(<NotificationsSection />)
+  expect(await screen.findByRole('button', { name: 'Enviar teste' })).toBeDisabled()
+  expect(screen.getByText('Nenhum agente online com notificações')).toBeInTheDocument()
+})
+
+test('Enviar teste cria o job notify', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  m.agents = [agent(['slice:orca'])]
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Enviar teste' }))
+  expect(m.insertJob).toHaveBeenCalledWith({
+    kind: 'notify',
+    requires: 'notify',
+    payload: { title: 'Teste do PrintHub', message: 'Se você está vendo isto, as notificações funcionam.' },
+  })
+})
+
+test('Gerar novo pede confirmação e troca o tópico', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-old' }))
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Gerar novo' }))
+  expect(await topicOf()).toBe('printhub-old')
+  await userEvent.click(screen.getByRole('button', { name: 'Confirmar novo tópico' }))
+  await vi.waitFor(async () => expect(await topicOf()).toMatch(/^printhub-[a-z2-7]{24}$/))
+})
+
+test('servidor editável é salvo', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  render(<NotificationsSection />)
+  const input = await screen.findByLabelText('Servidor ntfy')
+  await userEvent.clear(input)
+  await userEvent.type(input, 'https://ntfy.example.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar servidor' }))
+  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.ntfyServer).toBe('https://ntfy.example.com'))
+})

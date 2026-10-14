@@ -77,6 +77,8 @@ jobs:
           cache: npm
           cache-dependency-path: agent/package-lock.json
       - run: npm ci
+        env:
+          ONNXRUNTIME_NODE_INSTALL: skip
       - run: npm test
       - run: npx tsc --noEmit
       - run: npm run build

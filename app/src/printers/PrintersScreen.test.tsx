@@ -5,7 +5,8 @@ import { db } from '../db/db'
 import { repo } from '../db/repo'
 import type { Agent, PrinterProfile, PrinterStatus } from '../domain/types'
 
-const m = vi.hoisted(() => ({ agents: [] as unknown[], statuses: new Map<string, unknown>(), snapshotUrl: vi.fn() }))
+const m = vi.hoisted(() => ({ agents: [] as unknown[], statuses: new Map<string, unknown>(), snapshotUrl: vi.fn(), open: [] as unknown[] }))
+vi.mock('./useAiAlerts', () => ({ useAiAlerts: () => ({ alerts: m.open, open: m.open }) }))
 vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: vi.fn() }) }))
 vi.mock('./usePrinterStatus', () => ({ usePrinterStatus: () => ({ statuses: m.statuses, loading: false, error: null }) }))
 vi.mock('./printersClient', async (orig) => ({ ...(await orig<typeof import('./printersClient')>()), snapshotUrl: m.snapshotUrl }))
@@ -17,7 +18,7 @@ const prof = (id: string, name: string): PrinterProfile =>
 
 const status = (patch: Partial<PrinterStatus>): PrinterStatus => ({
   printerId: 'p1', agentId: 'a1', state: 'idle', progress: 0, fileName: null, elapsedS: null, remainingS: null,
-  nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0, light: null, message: null, snapshotPath: null,
+  nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0, light: null, message: null, snapshotPath: null, aiState: 'off', aiScore: null,
   updatedAt: new Date().toISOString(), ...patch,
 })
 
@@ -30,6 +31,7 @@ beforeEach(async () => {
   await db.open()
   m.agents = []
   m.statuses = new Map()
+  m.open = []
   m.snapshotUrl.mockReset().mockResolvedValue('https://s/x.jpg?token=1')
   await db.printers.clear()
 })
@@ -97,4 +99,19 @@ test('status velho (> 150 s) aparece como Offline e vai para o fim da lista', as
   expect(within(cards[1]).getByText('Velha')).toBeInTheDocument()
   expect(within(cards[1]).getByText('Offline')).toBeInTheDocument()
   expect(within(cards[1]).queryByRole('progressbar')).not.toBeInTheDocument()
+})
+
+test('alerta aberto: cartão com borda vermelha e selo Possível falha', async () => {
+  await seed(prof('p1', 'Neptune'), prof('p2', 'Ender'))
+  m.agents = [agent(['p1', 'p2'])]
+  m.statuses = new Map([['p1', status({})], ['p2', status({ printerId: 'p2' })]])
+  m.open = [{ id: 'al', printerId: 'p1' }]
+  renderScreen()
+  await screen.findByText('Neptune')
+  const cards = screen.getAllByTestId('printer-card')
+  const neptune = cards.find((c) => c.textContent?.includes('Neptune'))!
+  const ender = cards.find((c) => c.textContent?.includes('Ender'))!
+  expect(within(neptune).getByText('Possível falha')).toBeInTheDocument()
+  expect(neptune.className).toContain('border-red-500')
+  expect(within(ender).queryByText('Possível falha')).not.toBeInTheDocument()
 })

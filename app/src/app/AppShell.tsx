@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { useAiAlerts } from '../printers/useAiAlerts'
 import { usePendingDeductions } from '../printers/usePendingDeductions'
 
 const LINKS: { to: string; label: string; short?: string; end: boolean }[] = [
@@ -11,7 +12,9 @@ const LINKS: { to: string; label: string; short?: string; end: boolean }[] = [
 ]
 
 export function AppShell({ syncLabel }: { syncLabel?: string }) {
-  const pending = usePendingDeductions().length
+  const { open } = useAiAlerts()
+  const alerts = open.length
+  const pending = usePendingDeductions().length + alerts
   return (
     <div className="min-h-dvh bg-zinc-50 text-zinc-900 md:flex dark:bg-zinc-950 dark:text-zinc-100">
       <nav
@@ -38,7 +41,7 @@ export function AppShell({ syncLabel }: { syncLabel?: string }) {
             )}
             {l.to === '/impressoras' && pending > 0 && (
               <span
-                aria-label={`${pending} impressão(ões) para dar baixa`}
+                aria-label={alerts > 0 ? `${pending} item(ns) pendente(s) nas impressoras` : `${pending} impressão(ões) para dar baixa`}
                 className="ml-1 inline-block min-w-4 rounded-full bg-orange-600 px-1 text-center text-[10px] leading-4 font-semibold text-white"
               >
                 {pending}

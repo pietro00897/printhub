@@ -10,6 +10,7 @@ import { FinishedPrintsBanner } from './FinishedPrintsBanner'
 import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
+import { useAiAlerts } from './useAiAlerts'
 import { usePrinterStatus } from './usePrinterStatus'
 
 const RANK: Record<PrinterState, number> = { printing: 0, paused: 1, error: 2, finished: 3, idle: 4, offline: 5 }
@@ -45,7 +46,7 @@ function Snapshot({ status }: { status: PrinterStatus }) {
   return <img src={src} alt="Última foto da impressora" className="aspect-video w-full rounded-lg bg-zinc-100 object-cover dark:bg-zinc-800" />
 }
 
-function PrinterCard({ printer, status, agents, now, locationName }: { printer: PrinterProfile; status: PrinterStatus | undefined; agents: Agent[]; now: number; locationName: string | null }) {
+function PrinterCard({ printer, status, agents, now, locationName, alert }: { printer: PrinterProfile; status: PrinterStatus | undefined; agents: Agent[]; now: number; locationName: string | null; alert: boolean }) {
   const listed = !!agentPrinter(agents, printer.id)
   const state: PrinterState = effectiveState(status, now)
   const dim = state === 'offline'
@@ -60,7 +61,7 @@ function PrinterCard({ printer, status, agents, now, locationName }: { printer: 
   const pct = status ? Math.round(status.progress * 100) : 0
   const anyOnline = agents.some((a) => !a.paused && isOnline(a, now) && (a.printers ?? []).some((p) => p.printerId === printer.id))
   return (
-    <li className={`space-y-2 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900 ${dim ? 'opacity-60' : ''}`} data-testid="printer-card">
+    <li className={`space-y-2 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900 ${dim ? 'opacity-60' : ''} ${alert ? 'border-2 border-red-500' : ''}`} data-testid="printer-card">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <Link to={`/impressora/${printer.id}`} className="block truncate font-medium underline-offset-2 hover:underline">{printer.name}</Link>
@@ -68,6 +69,7 @@ function PrinterCard({ printer, status, agents, now, locationName }: { printer: 
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>
       </div>
+      {alert && <span className="inline-block rounded-full bg-red-600 px-2 py-0.5 text-xs font-medium text-white">Possível falha</span>}
       {!status && <p className="text-sm text-zinc-500">{anyOnline ? 'Aguardando status…' : 'Agente offline'}</p>}
       {status && (
         <>
@@ -109,6 +111,7 @@ export function PrintersScreen() {
   const { agents } = useAgents()
   const { statuses, error } = usePrinterStatus()
   const now = useNow()
+  const { open: openAlerts } = useAiAlerts()
 
   if (!printers || !locations) return <p>Carregando…</p>
 
@@ -128,7 +131,7 @@ export function PrintersScreen() {
       {printers.length === 0 && <p className="text-zinc-500">Nenhuma impressora cadastrada.</p>}
       <ul className="space-y-2">
         {sorted.map((p) => (
-          <PrinterCard key={p.id} printer={p} status={statuses.get(p.id)} agents={agents} now={now} locationName={locationName(p)} />
+          <PrinterCard key={p.id} printer={p} status={statuses.get(p.id)} agents={agents} now={now} locationName={locationName(p)} alert={openAlerts.some((a) => a.printerId === p.id)} />
         ))}
       </ul>
     </div>

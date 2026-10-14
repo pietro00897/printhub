@@ -37,6 +37,7 @@ describe('runtime: câmera e encerramento', () => {
       onJobInserted: vi.fn(() => ({ unsubscribe: vi.fn() })),
       upsertPrinterStatus: vi.fn(async () => {}), updateAgentPrinters: vi.fn(async () => {}), userId: vi.fn(async () => 'u1'),
       insertHistory: vi.fn(), uploadSnapshot: vi.fn(), broadcast: vi.fn(), onBroadcast: vi.fn(() => ({ unsubscribe: vi.fn() })),
+      fetchRecords: vi.fn(async () => []), uploadAlertSnapshot: vi.fn(), insertAlert: vi.fn(), getAlertStatus: vi.fn(), updateAlert: vi.fn(), listOpenAlerts: vi.fn(async () => []),
     }
     const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
     const rt = createPrinterRuntime(
@@ -78,6 +79,83 @@ describe('runtime: câmera e encerramento', () => {
     t.cloud.upsertPrinterStatus.mockClear()
     await t.rt.stop()
     expect(t.cloud.upsertPrinterStatus).toHaveBeenCalledWith(expect.objectContaining({ printer_id: 'p1', state: 'offline' }))
+    vi.useRealTimers()
+  })
+})
+
+describe('runtime: IA', () => {
+  const printing = { state: 'printing', progress: 0.3, fileName: 'a.gcode', elapsedS: 600, remainingS: 100, nozzle: 200, nozzleTarget: 200, bed: 60, bedTarget: 60, light: null, message: null }
+  function setup(modelExists: boolean) {
+    const driver = { capabilities: ['pause'], status: vi.fn(async () => printing), cameraStreamUrl: () => null, snapshot: vi.fn(async () => Buffer.from('jpg')), pause: vi.fn(async () => {}) }
+    const cloud = {
+      claim: vi.fn(async () => null), heartbeat: vi.fn(), finish: vi.fn(), fail: vi.fn(), release: vi.fn(), download: vi.fn(), removeFiles: vi.fn(),
+      onJobInserted: vi.fn(() => ({ unsubscribe: vi.fn() })),
+      upsertPrinterStatus: vi.fn(async () => {}), updateAgentPrinters: vi.fn(async () => {}), userId: vi.fn(async () => 'u1'),
+      insertHistory: vi.fn(), uploadSnapshot: vi.fn(), broadcast: vi.fn(), onBroadcast: vi.fn(() => ({ unsubscribe: vi.fn() })),
+      fetchRecords: vi.fn(async () => []), uploadAlertSnapshot: vi.fn(), insertAlert: vi.fn(), getAlertStatus: vi.fn(), updateAlert: vi.fn(), listOpenAlerts: vi.fn(async () => []),
+    }
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
+    const detect = vi.fn(async () => ({ score: 0.02, detections: [] }))
+    const close = vi.fn()
+    const createDetector = vi.fn(async () => ({ detect, close }))
+    const rt = createPrinterRuntime(
+      [{ printerId: 'p1', driver: 'flashforge', host: 'h', serialNumber: 's', checkCode: 'c' }],
+      cloud as never, log, new Map([['p1', driver as never]]),
+      {
+        config: { enabled: true, intervalS: 15, modelPath: null, modelUrl: 'u', modelSha256: 'h', threads: 2 },
+        modelPath: '/m/failure.onnx', supabaseUrl: 'https://x.supabase.co', createDetector: createDetector as never, exists: () => modelExists,
+      },
+    )
+    return { rt, cloud, log, detect, createDetector, close }
+  }
+
+  it('sem o modelo: ai_state error e a mensagem do --download-model, sem quebrar', async () => {
+    vi.useFakeTimers()
+    const t = setup(false)
+    t.rt.start()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(t.log.warn).toHaveBeenCalledWith('Modelo não baixado: rode --download-model')
+    expect(t.cloud.upsertPrinterStatus).toHaveBeenLastCalledWith(expect.objectContaining({ ai_state: 'error' }))
+    expect(t.createDetector).not.toHaveBeenCalled()
+    await t.rt.stop()
+    vi.useRealTimers()
+  })
+
+  it('falha ao carregar o onnxruntime também vira error', async () => {
+    vi.useFakeTimers()
+    const t = setup(true)
+    t.createDetector.mockRejectedValue(new Error('dlopen falhou'))
+    t.rt.start()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(t.log.warn).toHaveBeenCalledWith('Modelo não baixado: rode --download-model')
+    expect(t.cloud.upsertPrinterStatus).toHaveBeenLastCalledWith(expect.objectContaining({ ai_state: 'error' }))
+    await t.rt.stop()
+    vi.useRealTimers()
+  })
+
+  it('com o modelo: observa e publica o score', async () => {
+    vi.useFakeTimers()
+    const t = setup(true)
+    t.rt.start()
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(t.detect).toHaveBeenCalled()
+    expect(t.cloud.upsertPrinterStatus).toHaveBeenLastCalledWith(expect.objectContaining({ ai_state: 'watching', ai_score: 0.02 }))
+    await t.rt.stop()
+    vi.useRealTimers()
+  })
+
+  it('inferência travada: erro após 30 s, detector reciclado e recriado no ciclo seguinte', async () => {
+    vi.useFakeTimers()
+    const t = setup(true)
+    t.detect.mockImplementationOnce(() => new Promise(() => {}))
+    t.rt.start()
+    await vi.advanceTimersByTimeAsync(15_000 + 31_000)
+    expect(t.close).toHaveBeenCalledTimes(1)
+    expect(t.log.warn).toHaveBeenCalledWith(expect.stringContaining('passou de 30 s'))
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(t.createDetector).toHaveBeenCalledTimes(2)
+    expect(t.cloud.upsertPrinterStatus).toHaveBeenLastCalledWith(expect.objectContaining({ ai_state: 'watching' }))
+    await t.rt.stop()
     vi.useRealTimers()
   })
 })

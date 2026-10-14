@@ -47,3 +47,11 @@ gh secret set VITE_SUPABASE_ANON_KEY
 1. `supabase db push` (cria `printer_status`, `print_history`, o bucket `cams` e as permissões do canal ao vivo).
 2. No agente de cada casa, configure o bloco `printers` (veja `agent/README.md`, seção "Impressoras") e reinicie o agente.
 3. No app, a aba **Impressoras** mostra o status em até 10 s. Na mesma rede, a câmera abre ao vivo. Fora de casa, ela usa fotos a cada 2 s.
+
+## 7. IA e notificações (Fase 4)
+
+1. `supabase db push` (cria `ai_alerts` e as colunas de IA em `printer_status`).
+2. `supabase functions deploy ai-action --no-verify-jwt` (é a URL que os botões do ntfy chamam).
+3. Em cada agente com impressora: `--download-model` (veja `agent/README.md`, "IA de falhas") e reinicie.
+4. No celular, instale o app **ntfy** (Play Store/F-Droid). No PrintHub, em Config → Notificações, toque em "Gerar tópico" e depois em "Abrir no ntfy" para se inscrever. Use "Enviar teste" para conferir.
+5. Em Config → Impressoras, ajuste a IA de cada impressora (sensibilidade e "Pausar sozinho após").

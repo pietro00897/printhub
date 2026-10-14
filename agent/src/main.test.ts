@@ -11,8 +11,12 @@ describe('parseArgs', () => {
     expect(parseArgs(['--headless', '--login', '--config', 'x.json'], 'linux')).toEqual({
       headless: true,
       login: true,
+      downloadModel: false,
       configPath: 'x.json',
     })
+  })
+  it('lê --download-model', () => {
+    expect(parseArgs(['--download-model'], 'linux').downloadModel).toBe(true)
   })
   it('rejeita argumento desconhecido', () => {
     expect(() => parseArgs(['--foo'])).toThrow('desconhecido')
@@ -34,7 +38,7 @@ function agentDeps(over: { args?: Partial<AgentDeps['args']>; loggedIn?: boolean
   const detect = vi.fn(async () => (order.push('detect'), { capabilities: ['slice:orca'], presets: { orca: { machine: ['m'], process: [], filament: [] } } }))
   const promptLogin = vi.fn(async () => ({ email: 'a@b.c', password: 'pw' }))
   const deps: AgentDeps = {
-    args: { headless: false, login: false, configPath: 'x', ...over.args },
+    args: { headless: false, login: false, downloadModel: false, configPath: 'x', ...over.args },
     log, cloud, detect,
     handlers: { slice: vi.fn(), market: vi.fn() },
     info: { platform: 'linux', version: '1.2.3' },

@@ -148,4 +148,36 @@ describe('createMonitor', () => {
     s.cloud.upsertPrinterStatus.mockRejectedValueOnce(new Error('rede'))
     await expect(s.m.markOffline()).resolves.toBeUndefined()
   })
+
+  it('publica ai_state/ai_score no upsert e re-publica quando a IA muda', async () => {
+    const s = setup([st({ state: 'printing', fileName: 'a.gcode' })])
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.cloud.upsertPrinterStatus).toHaveBeenLastCalledWith(expect.objectContaining({ ai_state: 'off', ai_score: null }))
+    s.m.setAi('p1', { state: 'watching', score: 0.1234 })
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(s.cloud.upsertPrinterStatus).toHaveBeenCalledTimes(2)
+    expect(s.cloud.upsertPrinterStatus).toHaveBeenLastCalledWith(expect.objectContaining({ ai_state: 'watching', ai_score: 0.123 }))
+    s.m.setAi('p1', { state: 'watching', score: 0.125 }) // variação mínima: sem novo upsert
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(s.cloud.upsertPrinterStatus).toHaveBeenCalledTimes(2)
+    s.m.stop()
+  })
+
+  it('statusOf e printStartedAt expõem o estado da impressão', async () => {
+    const s = setup([st({ state: 'printing', elapsedS: 60 })])
+    expect(s.m.statusOf('p1')).toBeNull()
+    expect(s.m.printStartedAt('p1')).toBeNull()
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.m.statusOf('p1')?.state).toBe('printing')
+    expect(s.m.printStartedAt('p1')).toBe(Date.now() - 60_000)
+    s.m.stop()
+  })
+
+  it('markOffline publica a IA como off', async () => {
+    const s = setup([st()])
+    await s.m.markOffline()
+    expect(s.cloud.upsertPrinterStatus).toHaveBeenCalledWith(expect.objectContaining({ ai_state: 'off', ai_score: null }))
+  })
 })

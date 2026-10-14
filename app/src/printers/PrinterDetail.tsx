@@ -3,12 +3,17 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
+import { DEFAULT_PRINTER_AI } from '../domain/types'
+import { AiAlertBanner } from './AiAlertBanner'
+import { AiAlertHistory } from './AiAlertHistory'
+import { AiBadge } from './AiBadge'
 import { CameraView } from './CameraView'
 import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { PrinterControls } from './PrinterControls'
 import { agentPrinter, printerCapabilities } from './printersClient'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
+import { useAiAlerts } from './useAiAlerts'
 import { usePrintHistory } from './usePrintHistory'
 import { usePrinterStatus } from './usePrinterStatus'
 
@@ -35,6 +40,7 @@ export function PrinterDetail() {
   const { agents } = useAgents()
   const { statuses } = usePrinterStatus()
   const { history } = usePrintHistory(id, 20)
+  const { alerts, open: openAlerts } = useAiAlerts(id)
   if (printer === undefined) return <p>Carregando…</p>
   if (!printer || !id) {
     return (
@@ -57,6 +63,7 @@ export function PrinterDetail() {
           <h1 className="truncate text-xl font-bold">{printer.name}</h1>
           <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>
         </div>
+        <AiBadge state={status?.aiState} score={status?.aiScore ?? null} />
         {status ? (
           <>
             {status.fileName && <div className="truncate text-sm">{status.fileName}</div>}
@@ -75,6 +82,10 @@ export function PrinterDetail() {
         )}
       </header>
 
+      {openAlerts[0] && (
+        <AiAlertBanner alert={openAlerts[0]} status={status} state={state} autoPauseMin={(printer.ai ?? DEFAULT_PRINTER_AI).autoPauseMin} />
+      )}
+
       {ap && (
         <>
           <CameraView
@@ -86,6 +97,8 @@ export function PrinterDetail() {
           <PrinterControls printerId={id} status={status} capabilities={caps} now={now} />
         </>
       )}
+
+      <AiAlertHistory alerts={alerts} now={now} />
 
       <section aria-label="Histórico" className="space-y-2">
         <h2 className="font-semibold">Histórico</h2>
