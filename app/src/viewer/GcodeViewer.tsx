@@ -87,7 +87,7 @@ export function GcodeViewer({ data, latin1, onThumbnail }: Props) {
         </div>
         {toolpath.sampled && (
           <p className="text-amber-600">
-            Arquivo grande: mostrando uma amostra dos segmentos (1 de cada k)
+            Arquivo grande: mostrando 1 de cada {toolpath.sampleEvery} segmentos
           </p>
         )}
       </div>
