@@ -6,11 +6,11 @@ const NOW = new Date('2026-10-17T12:00:00Z')
 
 async function setup(over: Partial<AlertRow> = {}) {
   const alert: AlertRow = {
-    id: ID, ownerId: 'owner-1', printerId: 'p1', status: 'open',
+    id: ID, ownerId: 'owner-1', printerId: 'p1', fileName: 'cubo.gcode', status: 'open',
     createdAt: new Date(NOW.getTime() - 60_000).toISOString(),
     actionTokenHash: await sha256hex('segredo'), ...over,
   }
-  const jobs: Array<[string, string]> = []
+  const jobs: Array<[string, string, string | null]> = []
   const deps: AiActionDeps = {
     findAlert: (id) => Promise.resolve(id === alert.id ? { ...alert } : null),
     markAlert(_id, patch, expect) {
@@ -19,7 +19,7 @@ async function setup(over: Partial<AlertRow> = {}) {
       alert.actionTokenHash = patch.actionTokenHash
       return Promise.resolve(true)
     },
-    createPauseJob: (o, p) => { jobs.push([o, p]); return Promise.resolve() },
+    createPauseJob: (o, p, f) => { jobs.push([o, p, f]); return Promise.resolve() },
     now: () => NOW,
   }
   return { alert, jobs, deps }
@@ -32,7 +32,7 @@ Deno.test('token certo + pause cria o job e marca paused', async () => {
   const res = await call(deps, { alertId: ID, token: 'segredo', action: 'pause' })
   assertEquals(res.status, 200)
   assertEquals(await res.text(), 'Pausando…')
-  assertEquals(jobs, [['owner-1', 'p1']])
+  assertEquals(jobs, [['owner-1', 'p1', 'cubo.gcode']])
   assertEquals(alert.status, 'paused')
   assertEquals(alert.actionTokenHash, null)
 })
@@ -60,10 +60,10 @@ Deno.test('alerta inexistente -> 403', async () => {
   assertEquals(res.status, 403)
 })
 
-Deno.test('reuso do token -> 410', async () => {
+Deno.test('reuso do token (hash já apagado) -> 403, igual a alerta desconhecido', async () => {
   const { jobs, deps } = await setup()
   assertEquals((await call(deps, { alertId: ID, token: 'segredo', action: 'pause' })).status, 200)
-  assertEquals((await call(deps, { alertId: ID, token: 'segredo', action: 'pause' })).status, 410)
+  assertEquals((await call(deps, { alertId: ID, token: 'segredo', action: 'pause' })).status, 403)
   assertEquals(jobs.length, 1)
 })
 
@@ -74,15 +74,42 @@ Deno.test('corrida: markAlert perde -> 410 sem job', async () => {
   assertEquals(jobs.length, 0)
 })
 
-Deno.test('alerta com mais de 2 h -> 410', async () => {
+Deno.test('alerta com mais de 2 h: token certo -> 410, errado -> 403', async () => {
   const { jobs, deps } = await setup({ createdAt: new Date(NOW.getTime() - 2 * 3600_000 - 1000).toISOString() })
   assertEquals((await call(deps, { alertId: ID, token: 'segredo', action: 'pause' })).status, 410)
+  assertEquals((await call(deps, { alertId: ID, token: 'errado', action: 'pause' })).status, 403)
   assertEquals(jobs.length, 0)
 })
 
-Deno.test('alerta que não está open -> 410', async () => {
+Deno.test('alerta que não está open: token certo -> 410, errado -> 403', async () => {
   const { deps } = await setup({ status: 'auto_paused' })
   assertEquals((await call(deps, { alertId: ID, token: 'segredo', action: 'ignore' })).status, 410)
+  assertEquals((await call(deps, { alertId: ID, token: 'errado', action: 'ignore' })).status, 403)
+})
+
+Deno.test('alerta fechado e desconhecido respondem igual (403) sem o token certo', async () => {
+  const { deps } = await setup({ status: 'resolved', actionTokenHash: null })
+  const closed = await call(deps, { alertId: ID, token: 'segredo', action: 'ignore' })
+  const unknown = await call(deps, { alertId: '22222222-2222-4222-8222-222222222222', token: 'segredo', action: 'ignore' })
+  assertEquals(closed.status, 403)
+  assertEquals(await closed.text(), await unknown.text())
+})
+
+Deno.test('pause sem arquivo no alerta manda fileName nulo ao job', async () => {
+  const { jobs, deps } = await setup({ fileName: null })
+  assertEquals((await call(deps, { alertId: ID, token: 'segredo', action: 'pause' })).status, 200)
+  assertEquals(jobs, [['owner-1', 'p1', null]])
+})
+
+Deno.test('corpo maior que 2 KB -> 413 (content-length e texto real)', async () => {
+  const { alert, deps } = await setup()
+  const big = JSON.stringify({ alertId: ID, token: 'x'.repeat(3000), action: 'pause' })
+  const withHeader = new Request('http://x', { method: 'POST', body: big, headers: { 'content-length': String(big.length) } })
+  assertEquals((await handleAiAction(withHeader, deps)).status, 413)
+  // content-length ausente/mentiroso: vale o tamanho real do texto
+  const lying = new Request('http://x', { method: 'POST', body: big, headers: { 'content-length': '10' } })
+  assertEquals((await handleAiAction(lying, deps)).status, 413)
+  assertEquals(alert.status, 'open')
 })
 
 Deno.test('falha ao criar o job reabre o alerta', async () => {

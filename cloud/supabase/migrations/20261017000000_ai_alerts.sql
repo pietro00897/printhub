@@ -5,6 +5,8 @@ create table public.ai_alerts (
   printer_id        text        not null,
   created_at        timestamptz not null default now(),
   score             real        not null,
+  -- arquivo em impressão quando o alerta abriu; vai no job de pausa do ntfy (o agente recusa se mudou)
+  file_name         text,
   snapshot_path     text,
   status            text        not null default 'open'
                     check (status in ('open', 'ignored', 'paused', 'auto_paused', 'resolved')),

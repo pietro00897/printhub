@@ -1,6 +1,6 @@
 -- pgTAP: rode com `supabase test db`.
 begin;
-select plan(13);
+select plan(14);
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@test.local'),
@@ -9,11 +9,12 @@ insert into auth.users (id, instance_id, aud, role, email) values
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a1","role":"authenticated"}';
 
-insert into public.ai_alerts (printer_id, score, snapshot_path, action_token_hash)
-values ('seed-printer-ad5x', 0.52, 'u/seed-printer-ad5x/alerts/x.jpg', repeat('a', 64));
+insert into public.ai_alerts (printer_id, score, snapshot_path, action_token_hash, file_name)
+values ('seed-printer-ad5x', 0.52, 'u/seed-printer-ad5x/alerts/x.jpg', repeat('a', 64), 'cubo.gcode');
 
 select is((select count(*)::int from public.ai_alerts), 1, 'dono vê o próprio alerta');
 select is((select status from public.ai_alerts), 'open', 'status padrão é open');
+select is((select file_name from public.ai_alerts), 'cubo.gcode', 'file_name guarda o arquivo da impressão');
 select is((select owner_id from public.ai_alerts), '00000000-0000-0000-0000-0000000000a1'::uuid, 'owner_id usa auth.uid() por padrão');
 
 select throws_ok(
