@@ -24,16 +24,22 @@ test('lê slice_info.config somando placas', () => {
   })
   const r = parse3mf(zip)
   expect(r.hours).toBeCloseTo(1.5, 5)
-  expect(r.materials).toEqual([{ grams: 13, type: 'PLA', colorHex: '#FFFFFF' }])
+  expect(r.materials).toEqual([{ grams: 13, type: 'PLA', colorHex: '#FFFFFF', tool: 0 }])
   expect(r.printerModel).toBe('Flashforge AD5X')
   expect(r.warnings).toEqual([])
+})
+
+test('filamento 2 usado sozinho mantém o índice de ferramenta 1', () => {
+  const xml = '<config><plate><metadata key="prediction" value="60"/><filament id="1" type="PLA" color="#FFFFFF" used_g="0"/><filament id="2" type="PETG" color="#000000" used_g="3"/></plate></config>'
+  const r = parse3mf(zipSync({ 'Metadata/slice_info.config': strToU8(xml) }))
+  expect(r.materials).toEqual([{ grams: 3, type: 'PETG', colorHex: '#000000', tool: 1 }])
 })
 
 test('usa o gcode embutido quando não há slice_info', () => {
   const zip = zipSync({ 'Metadata/plate_1.gcode': strToU8('; total estimated time: 2h 0m 0s\n; filament used [g] = 7.0\n') })
   const r = parse3mf(zip)
   expect(r.hours).toBe(2)
-  expect(r.materials).toEqual([{ grams: 7, type: undefined, colorHex: undefined }])
+  expect(r.materials).toEqual([{ grams: 7, type: undefined, colorHex: undefined, tool: 0 }])
 })
 
 test('3MF só com modelo avisa que não está fatiado', () => {
