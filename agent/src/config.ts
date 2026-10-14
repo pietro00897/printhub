@@ -15,7 +15,28 @@ export interface AgentConfig {
   supabaseAnonKey: string
   slicers: Partial<Record<SlicerKind, SlicerConfig>>
   market: { amazon: boolean; shopee: boolean; browser: BrowserKind }
+  printers: PrinterConfig[]
 }
+
+export interface MoonrakerPrinterConfig {
+  printerId: string
+  driver: 'moonraker'
+  host: string
+  apiKey: string | null
+  camera: { snapshotUrl: string | null; streamUrl: string | null }
+  /** null desliga a capability de luz */
+  lightGcode: { on: string; off: string } | null
+}
+
+export interface FlashforgePrinterConfig {
+  printerId: string
+  driver: 'flashforge'
+  host: string
+  serialNumber: string
+  checkCode: string
+}
+
+export type PrinterConfig = MoonrakerPrinterConfig | FlashforgePrinterConfig
 
 export interface ConfigFs {
   readFile(path: string): Promise<string>
@@ -46,6 +67,60 @@ function optionalBool(obj: Record<string, unknown>, key: string, field: string, 
   if (v === undefined) return fallback
   if (typeof v !== 'boolean') fail(field, 'deve ser verdadeiro ou falso')
   return v
+}
+
+function optionalString(obj: Record<string, unknown>, key: string, field: string): string | null {
+  const v = obj[key]
+  if (v === undefined || v === null) return null
+  if (typeof v !== 'string' || v.trim() === '') fail(field, 'deve ser um texto não vazio')
+  return v
+}
+
+const DEFAULT_LIGHT_GCODE = {
+  on: 'SET_LED LED=chamber_light WHITE=1',
+  off: 'SET_LED LED=chamber_light WHITE=0',
+}
+
+function parsePrinters(raw: unknown): PrinterConfig[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) fail('printers', 'deve ser uma lista')
+  const seen = new Set<string>()
+  return raw.map((entry, i): PrinterConfig => {
+    const f = `printers[${i}]`
+    if (!isObject(entry)) fail(f, 'deve ser um objeto')
+    const printerId = requireString(entry, 'printerId', `${f}.printerId`)
+    if (seen.has(printerId)) fail(`${f}.printerId`, 'está repetido')
+    seen.add(printerId)
+    const host = requireString(entry, 'host', `${f}.host`)
+    if (entry.driver === 'flashforge') {
+      return {
+        printerId,
+        driver: 'flashforge',
+        host,
+        serialNumber: requireString(entry, 'serialNumber', `${f}.serialNumber`),
+        checkCode: requireString(entry, 'checkCode', `${f}.checkCode`),
+      }
+    }
+    if (entry.driver !== 'moonraker') fail(`${f}.driver`, 'deve ser "moonraker" ou "flashforge"')
+    let camera = { snapshotUrl: null as string | null, streamUrl: null as string | null }
+    if (entry.camera !== undefined && entry.camera !== null) {
+      if (!isObject(entry.camera)) fail(`${f}.camera`, 'deve ser um objeto')
+      camera = {
+        snapshotUrl: optionalString(entry.camera, 'snapshotUrl', `${f}.camera.snapshotUrl`),
+        streamUrl: optionalString(entry.camera, 'streamUrl', `${f}.camera.streamUrl`),
+      }
+    }
+    let lightGcode: MoonrakerPrinterConfig['lightGcode'] = DEFAULT_LIGHT_GCODE
+    if (entry.lightGcode === null) lightGcode = null
+    else if (entry.lightGcode !== undefined) {
+      if (!isObject(entry.lightGcode)) fail(`${f}.lightGcode`, 'deve ser um objeto com "on" e "off"')
+      lightGcode = {
+        on: requireString(entry.lightGcode, 'on', `${f}.lightGcode.on`),
+        off: requireString(entry.lightGcode, 'off', `${f}.lightGcode.off`),
+      }
+    }
+    return { printerId, driver: 'moonraker', host, apiKey: optionalString(entry, 'apiKey', `${f}.apiKey`), camera, lightGcode }
+  })
 }
 
 export function parseConfig(raw: unknown, platform: string = process.platform): AgentConfig {
@@ -95,7 +170,7 @@ export function parseConfig(raw: unknown, platform: string = process.platform): 
     }
   }
 
-  return { name, locationId, supabaseUrl, supabaseAnonKey, slicers, market }
+  return { name, locationId, supabaseUrl, supabaseAnonKey, slicers, market, printers: parsePrinters(raw.printers) }
 }
 
 export async function loadConfig(

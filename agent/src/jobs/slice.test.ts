@@ -23,6 +23,7 @@ const config: AgentConfig = {
   supabaseAnonKey: 'k',
   slicers: { orca: { exe: '/o/orca', profilesDir: '/p' } },
   market: { amazon: false, shopee: false, browser: 'chromium' },
+  printers: [],
 }
 
 const job: JobRow = {
