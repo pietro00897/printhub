@@ -15,6 +15,7 @@ test('fileKind classifica por extensão e mime', () => {
   expect(fileKind('x.gco', '')).toBe('gcode')
   expect(fileKind('x.gx', '')).toBe('gcode')
   expect(fileKind('foto.jpg', 'image/jpeg')).toBe('photo')
+  expect(fileKind('IMG_001.JPG', '')).toBe('photo')
   expect(fileKind('nota.pdf', 'application/pdf')).toBe('other')
 })
 

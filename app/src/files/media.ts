@@ -6,7 +6,7 @@ export function fileKind(name: string, mime: string): FileKind {
   if (n.endsWith('.3mf')) return '3mf'
   if (n.endsWith('.obj')) return 'obj'
   if (n.endsWith('.gcode') || n.endsWith('.gco') || n.endsWith('.gx')) return 'gcode'
-  if (mime.startsWith('image/')) return 'photo'
+  if (mime.startsWith('image/') || /\.(jpe?g|png|webp|heic|heif)$/.test(n)) return 'photo'
   return 'other'
 }
 
