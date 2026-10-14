@@ -10,7 +10,7 @@ export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 export interface JobRow {
   id: string
   owner_id: string
-  kind: 'slice' | 'market' | 'printer'
+  kind: 'slice' | 'market' | 'printer' | 'notify'
   status: JobStatus
   requires: string
   payload: Record<string, unknown>
@@ -61,6 +61,24 @@ export interface PrinterStatusRow {
   light: boolean | null
   message: string | null
   snapshot_path?: string
+  ai_state?: 'off' | 'warming' | 'watching' | 'alert' | 'error'
+  ai_score?: number | null
+}
+
+export type AlertStatus = 'open' | 'ignored' | 'paused' | 'auto_paused' | 'resolved'
+
+export interface AlertInsert {
+  id: string
+  printer_id: string
+  score: number
+  snapshot_path: string | null
+  /** SHA-256 (hex) do token de ação; o token em si nunca sai do agente a não ser no ntfy. */
+  action_token_hash: string
+}
+
+export interface AlertPatch {
+  status: AlertStatus
+  resolved_by?: 'app' | 'ntfy' | 'agent'
 }
 
 export interface PrintHistoryRow {
@@ -102,6 +120,15 @@ export interface Cloud {
   insertHistory(row: PrintHistoryRow): Promise<void>
   /** Grava `<uid>/<printerId>/latest.jpg` no bucket `cams` e devolve o caminho. */
   uploadSnapshot(printerId: string, jpeg: Buffer | Uint8Array): Promise<string>
+  /** Registros sincronizados do app (tabela `records`), sem os apagados. */
+  fetchRecords(kind: string): Promise<Array<{ id: string; data: unknown }>>
+  /** Grava `<uid>/<printerId>/alerts/<alertId>.jpg` no bucket `cams` e devolve o caminho. */
+  uploadAlertSnapshot(printerId: string, alertId: string, jpeg: Buffer | Uint8Array): Promise<string>
+  insertAlert(row: AlertInsert): Promise<void>
+  /** null se o alerta não existe (mais). */
+  getAlertStatus(alertId: string): Promise<AlertStatus | null>
+  /** Só atualiza se o status atual estiver em `from` (não atropela uma resposta do app/ntfy). */
+  updateAlert(alertId: string, patch: AlertPatch, from: AlertStatus[]): Promise<void>
   /** Envia um evento pelo canal privado (ex.: `printer:<id>`). */
   broadcast(channel: string, event: string, payload: unknown): Promise<void>
   /** Escuta um evento do canal privado. Chame antes de qualquer `broadcast` no mesmo canal. */
@@ -327,6 +354,44 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
       const { error } = await client.storage.from('cams').upload(path, jpeg, { contentType: 'image/jpeg', upsert: true })
       check(error, 'Não consegui enviar a foto')
       return path
+    },
+
+    async fetchRecords(kind) {
+      const { data, error } = await client.from('records').select('id, data').eq('kind', kind).eq('deleted', false)
+      check(error, 'Não consegui ler os registros')
+      return (data ?? []) as Array<{ id: string; data: unknown }>
+    },
+
+    async uploadAlertSnapshot(printerId, alertId, jpeg) {
+      const path = `${await userId()}/${printerId}/alerts/${alertId}.jpg`
+      const { error } = await client.storage.from('cams').upload(path, jpeg, { contentType: 'image/jpeg', upsert: true })
+      check(error, 'Não consegui enviar a foto do alerta')
+      return path
+    },
+
+    async insertAlert(row) {
+      const { error } = await client.from('ai_alerts').insert(row)
+      check(error, 'Não consegui registrar o alerta')
+    },
+
+    async getAlertStatus(alertId) {
+      const { data, error } = await client.from('ai_alerts').select('status').eq('id', alertId).maybeSingle()
+      check(error, 'Não consegui ler o alerta')
+      return data ? (data as { status: AlertStatus }).status : null
+    },
+
+    async updateAlert(alertId, patch, from) {
+      const { error } = await client
+        .from('ai_alerts')
+        .update({
+          ...patch,
+          resolved_at: patch.status === 'open' ? null : now().toISOString(),
+          // o token só serve enquanto o alerta está aberto
+          action_token_hash: null,
+        })
+        .eq('id', alertId)
+        .in('status', from)
+      check(error, 'Não consegui atualizar o alerta')
     },
 
     async broadcast(name, event, payload) {

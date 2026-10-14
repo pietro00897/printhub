@@ -14,7 +14,7 @@ const job = (payload: Record<string, unknown>, over: Partial<JobRow> = {}): JobR
   result: null, error: null, agent_id: 'a', attempts: 1, created_at: new Date(NOW - 1000).toISOString(), claimed_at: new Date(NOW).toISOString(), ...over,
 })
 
-function setup(jobs: JobRow[], caps: Capability[] = ['pause', 'upload', 'temp', 'light', 'jog', 'home', 'ifs'], state: PrinterStatus['state'] = 'idle', fileName: string | null = null) {
+function setup(jobs: JobRow[], caps: Capability[] = ['pause', 'upload', 'temp', 'light', 'jog', 'home', 'ifs'], state: PrinterStatus['state'] = 'idle', fileName: string | null = null, extra: { notify?: (t: string, m: string) => Promise<void>; extraCaps?: () => string[] } = {}) {
   const queue = [...jobs]
   const cloud = {
     claim: vi.fn(async () => queue.shift() ?? null),
@@ -32,7 +32,7 @@ function setup(jobs: JobRow[], caps: Capability[] = ['pause', 'upload', 'temp', 
   } as unknown as PrinterDriver & Record<string, ReturnType<typeof vi.fn>>
   const history = { noteStart: vi.fn() }
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-  const lane = createCommandLane({ cloud, printers: [{ printerId: 'p1', driver }], history, log })
+  const lane = createCommandLane({ cloud, printers: [{ printerId: 'p1', driver }], history, log, ...extra })
   return { lane, cloud, driver, history }
 }
 
@@ -196,5 +196,28 @@ describe('command lane', () => {
     expect(t.driver.pause).toHaveBeenCalled()
     expect(t.cloud.finish).toHaveBeenCalled()
     await t.lane.stop()
+  })
+
+  it('job notify: claim com a capability extra, envia e conclui', async () => {
+    const notify = vi.fn(async () => {})
+    const t = setup([job({ title: 'Teste', message: 'Olá' }, { kind: 'notify', requires: 'notify', payload: { title: 'Teste', message: 'Olá' } })], undefined, 'idle', null, { notify, extraCaps: () => ['notify'] })
+    await run(t)
+    expect(t.cloud.claim).toHaveBeenCalledWith(['printer:p1', 'notify'])
+    expect(notify).toHaveBeenCalledWith('Teste', 'Olá')
+    expect(t.cloud.finish).toHaveBeenCalledWith('j1', { sent: true })
+  })
+
+  it('job notify: falha do ntfy, payload inválido ou sem notify viram fail', async () => {
+    const bad = vi.fn(async () => {
+      throw new Error('ntfy fora do ar')
+    })
+    const mk = (id: string, payload: Record<string, unknown>) => job(payload, { id, kind: 'notify', requires: 'notify', payload })
+    const t = setup([mk('j1', { title: 'a', message: 'b' }), mk('j2', { title: 1 })], undefined, 'idle', null, { notify: bad })
+    await run(t)
+    expect(t.cloud.fail).toHaveBeenCalledWith('j1', 'ntfy fora do ar')
+    expect(t.cloud.fail).toHaveBeenCalledWith('j2', 'Notificação inválida.')
+    const u = setup([mk('j3', { title: 'a', message: 'b' })])
+    await run(u)
+    expect(u.cloud.fail).toHaveBeenCalledWith('j3', 'Notificações não configuradas neste agente.')
   })
 })
