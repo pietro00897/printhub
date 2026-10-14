@@ -30,6 +30,7 @@ jobs:
           deno-version: v2.x
       - run: deno test cloud/supabase/functions/_shared
       - run: deno check cloud/supabase/functions/market-search/index.ts
+      - run: deno check cloud/supabase/functions/ai-action/index.ts
 
   agent:
     runs-on: ubuntu-latest
