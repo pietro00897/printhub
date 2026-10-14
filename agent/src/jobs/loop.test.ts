@@ -7,7 +7,7 @@ const job = (id: string, kind: 'slice' | 'market' = 'slice', payload: Record<str
   error: null, agent_id: 'a', attempts: 1, created_at: '',
 })
 
-function setup(over: { claims?: Array<JobRow | null | Error>; slice?: JobLoopDeps['handlers']['slice']; heartbeat?: () => Promise<JobStatus> } = {}) {
+function setup(over: { claims?: Array<JobRow | null | Error>; slice?: JobLoopDeps['handlers']['slice']; heartbeat?: () => Promise<JobStatus | 'lost'>; presence?: () => Promise<{ paused: boolean }>; finish?: () => Promise<void> } = {}) {
   const claims = [...(over.claims ?? [])]
   const cloud = {
     claim: vi.fn(async () => {
@@ -15,10 +15,11 @@ function setup(over: { claims?: Array<JobRow | null | Error>; slice?: JobLoopDep
       if (next instanceof Error) throw next
       return next
     }),
-    heartbeat: vi.fn(over.heartbeat ?? (async (): Promise<JobStatus> => 'running')),
-    finish: vi.fn(async () => {}),
+    heartbeat: vi.fn(over.heartbeat ?? (async (): Promise<JobStatus | 'lost'> => 'running')),
+    finish: vi.fn(over.finish ?? (async () => {})),
     fail: vi.fn(async () => {}),
-    presence: vi.fn(async () => {}),
+    release: vi.fn(async () => {}),
+    presence: vi.fn(over.presence ?? (async () => ({ paused: false }))),
     requeueStale: vi.fn(async () => 0),
     listOldOutputs: vi.fn(async () => [] as string[]),
     removeFiles: vi.fn(async () => {}),
@@ -29,8 +30,8 @@ function setup(over: { claims?: Array<JobRow | null | Error>; slice?: JobLoopDep
   }
   let inserted: (j: JobRow) => void = () => {}
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-  const slice = vi.fn(over.slice ?? (async () => ({ ok: 1 })))
-  const market = vi.fn(async () => ({ m: 1 }))
+  const slice = vi.fn(over.slice ?? (async () => ({ result: { ok: 1 } })))
+  const market = vi.fn(async () => ({ result: { m: 1 } }))
   const loop = createJobLoop({ cloud, handlers: { slice, market }, caps: ['slice:orca'], log })
   const states: LoopState[] = []
   loop.onState((s) => states.push(s))
@@ -101,7 +102,7 @@ describe('createJobLoop', () => {
 
   it('envia heartbeat a cada 30 s enquanto roda', async () => {
     let release: () => void = () => {}
-    const s = setup({ claims: [job('j1')], slice: () => new Promise((r) => (release = () => r({})) ) })
+    const s = setup({ claims: [job('j1')], slice: () => new Promise((r) => (release = () => r({ result: {} }))) })
     s.loop.start()
     await vi.advanceTimersByTimeAsync(65_000)
     expect(s.cloud.heartbeat).toHaveBeenCalledTimes(2)
@@ -157,7 +158,7 @@ describe('createJobLoop', () => {
 
   it('um job por vez, mesmo com Realtime durante o trabalho', async () => {
     let release: () => void = () => {}
-    const s = setup({ claims: [job('j1'), job('j2')], slice: () => new Promise((r) => (release = () => r({}))) })
+    const s = setup({ claims: [job('j1'), job('j2')], slice: () => new Promise((r) => (release = () => r({ result: {} }))) })
     s.loop.start()
     await flush()
     s.insert({ ...job('j2'), status: 'queued' })
@@ -195,7 +196,7 @@ describe('createJobLoop', () => {
     const s = setup()
     s.loop.start()
     await vi.advanceTimersByTimeAsync(120_000)
-    expect(s.cloud.presence).toHaveBeenCalledTimes(4)
+    expect(s.cloud.presence).toHaveBeenCalledTimes(5) // uma ao iniciar + a cada 30 s
     expect(s.cloud.requeueStale).toHaveBeenCalledTimes(2)
     await s.loop.stop()
   })
@@ -214,7 +215,7 @@ describe('createJobLoop', () => {
     await s.loop.stop()
   })
 
-  it('stop aborta o job em andamento e para os timers', async () => {
+  it('stop aborta o job em andamento, devolve à fila (sem fail) e para os timers', async () => {
     const s = setup({
       claims: [job('j1')],
       slice: (_j, signal) => new Promise((_, rej) => signal.addEventListener('abort', () => rej(new Error('Trabalho cancelado.')))),
@@ -222,9 +223,103 @@ describe('createJobLoop', () => {
     s.loop.start()
     await flush()
     await s.loop.stop()
-    expect(s.cloud.fail).toHaveBeenCalledWith('j1', 'Cancelado')
+    expect(s.cloud.release).toHaveBeenCalledWith('j1')
+    expect(s.cloud.fail).not.toHaveBeenCalled()
+    expect(s.cloud.finish).not.toHaveBeenCalled()
     const claims = s.cloud.claim.mock.calls.length
     await vi.advanceTimersByTimeAsync(120_000)
     expect(s.cloud.claim.mock.calls.length).toBe(claims)
+  })
+
+  it('agente pausado pelo app: estado "paused", sem claim; ao retomar volta a buscar', async () => {
+    let paused = true
+    const s = setup({ claims: [job('j1')], presence: async () => ({ paused }) })
+    s.loop.start()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(s.loop.state.kind).toBe('paused')
+    expect(s.cloud.claim).not.toHaveBeenCalled()
+    paused = false
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(s.cloud.claim).toHaveBeenCalled()
+    expect(s.cloud.finish).toHaveBeenCalledWith('j1', { ok: 1 })
+    expect(s.loop.state.kind).toBe('idle')
+    await s.loop.stop()
+  })
+
+  it('apaga a entrada (cleanup) só depois do finish', async () => {
+    const order: string[] = []
+    const s = setup({
+      claims: [job('j1')],
+      slice: async () => ({ result: { ok: 1 }, cleanup: ['o/j1/peca.stl'] }),
+      finish: async () => void order.push('finish'),
+    })
+    s.cloud.removeFiles.mockImplementation(async () => void order.push('remove'))
+    s.loop.start()
+    await flush()
+    expect(order).toEqual(['finish', 'remove'])
+    expect(s.cloud.removeFiles).toHaveBeenCalledWith(['o/j1/peca.stl'])
+    await s.loop.stop()
+  })
+
+  it('finish falha: tenta de novo com backoff e depois apaga a entrada', async () => {
+    let calls = 0
+    const s = setup({
+      claims: [job('j1')],
+      slice: async () => ({ result: { ok: 1 }, cleanup: ['o/j1/peca.stl'] }),
+      finish: async () => {
+        if (++calls < 3) throw new Error('rede')
+      },
+    })
+    s.loop.start()
+    await flush()
+    expect(s.cloud.finish).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(s.cloud.finish).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(4_000)
+    expect(s.cloud.finish).toHaveBeenCalledTimes(3)
+    expect(s.cloud.removeFiles).toHaveBeenCalledWith(['o/j1/peca.stl'])
+    expect(s.cloud.fail).not.toHaveBeenCalled()
+    await s.loop.stop()
+  })
+
+  it('finish falha nas 3 tentativas: mantém a entrada e não chama fail', async () => {
+    const s = setup({
+      claims: [job('j1')],
+      slice: async () => ({ result: { ok: 1 }, cleanup: ['o/j1/peca.stl'] }),
+      finish: async () => {
+        throw new Error('rede')
+      },
+    })
+    s.loop.start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(s.cloud.finish).toHaveBeenCalledTimes(3)
+    expect(s.cloud.removeFiles).not.toHaveBeenCalled()
+    expect(s.cloud.fail).not.toHaveBeenCalled()
+    expect(s.log.error).toHaveBeenCalledWith(expect.stringContaining('Não consegui registrar o resultado do trabalho j1'))
+    await s.loop.stop()
+  })
+
+  it('heartbeat "lost": aborta o handler sem chamar fail nem finish', async () => {
+    let aborted = false
+    const s = setup({
+      claims: [job('j1')],
+      heartbeat: async () => 'lost',
+      slice: (_j, signal) =>
+        new Promise((_, reject) =>
+          signal.addEventListener('abort', () => {
+            aborted = true
+            reject(new Error('Trabalho cancelado.'))
+          }),
+        ),
+    })
+    s.loop.start()
+    await flush()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(aborted).toBe(true)
+    expect(s.cloud.fail).not.toHaveBeenCalled()
+    expect(s.cloud.finish).not.toHaveBeenCalled()
+    expect(s.cloud.release).not.toHaveBeenCalled()
+    expect(s.loop.state.kind).toBe('idle')
+    await s.loop.stop()
   })
 })

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { chmod, mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 /** Compatível com o `auth.storage` do supabase-js. */
@@ -19,6 +19,7 @@ export interface SessionFs {
   writeFile(path: string, data: string, mode: number): Promise<void>
   mkdir(path: string): Promise<void>
   unlink(path: string): Promise<void>
+  rename(from: string, to: string): Promise<void>
 }
 
 const defaultFs: SessionFs = {
@@ -31,6 +32,7 @@ const defaultFs: SessionFs = {
     await mkdir(path, { recursive: true })
   },
   unlink: (path) => unlink(path),
+  rename: (from, to) => rename(from, to),
 }
 
 function powershell(script: string, data: string): Promise<string> {
@@ -65,7 +67,8 @@ export function createDpapiProtector(run: (script: string, data: string) => Prom
 
 /**
  * Guarda a sessão num arquivo JSON. No Windows o conteúdo passa pelo `protector` (DPAPI);
- * no Linux o arquivo é gravado com `chmod 600`.
+ * no Linux o arquivo é gravado com `chmod 600`. As operações são serializadas e a gravação é atômica
+ * (arquivo temporário + rename), então chamadas concorrentes nunca deixam um JSON corrompido.
  */
 export function createSessionStorage(
   path: string,
@@ -93,31 +96,41 @@ export function createSessionStorage(
 
   async function save(data: Record<string, string>): Promise<void> {
     const json = JSON.stringify(data)
+    const tmp = `${path}.tmp`
     await fs.mkdir(dirname(path))
-    await fs.writeFile(path, protectedMode ? await protector.protect(json) : json, 0o600)
+    await fs.writeFile(tmp, protectedMode ? await protector.protect(json) : json, 0o600)
+    await fs.rename(tmp, path)
+  }
+
+  // Fila de operações: cada uma começa quando a anterior terminou (com sucesso ou não).
+  let queue: Promise<unknown> = Promise.resolve()
+  function serial<T>(op: () => Promise<T>): Promise<T> {
+    const run = queue.then(op, op)
+    queue = run.catch(() => {})
+    return run
   }
 
   return {
-    async getItem(key) {
-      return (await load())[key] ?? null
-    },
-    async setItem(key, value) {
-      const data = await load()
-      data[key] = value
-      await save(data)
-    },
-    async removeItem(key) {
-      const data = await load()
-      delete data[key]
-      if (Object.keys(data).length === 0) {
-        try {
-          await fs.unlink(path)
-        } catch {
-          // já não existia
+    getItem: (key) => serial(async () => (await load())[key] ?? null),
+    setItem: (key, value) =>
+      serial(async () => {
+        const data = await load()
+        data[key] = value
+        await save(data)
+      }),
+    removeItem: (key) =>
+      serial(async () => {
+        const data = await load()
+        delete data[key]
+        if (Object.keys(data).length === 0) {
+          try {
+            await fs.unlink(path)
+          } catch {
+            // já não existia
+          }
+          return
         }
-        return
-      }
-      await save(data)
-    },
+        await save(data)
+      }),
   }
 }

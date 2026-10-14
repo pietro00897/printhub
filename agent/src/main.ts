@@ -12,7 +12,7 @@ import { createLogger, pruneLogs, type Logger } from './log'
 import { createBrowser } from './market/browser'
 import { createMarketCache, rateLimiter } from './market/cache'
 import { createTray, openWith, type Tray } from './tray/tray'
-import { startLoginServer } from './tray/loginServer'
+import { startLoginServer, type LoginServer } from './tray/loginServer'
 import { createStartup } from './startup'
 import { promptCredentials, type Credentials } from './prompt'
 import { createSessionStorage } from './session'
@@ -55,6 +55,7 @@ export interface AgentDeps {
     | 'heartbeat'
     | 'finish'
     | 'fail'
+    | 'release'
     | 'presence'
     | 'requeueStale'
     | 'onJobInserted'
@@ -126,6 +127,47 @@ export async function startAgent(deps: AgentDeps): Promise<StartedAgent | null> 
   return { loop, agentId, capabilities: detected.capabilities }
 }
 
+export interface BrowserLoginDeps {
+  startServer(login: (email: string, password: string) => Promise<void>): Promise<LoginServer>
+  open(url: string): void
+  login(email: string, password: string): Promise<void>
+  log: Pick<Logger, 'info'>
+  timeoutMs?: number
+}
+
+const LOGIN_TIMEOUT_MS = 10 * 60 * 1000
+
+/**
+ * Login pela página local no navegador. Só um servidor fica de pé por vez: um novo pedido fecha o anterior,
+ * e se ninguém entrar em 10 minutos o servidor é fechado e o login rejeita.
+ */
+export function createBrowserLogin(deps: BrowserLoginDeps): () => Promise<void> {
+  let active: Promise<LoginServer> | null = null
+  return async () => {
+    const previous = active
+    const mine = deps.startServer(deps.login)
+    active = mine
+    if (previous) await (await previous.catch(() => null))?.close()
+    const server = await mine
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(
+        () => reject(new Error('O login pelo navegador expirou (10 minutos). Tente novamente.')),
+        deps.timeoutMs ?? LOGIN_TIMEOUT_MS,
+      )
+    })
+    try {
+      deps.log.info('Abrindo a página de login no navegador.')
+      deps.open(server.url)
+      await Promise.race([server.done, timeout])
+    } finally {
+      clearTimeout(timer)
+      if (active === mine) active = null
+      await server.close()
+    }
+  }
+}
+
 function readVersion(): string {
   try {
     // No pacote, o package.json fica ao lado do agent.mjs; no código-fonte, um nível acima.
@@ -155,9 +197,12 @@ export function createHandlers(
     browserCheck: () => browser.check(),
     slice: async (job, signal) => {
       const r = await handleSlice(job, { cloud, config, signal })
-      return { parsed: r.parsed, outputPath: r.outputPath, outputName: r.outputName, log: r.log.slice(-50) }
+      return {
+        result: { parsed: r.parsed, outputPath: r.outputPath, outputName: r.outputName, log: r.log.slice(-50) },
+        cleanup: r.cleanup,
+      }
     },
-    market: (job, signal) => handleMarket(job, { browser, cache, limiter, signal }),
+    market: async (job, signal) => ({ result: await handleMarket(job, { browser, cache, limiter, signal }) }),
   }
 }
 
@@ -189,16 +234,12 @@ async function main(): Promise<void> {
   const cloud = createCloud(config, storage, { agentIdPath: join(baseDir, 'agent-id') })
   const h = createHandlers(config, cloud, join(baseDir, 'market-cache'))
 
-  const loginViaBrowser = async (): Promise<void> => {
-    const server = await startLoginServer((email, password) => cloud.login(email, password))
-    try {
-      log.info('Abrindo a página de login no navegador.')
-      openBrowser(server.url)
-      await server.done
-    } finally {
-      await server.close()
-    }
-  }
+  const loginViaBrowser = createBrowserLogin({
+    startServer: startLoginServer,
+    open: openBrowser,
+    login: (email, password) => cloud.login(email, password),
+    log,
+  })
 
   const started = await startAgent({
     args,

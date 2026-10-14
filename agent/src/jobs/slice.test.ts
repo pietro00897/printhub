@@ -69,16 +69,12 @@ function setup(runResult: Partial<RunResult> = {}, outputs: Record<string, Uint8
     },
   }
   const uploads: Array<[string, number, string]> = []
-  const removed: string[][] = []
   const runs: Array<{ cmd: unknown; opts: unknown }> = []
   const deps: SliceDeps = {
     cloud: {
       download: async () => Buffer.from('STL'),
       upload: async (p, d, t) => {
         uploads.push([p, d.byteLength, t])
-      },
-      removeFiles: async (paths) => {
-        removed.push(paths)
       },
     },
     config,
@@ -92,14 +88,14 @@ function setup(runResult: Partial<RunResult> = {}, outputs: Record<string, Uint8
       return { code: 0, log: ['ok'], timedOut: false, aborted: false, ...runResult }
     },
   }
-  return { deps, files, uploads, removed, removedDirs, runs }
+  return { deps, files, uploads, removedDirs, runs }
 }
 
 describe('handleSlice', () => {
   beforeAll(() => installDomShim())
 
-  it('baixa, fatia, lê, sobe a saída e apaga a entrada', async () => {
-    const { deps, files, uploads, removed, removedDirs, runs } = setup()
+  it('baixa, fatia, lê, sobe a saída e devolve a entrada para o loop apagar', async () => {
+    const { deps, files, uploads, removedDirs, runs } = setup()
     const r = await handleSlice(job, deps)
     expect(files.get('/tmp/printhub-XYZ/peca.stl')).toEqual(Buffer.from('STL'))
     const cmd = runs[0].cmd as { file: string; args: string[] }
@@ -113,14 +109,14 @@ describe('handleSlice', () => {
       '--outputdir', '/tmp/printhub-XYZ/out',
     ])
     expect((runs[0].opts as { timeoutMs: number }).timeoutMs).toBe(15 * 60 * 1000)
-    expect(r.outputPath).toBe('user1/job1/peca.gcode.3mf')
+    expect(r.outputPath).toBe('user1/job1/output.gcode.3mf')
     expect(r.outputName).toBe('peca.gcode.3mf')
     expect(r.log).toEqual(['ok'])
     expect(r.parsed.hours).toBeCloseTo(1)
     expect(r.parsed.materials).toEqual([{ grams: 20, type: 'PLA', colorHex: '#00FF00' }])
     expect(r.parsed.printerModel).toBe('Neptune 4 Pro')
-    expect(uploads).toEqual([['user1/job1/peca.gcode.3mf', slicedZip.byteLength, 'application/octet-stream']])
-    expect(removed).toEqual([['user1/job1/peca.stl']])
+    expect(uploads).toEqual([['user1/job1/output.gcode.3mf', slicedZip.byteLength, 'application/octet-stream']])
+    expect(r.cleanup).toEqual(['user1/job1/peca.stl'])
     expect(removedDirs).toEqual(['/tmp/printhub-XYZ'])
   })
 
@@ -128,6 +124,17 @@ describe('handleSlice', () => {
     const { deps } = setup({}, { 'peca.gcode': strToU8('; estimated printing time (normal mode) = 1h 0m 0s\n') })
     const r = await handleSlice(job, deps)
     expect(r.outputName).toBe('peca.gcode')
+    expect(r.outputPath).toBe('user1/job1/output.gcode')
+  })
+
+  it('usa payload.fileName (com extensão) no arquivo local, mesmo com chave de storage opaca', async () => {
+    const { deps, files, runs, uploads } = setup({}, { 'Peça ção.gcode.3mf': slicedZip })
+    const j = { ...job, payload: { ...job.payload, inputPath: 'user1/job1/input.stl', fileName: 'Peça ção.stl' } }
+    const r = await handleSlice(j, deps)
+    expect(files.get('/tmp/printhub-XYZ/Peça ção.stl')).toBeDefined()
+    expect((runs[0].cmd as { args: string[] }).args[0]).toBe('/tmp/printhub-XYZ/Peça ção.stl')
+    expect(r.outputName).toBe('Peça ção.gcode.3mf')
+    expect(uploads[0][0]).toBe('user1/job1/output.gcode.3mf')
   })
 
   it('perfil inexistente falha com mensagem clara e limpa o tmp', async () => {
@@ -144,10 +151,10 @@ describe('handleSlice', () => {
     await expect(handleSlice(bad, deps)).rejects.toThrow('não está configurado neste agente')
   })
 
-  it('código diferente de zero inclui o log e não apaga a entrada', async () => {
-    const { deps, removed } = setup({ code: 2, log: ['erro x', 'erro y'] })
+  it('código diferente de zero inclui o log', async () => {
+    const { deps, uploads } = setup({ code: 2, log: ['erro x', 'erro y'] })
     await expect(handleSlice(job, deps)).rejects.toThrow('código 2).\nerro x\nerro y')
-    expect(removed).toHaveLength(0)
+    expect(uploads).toHaveLength(0)
   })
 
   it('timeout e cancelamento', async () => {

@@ -39,7 +39,6 @@ function setup(opts: FakeOptions = {}, savedId: string | null = null) {
   return { fake, cloud, written }
 }
 
-const ops = (c: RecordedCall) => c.ops.map(([n]) => n)
 const op = (c: RecordedCall, name: string) => c.ops.find(([n]) => n === name)?.[1]
 
 describe('agent id', () => {
@@ -91,10 +90,13 @@ describe('createCloud', () => {
     ])
   })
 
-  it('presence atualiza last_seen', async () => {
-    const { cloud, fake } = setup({}, 'id1')
-    await cloud.presence()
+  it('presence atualiza last_seen e devolve se o app pausou o agente', async () => {
+    const { cloud, fake } = setup({ respond: () => ({ data: { paused: true } }) }, 'id1')
+    expect(await cloud.presence()).toEqual({ paused: true })
     expect(op(fake.calls[0], 'update')).toEqual([{ last_seen: NOW.toISOString() }])
+    expect(op(fake.calls[0], 'select')).toEqual(['paused'])
+    expect(await setup({ respond: () => ({ data: { paused: false } }) }, 'id1').cloud.presence()).toEqual({ paused: false })
+    expect(await setup({}, 'id1').cloud.presence()).toEqual({ paused: false })
   })
 
   it('claim chama a rpc e devolve o job ou null', async () => {
@@ -111,27 +113,40 @@ describe('createCloud', () => {
   })
 
   it('heartbeat grava heartbeat_at e devolve o status', async () => {
-    const { cloud, fake } = setup({ respond: () => ({ data: { status: 'cancelled' } }) })
+    const { cloud, fake } = setup({ respond: () => ({ data: { status: 'cancelled' } }) }, 'id1')
     expect(await cloud.heartbeat('j1')).toBe('cancelled')
     const c = fake.calls[0]
     expect(c.target).toBe('from:jobs')
     expect(op(c, 'update')).toEqual([{ heartbeat_at: NOW.toISOString() }])
-    expect(op(c, 'eq')).toEqual(['id', 'j1'])
+    expect(c.ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['id', 'j1'], ['agent_id', 'id1']])
     expect(op(c, 'select')).toEqual(['status'])
   })
 
+  it('heartbeat sem linha (job não é mais deste agente) devolve "lost"', async () => {
+    const { cloud } = setup({ respond: () => ({ data: null }) }, 'id1')
+    expect(await cloud.heartbeat('j1')).toBe('lost')
+  })
+
+  it('release devolve para a fila só o job deste agente que ainda roda', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.release('j1')
+    const c = fake.calls[0]
+    expect(op(c, 'update')).toEqual([{ status: 'queued', agent_id: null, claimed_at: null, heartbeat_at: null }])
+    expect(c.ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['id', 'j1'], ['agent_id', 'id1'], ['status', 'running']])
+  })
+
   it('finish e fail só fecham jobs ainda em execução', async () => {
-    const { cloud, fake } = setup()
+    const { cloud, fake } = setup({}, 'id1')
     await cloud.finish('j1', { ok: 1 })
     await cloud.fail('j2', 'deu ruim')
     expect(op(fake.calls[0], 'update')).toEqual([{ status: 'done', result: { ok: 1 }, finished_at: NOW.toISOString() }])
-    expect(fake.calls[0].ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['id', 'j1'], ['status', 'running']])
+    expect(fake.calls[0].ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['id', 'j1'], ['agent_id', 'id1'], ['status', 'running']])
     expect(op(fake.calls[1], 'update')).toEqual([{ status: 'failed', error: 'deu ruim', finished_at: NOW.toISOString() }])
-    expect(ops(fake.calls[1])).toContain('eq')
+    expect(fake.calls[1].ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['id', 'j2'], ['agent_id', 'id1'], ['status', 'running']])
   })
 
   it('finish propaga erro', async () => {
-    const { cloud } = setup({ respond: () => ({ error: { message: 'x' } }) })
+    const { cloud } = setup({ respond: () => ({ error: { message: 'x' } }) }, 'id1')
     await expect(cloud.finish('j', {})).rejects.toThrow('Não consegui concluir o trabalho: x')
   })
 
@@ -169,6 +184,29 @@ describe('createCloud', () => {
       },
     })
     expect(await cloud.listOldOutputs(7)).toEqual(['user-1/job-a/velho.gcode.3mf'])
+  })
+
+  it('listOldOutputs pagina as duas listagens (mais de 1000 itens)', async () => {
+    const old = '2026-10-01T00:00:00Z'
+    const folders = Array.from({ length: 1500 }, (_, i) => ({ name: `job-${i}` }))
+    const files = Array.from({ length: 1200 }, (_, i) => ({ name: `f${i}.gcode.3mf`, created_at: old }))
+    const lists: Array<[string, unknown]> = []
+    const { cloud } = setup({
+      respond: (c) => {
+        const [dir, opts] = op(c, 'list') as [string, { limit: number; offset: number }]
+        lists.push([dir, opts])
+        const src = dir === 'user-1' ? folders : dir === 'user-1/job-1499' ? files : []
+        return { data: src.slice(opts.offset, opts.offset + opts.limit) }
+      },
+    })
+    const result = await cloud.listOldOutputs(7)
+    expect(result).toHaveLength(1200)
+    expect(result[1199]).toBe('user-1/job-1499/f1199.gcode.3mf')
+    expect(lists.filter(([d]) => d === 'user-1').map(([, o]) => o)).toEqual([
+      { limit: 1000, offset: 0 },
+      { limit: 1000, offset: 1000 },
+    ])
+    expect(lists.filter(([d]) => d === 'user-1/job-1499')).toHaveLength(2)
   })
 
   it('onJobInserted assina INSERT em jobs e permite cancelar', () => {

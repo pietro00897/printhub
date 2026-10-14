@@ -47,11 +47,15 @@ export interface Cloud {
   login(email: string, password: string): Promise<void>
   isLoggedIn(): Promise<boolean>
   upsertAgent(info: AgentInfo): Promise<string>
-  presence(): Promise<void>
+  /** Atualiza `last_seen` e devolve se o agente foi pausado pelo app. */
+  presence(): Promise<{ paused: boolean }>
   claim(caps: string[]): Promise<JobRow | null>
-  heartbeat(jobId: string): Promise<JobStatus>
+  /** Devolve o status do job, ou `lost` se ele já não pertence a este agente (reenfileirado, por exemplo). */
+  heartbeat(jobId: string): Promise<JobStatus | 'lost'>
   finish(jobId: string, result: unknown): Promise<void>
   fail(jobId: string, error: string): Promise<void>
+  /** Devolve um job em execução para a fila (usado ao encerrar o agente). */
+  release(jobId: string): Promise<void>
   requeueStale(): Promise<number>
   download(path: string): Promise<Buffer>
   upload(path: string, data: Buffer | Uint8Array, contentType: string): Promise<void>
@@ -62,6 +66,7 @@ export interface Cloud {
 
 const BUCKET = 'job-files'
 const DAY_MS = 24 * 60 * 60 * 1000
+const PAGE = 1000
 
 const defaultFs: IdFs = {
   readFile: (p) => readFile(p, 'utf8'),
@@ -109,13 +114,28 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
   }
 
   async function closeJob(jobId: string, patch: Record<string, unknown>, what: string): Promise<void> {
-    // Só fecha se ainda estiver rodando: não sobrescreve um job cancelado pelo app.
+    const id = await getAgentId()
+    // Só fecha se ainda for deste agente e estiver rodando: não sobrescreve um job cancelado pelo app
+    // nem um job que já foi reenfileirado e pego por outro agente.
     const { error } = await client
       .from('jobs')
       .update({ ...patch, finished_at: now().toISOString() })
       .eq('id', jobId)
+      .eq('agent_id', id)
       .eq('status', 'running')
     check(error, what)
+  }
+
+  /** Lista uma pasta do bucket página por página (o limite padrão do storage é 100). */
+  async function listAll(dir: string, what: string): Promise<Array<{ name: string; created_at?: string | null }>> {
+    const all: Array<{ name: string; created_at?: string | null }> = []
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await client.storage.from(BUCKET).list(dir, { limit: PAGE, offset })
+      check(error, what)
+      const page = data ?? []
+      all.push(...page)
+      if (page.length < PAGE) return all
+    }
   }
 
   return {
@@ -150,8 +170,14 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
 
     async presence() {
       const id = await getAgentId()
-      const { error } = await client.from('agents').update({ last_seen: now().toISOString() }).eq('id', id)
+      const { data, error } = await client
+        .from('agents')
+        .update({ last_seen: now().toISOString() })
+        .eq('id', id)
+        .select('paused')
+        .maybeSingle()
       check(error, 'Não consegui atualizar a presença')
+      return { paused: (data as { paused?: boolean } | null)?.paused === true }
     },
 
     async claim(caps) {
@@ -163,19 +189,32 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
     },
 
     async heartbeat(jobId) {
+      const id = await getAgentId()
       const { data, error } = await client
         .from('jobs')
         .update({ heartbeat_at: now().toISOString() })
         .eq('id', jobId)
+        .eq('agent_id', id)
         .select('status')
-        .single()
+        .maybeSingle()
       check(error, 'Não consegui enviar o heartbeat')
-      return (data as { status: JobStatus }).status
+      return data ? (data as { status: JobStatus }).status : 'lost'
     },
 
     finish: (jobId, result) => closeJob(jobId, { status: 'done', result }, 'Não consegui concluir o trabalho'),
 
     fail: (jobId, error) => closeJob(jobId, { status: 'failed', error }, 'Não consegui registrar a falha'),
+
+    async release(jobId) {
+      const id = await getAgentId()
+      const { error } = await client
+        .from('jobs')
+        .update({ status: 'queued', agent_id: null, claimed_at: null, heartbeat_at: null })
+        .eq('id', jobId)
+        .eq('agent_id', id)
+        .eq('status', 'running')
+      check(error, 'Não consegui devolver o trabalho à fila')
+    },
 
     async requeueStale() {
       const { data, error } = await client.rpc('requeue_stale_jobs')
@@ -204,14 +243,12 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
     async listOldOutputs(days) {
       const uid = await userId()
       const limit = now().getTime() - days * DAY_MS
-      const { data: folders, error } = await client.storage.from(BUCKET).list(uid)
-      check(error, 'Não consegui listar arquivos')
+      const folders = await listAll(uid, 'Não consegui listar arquivos')
       const old: string[] = []
-      for (const folder of folders ?? []) {
+      for (const folder of folders) {
         const dir = `${uid}/${folder.name}`
-        const { data: files, error: e2 } = await client.storage.from(BUCKET).list(dir)
-        check(e2, 'Não consegui listar arquivos')
-        for (const f of files ?? []) {
+        const files = await listAll(dir, 'Não consegui listar arquivos')
+        for (const f of files) {
           if (f.created_at && new Date(f.created_at).getTime() < limit) old.push(`${dir}/${f.name}`)
         }
       }
