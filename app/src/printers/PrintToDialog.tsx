@@ -8,8 +8,10 @@ import { useSync } from '../app/syncContext'
 import { repo } from '../db/repo'
 import { getLocalFile } from '../files/fileStore'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { effectiveState } from './effectiveState'
 import { markPrinting } from './printActions'
 import { agentPrinter, sendCommand } from './printersClient'
+import { useNow } from './useNow'
 import { usePrinterStatus } from './usePrinterStatus'
 
 export interface PrintSource {
@@ -22,14 +24,19 @@ export interface PrintSource {
 export function PrintToDialog(props: {
   source: PrintSource
   fileName: string
+  /** Maior índice de ferramenta usado + 1 (tamanho do mapeamento de slots). */
   toolCount: number
+  /** Índices originais das ferramentas usadas; sem isso, todas de 0 a toolCount - 1. */
+  tools?: number[]
   projectId?: string
   partId?: string
   onClose: () => void
 }) {
   const { source, fileName, toolCount, projectId, partId, onClose } = props
+  const tools = props.tools ?? Array.from({ length: toolCount }, (_, i) => i)
   const { agents } = useAgents()
   const { statuses } = usePrinterStatus()
+  const now = useNow()
   const { requestSync } = useSync()
   const profiles = useLiveQuery(() => repo.printers.list(), [])
   const [choice, setChoice] = useState<string | null>(null)
@@ -42,9 +49,9 @@ export function PrintToDialog(props: {
 
   const eligible = (profiles ?? []).filter((p) => {
     const ap = agentPrinter(agents, p.id)
-    const st = statuses.get(p.id)
+    const effective = effectiveState(statuses.get(p.id), now)
     const listedOnline = agents.some((a) => !a.paused && isOnline(a) && (a.printers ?? []).some((x) => x.printerId === p.id))
-    return !!ap && ap.capabilities.includes('upload') && listedOnline && (st?.state === 'idle' || st?.state === 'finished')
+    return !!ap && ap.capabilities.includes('upload') && listedOnline && (effective === 'idle' || effective === 'finished')
   })
   const selected = eligible.find((p) => p.id === choice) ?? eligible[0]
   const selectedCaps = selected ? (agentPrinter(agents, selected.id)?.capabilities ?? []) : []
@@ -63,10 +70,13 @@ export function PrintToDialog(props: {
     setError(null)
     try {
       let path = source.jobFilesPath
+      // só o arquivo que este diálogo enviou ao job-files pode ser apagado pelo agente; a saída do fatiamento fica
+      let cleanup = false
       if (!path) {
         const stored = source.localFileId ? await getLocalFile(source.localFileId) : undefined
         if (!stored) throw new Error('Arquivo não encontrado neste aparelho.')
         path = (await uploadJobFile(new Blob([stored.data]), fileName)).path
+        cleanup = true
       }
       const ifs = needSlots ? { toolSlots: Array.from({ length: toolCount }, (_, i) => slotOf(i)) } : undefined
       const id = await sendCommand(selected.id, {
@@ -76,6 +86,7 @@ export function PrintToDialog(props: {
         ...(projectId ? { projectId } : {}),
         ...(partId ? { partId } : {}),
         ...(ifs ? { ifs } : {}),
+        ...(cleanup ? { cleanup: true } : {}),
       })
       setJobId(id)
     } catch (e) {
@@ -103,7 +114,7 @@ export function PrintToDialog(props: {
             </select>
           </label>
           {needSlots &&
-            Array.from({ length: toolCount }, (_, i) => (
+            tools.map((i) => (
               <label key={i} className="block space-y-1">
                 <span className="text-sm text-zinc-500">Slot da ferramenta {i + 1}</span>
                 <select

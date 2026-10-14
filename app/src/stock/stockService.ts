@@ -95,28 +95,39 @@ export async function partDeductions(projectId: string, partId: string, db: Prin
   return (await repos(db).spoolEvents.list()).filter((e) => e.kind === 'consume' && e.projectId === projectId && e.partId === partId)
 }
 
+export interface DeductForPartOptions {
+  /** A peça ainda não está "impressa": vira "impressa" na mesma transação, e só se algum consumo for gravado. */
+  markPrinted?: boolean
+  /** Prefixo do id dos consumos (padrão `consume:<projeto>:<peça>`). Reimpressão usa `consume:history:<id do histórico>`. */
+  idPrefix?: string
+}
+
 export async function deductForPart(
   projectId: string,
   partId: string,
   allocations: Allocation[],
   now: Date = new Date(),
   db: PrintHubDB = defaultDb,
+  opts: DeductForPartOptions = {},
 ): Promise<SpoolEvent[]> {
   const r = repos(db)
   return db.transaction('rw', db.projects, db.spoolEvents, async () => {
     // Estado atual do banco: a peça pode ter saído de "impressa" enquanto o diálogo estava aberto
     const part = (await r.projects.get(projectId))?.parts.find((p) => p.id === partId)
-    if (!part || part.status !== 'printed') return []
+    if (!part || (part.status !== 'printed' && !opts.markPrinted)) return []
     const out: SpoolEvent[] = []
     for (const [i, a] of allocations.entries()) {
       if (!a.spoolId || !(a.grams > 0)) continue
       // id determinístico: dois aparelhos descontando a mesma peça colapsam no LWW; regravar desfaz o estorno
-      const id = `consume:${projectId}:${partId}:${a.index ?? i}`
+      const id = `${opts.idPrefix ?? `consume:${projectId}:${partId}`}:${a.index ?? i}`
       out.push(
         await r.spoolEvents.save(
           blankEvent(a.spoolId, 'consume', now, { id, deltaG: a.grams, projectId, partId }),
         ),
       )
+    }
+    if (opts.markPrinted && part.status !== 'printed' && out.length > 0) {
+      await r.projects.update(projectId, (cur) => ({ ...cur, parts: cur.parts.map((p) => (p.id === partId ? { ...p, status: 'printed' } : p)) }))
     }
     return out
   })

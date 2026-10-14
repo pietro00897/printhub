@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { Part, ProjectStatus } from '../domain/types'
 import { newProject } from '../project/record'
-import { markPrinting } from './printActions'
+import { markPrinting, printTools } from './printActions'
 
 const part = (id: string, status: Part['status']): Part => ({ id, name: id, printerId: '', printHours: 1, quantity: 1, reprints: 0, materials: [], status, fileIds: [] })
 const proj = (status: ProjectStatus, parts: Part[]) => ({ ...newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }), status, parts })
@@ -27,4 +27,11 @@ test('projeto congelado não muda', () => {
 test('sem partId só o projeto muda', () => {
   const out = markPrinting(proj('approved', [part('a', 'todo')]), undefined)
   expect([out.status, out.parts[0].status]).toEqual(['printing', 'todo'])
+})
+
+test('printTools: índice original, contagem = maior índice + 1', () => {
+  expect(printTools([{ grams: 4, tool: 2 }])).toEqual({ tools: [2], toolCount: 3 })
+  expect(printTools([{ grams: 1, tool: 0 }, { grams: 2, tool: 3 }])).toEqual({ tools: [0, 3], toolCount: 4 })
+  expect(printTools([{ grams: 1 }, { grams: 2 }])).toEqual({ tools: [0, 1], toolCount: 2 }) // sem `tool`: vale a posição
+  expect(printTools([])).toEqual({ tools: [], toolCount: 1 })
 })

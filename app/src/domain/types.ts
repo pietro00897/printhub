@@ -360,8 +360,10 @@ export interface PrintHistory {
 }
 
 export type PrinterCommand =
-  | { action: 'pause' | 'resume' | 'cancel' }
-  | { action: 'print'; path: string; fileName: string; projectId?: string; partId?: string; ifs?: { toolSlots: number[] } }
+  /** `fileName` = arquivo que o app viu imprimindo; o agente recusa se a impressão mudou. */
+  | { action: 'pause' | 'resume' | 'cancel'; fileName?: string }
+  /** `cleanup: true` só quando o app mesmo enviou o arquivo ao `job-files` para esta impressão: o agente o apaga depois. */
+  | { action: 'print'; path: string; fileName: string; projectId?: string; partId?: string; ifs?: { toolSlots: number[] }; cleanup?: boolean }
   | { action: 'temp'; target: 'nozzle' | 'bed'; value: number }
   | { action: 'light'; on: boolean }
   | { action: 'home'; axes: ('x' | 'y' | 'z')[] }

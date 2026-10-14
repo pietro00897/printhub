@@ -128,7 +128,8 @@ export function FinishedPrintsBanner() {
   const pending = usePendingDeductions()
   const { agents } = useAgents()
   const printers = useLiveQuery(() => repo.printers.list(), [])
-  const [open, setOpen] = useState<{ id: string; part: Part | null; projectId: string | null } | null>(null)
+  // `reprint`: a peça já tinha desconto, o usuário confirmou descontar de novo; `ask`: aguardando essa resposta
+  const [open, setOpen] = useState<{ id: string; part: Part | null; projectId: string | null; ask?: boolean; reprint?: boolean } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -156,12 +157,12 @@ export function FinishedPrintsBanner() {
         const project = await repo.projects.get(h.projectId)
         const part = project?.parts.find((p) => p.id === h.partId)
         if (project && part && partGrams(part) > 0) {
-          await repo.projects.update(project.id, (cur) => ({ ...cur, parts: cur.parts.map((p) => (p.id === part.id ? { ...p, status: 'printed' } : p)) }))
+          // a peça só vira "impressa" quando o desconto for gravado (no próprio diálogo); Pular não mexe nela
           if ((await partDeductions(project.id, part.id)).length > 0) {
-            await finish(h.id) // já descontada: não desconta duas vezes
+            setOpen({ id: h.id, part, projectId: project.id, ask: true })
             return
           }
-          setOpen({ id: h.id, part: { ...part, status: 'printed' }, projectId: project.id })
+          setOpen({ id: h.id, part, projectId: project.id })
           return
         }
       }
@@ -190,8 +191,22 @@ export function FinishedPrintsBanner() {
                 <button type="button" className={secondaryButtonCls} disabled={busy} onClick={() => void finish(h.id)}>Pular</button>
               </div>
             )}
-            {isOpen && open.part && open.projectId && (
-              <DeductDialog projectId={open.projectId} part={open.part} onClose={() => void finish(h.id)} />
+            {isOpen && open.ask && (
+              <div className="space-y-2">
+                <p>Esta peça já teve desconto. Descontar de novo (reimpressão)?</p>
+                <div className="flex gap-2">
+                  <button type="button" className={buttonCls} onClick={() => setOpen({ ...open, ask: false, reprint: true })}>Sim, descontar</button>
+                  <button type="button" className={secondaryButtonCls} onClick={() => void finish(h.id)}>Não</button>
+                </div>
+              </div>
+            )}
+            {isOpen && !open.ask && open.part && open.projectId && (
+              <DeductDialog
+                projectId={open.projectId}
+                part={open.part}
+                deduct={{ markPrinted: true, ...(open.reprint ? { idPrefix: `consume:history:${h.id}` } : {}) }}
+                onClose={() => void finish(h.id)}
+              />
             )}
             {isOpen && !open.part && <HistoryDeductForm entry={h} locationId={locationOf(h.printerId)} onDone={() => void finish(h.id)} onBack={() => setOpen(null)} />}
           </div>
