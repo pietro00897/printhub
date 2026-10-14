@@ -104,3 +104,25 @@ test('cada rolo ativo tem as ações Pesar, Consumir e Mover', async () => {
   await renderScreen()
   for (const name of ['Pesar', 'Consumir', 'Mover']) expect(await screen.findByRole('button', { name })).toBeInTheDocument()
 })
+
+test('Total por filamento mostra filamento só com rolo vazio, 0 g e estoque baixo', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await setSpoolStatus(a.id, 'empty')
+  await renderScreen()
+  const summary = await screen.findByText('Total por filamento')
+  const details = summary.closest('details') as HTMLElement
+  expect(within(details).getByText('0 g')).toBeInTheDocument()
+  expect(within(details).getByText('estoque baixo')).toBeInTheDocument()
+})
+
+test('filtro Arquivados mostra rolos de locais arquivados', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[1].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  await screen.findByText(a.code)
+  expect(within(screen.getByLabelText('Local')).queryByRole('option', { name: 'Arquivados' })).toBeNull()
+  await repo.locations.update(locations[0].id, (l) => ({ ...l, archived: true }))
+  await userEvent.selectOptions(await screen.findByLabelText('Local'), 'Arquivados')
+  expect(await screen.findByRole('region', { name: locations[0].name })).toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: locations[1].name })).toBeNull()
+})

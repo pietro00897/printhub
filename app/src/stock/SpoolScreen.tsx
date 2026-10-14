@@ -8,7 +8,7 @@ import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls 
 import { formatG } from './format'
 import { SpoolActions } from './SpoolActions'
 import { buildSpoolViews } from './stock'
-import { setSpoolStatus } from './stockService'
+import { deleteSpool, setInitialNetG, setSpoolStatus } from './stockService'
 
 const KIND_LABELS: Record<SpoolEventKind, string> = {
   create: 'Cadastro', weigh: 'Pesagem', consume: 'Consumo', move: 'Movimentação', adjust: 'Ajuste',
@@ -28,11 +28,13 @@ function eventValue(e: SpoolEvent, locationName: (id: string | null) => string):
 }
 
 function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament[] }) {
-  const [form, setForm] = useState(spool)
+  const [dirty, setDirty] = useState<Partial<Spool>>({})
   const [saved, setSaved] = useState(false)
+  // Só o que o usuário editou vai para o banco: o resto pode ter mudado (pesagem muda a tara) enquanto o form estava aberto
+  const form = { ...spool, ...dirty }
   const patch = (p: Partial<Spool>) => {
     setSaved(false)
-    setForm((f) => ({ ...f, ...p }))
+    setDirty((d) => ({ ...d, ...p }))
   }
   return (
     <form
@@ -40,11 +42,14 @@ function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament
       className="grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900"
       onSubmit={(e) => {
         e.preventDefault()
-        void repo.spools
-          .update(spool.id, (s) => ({
-            ...s, filamentId: form.filamentId, code: form.code.trim(), initialNetG: form.initialNetG, tareG: form.tareG, notes: form.notes,
-          }))
-          .then(() => setSaved(true))
+        const { initialNetG, ...rest } = dirty
+        const fields = 'code' in rest ? { ...rest, code: (rest.code ?? '').trim() } : rest
+        void (async () => {
+          if (Object.keys(fields).length) await repo.spools.update(spool.id, (s) => ({ ...s, ...fields }))
+          if (initialNetG !== undefined) await setInitialNetG(spool.id, initialNetG)
+          setDirty({})
+          setSaved(true)
+        })()
       }}
     >
       <Field label="Filamento">
@@ -141,7 +146,7 @@ export function SpoolScreen() {
             <button
               type="button"
               className={buttonCls}
-              onClick={() => void repo.spools.remove(spool.id).then(() => navigate('/estoque'))}
+              onClick={() => void deleteSpool(spool.id).then(() => navigate('/estoque'))}
             >
               Confirmar exclusão
             </button>

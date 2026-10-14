@@ -4,6 +4,8 @@ import { getDeviceLocation, setDeviceLocation } from '../db/deviceLocation'
 import { repo } from '../db/repo'
 import { newId } from '../domain/ids'
 import type { Location } from '../domain/types'
+import { usableLocationId } from '../stock/stock'
+import { swapLocationOrder } from '../stock/stockService'
 import { TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 
 function NameInput({ location }: { location: Location }) {
@@ -36,10 +38,7 @@ export function LocationsSection() {
   const archived = sorted.filter((l) => l.archived)
   const activeIn = (id: string) => spools.filter((s) => s.locationId === id && s.status === 'active').length
 
-  const swap = async (a: Location, b: Location) => {
-    await repo.locations.update(a.id, (l) => ({ ...l, order: b.order }))
-    await repo.locations.update(b.id, (l) => ({ ...l, order: a.order }))
-  }
+  const swap = (a: Location, b: Location) => swapLocationOrder(a.id, b.id)
   const archive = async (l: Location) => {
     const n = activeIn(l.id)
     if (n > 0) {
@@ -48,6 +47,7 @@ export function LocationsSection() {
     }
     setBlocked(null)
     await repo.locations.update(l.id, (x) => ({ ...x, archived: true }))
+    if (deviceId === l.id) await setDeviceLocation(null)
   }
   const add = async () => {
     const name = newName.trim()
@@ -64,7 +64,7 @@ export function LocationsSection() {
         <span className="text-sm text-zinc-500">Este aparelho fica em</span>
         <select
           className={inputCls}
-          value={deviceId ?? ''}
+          value={usableLocationId(locations, deviceId) ?? ''}
           onChange={(e) => void setDeviceLocation(e.target.value || null)}
         >
           <option value="">Nenhum</option>

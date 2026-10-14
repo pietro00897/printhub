@@ -18,7 +18,7 @@ export function SpoolForm({
   const active = filaments.filter((f) => !f.archived)
   const places = locations.filter((l) => !l.archived)
   const [filamentId, setFilamentId] = useState(active[0]?.id ?? '')
-  const [locationId, setLocationId] = useState(defaultLocationId ?? places[0]?.id ?? '')
+  const [locationId, setLocationId] = useState(defaultLocationId && places.some((l) => l.id === defaultLocationId) ? defaultLocationId : (places[0]?.id ?? ''))
   const [initialNetG, setInitialNetG] = useState<number | null>(null)
   const [tareG, setTareG] = useState<number | null>(null)
   const [quantity, setQuantity] = useState(1)

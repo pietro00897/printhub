@@ -19,7 +19,7 @@ export function MaterialsEditor(props: {
 
   const stockNote = (m: QuoteMaterial) => {
     const total = stock?.byFilament.get(m.filamentId)
-    if (total === undefined) return null // sem rolos ativos: não polui quem não usa o estoque
+    if (total === undefined) return null // nenhum rolo cadastrado do filamento: não polui quem não usa o estoque
     const short = m.grams * quantity > total
     return (
       <p className="text-xs text-zinc-500">

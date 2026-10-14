@@ -8,7 +8,7 @@ import { buttonCls, inputCls } from '../ui/fields'
 import { formatG, formatKg } from './format'
 import { SpoolActions } from './SpoolActions'
 import { SpoolForm } from './SpoolForm'
-import { duplicateCodes, isLowStock, type SpoolView } from './stock'
+import { duplicateCodes, isLowStock, usableLocationId, type SpoolView } from './stock'
 import { useStock } from './useStock'
 
 const STATUS_OPTIONS: { value: SpoolStatus; label: string }[] = [
@@ -16,6 +16,8 @@ const STATUS_OPTIONS: { value: SpoolStatus; label: string }[] = [
   { value: 'empty', label: 'Vazios' },
   { value: 'archived', label: 'Arquivados' },
 ]
+
+const ARCHIVED_LOCATIONS = '__archived'
 
 const countLabel = (n: number) => `${n} ${n === 1 ? 'rolo' : 'rolos'}`
 
@@ -35,10 +37,13 @@ export function SpoolsTab() {
   const activeViews = views.filter((v) => v.spool.status === 'active')
   const activeTotal = activeViews.reduce((sum, v) => sum + v.remainingG, 0)
 
+  const archivedIds = new Set(locations.filter((l) => l.archived).map((l) => l.id))
   const q = query.trim().toLowerCase()
   const matches = (v: SpoolView) => {
     if (v.spool.status !== status) return false
-    if (locationFilter && v.spool.locationId !== locationFilter) return false
+    if (locationFilter === ARCHIVED_LOCATIONS) {
+      if (!archivedIds.has(v.spool.locationId)) return false
+    } else if (locationFilter && v.spool.locationId !== locationFilter) return false
     if (!q) return true
     const f = filamentById.get(v.spool.filamentId)
     const hay = `${v.spool.code} ${f ? filamentLabel(f) : ''}`.toLowerCase()
@@ -65,7 +70,7 @@ export function SpoolsTab() {
           filaments={filaments}
           locations={locations}
           spools={views.map((v) => v.spool)}
-          defaultLocationId={deviceLocationId}
+          defaultLocationId={usableLocationId(locations, deviceLocationId)}
           onDone={() => setAdding(false)}
         />
       )}
@@ -73,6 +78,7 @@ export function SpoolsTab() {
         <select aria-label="Local" className={inputCls} value={locationFilter} onChange={(e) => setLocationFilter(e.target.value)}>
           <option value="">Todos</option>
           {locations.filter((l) => !l.archived).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+          {archivedIds.size > 0 && <option value={ARCHIVED_LOCATIONS}>Arquivados</option>}
         </select>
         <input aria-label="Busca" type="search" placeholder="Buscar tipo, cor, marca ou código" className={inputCls} value={query} onChange={(e) => setQuery(e.target.value)} />
         <select aria-label="Status" className={inputCls} value={status} onChange={(e) => setStatus(e.target.value as SpoolStatus)}>

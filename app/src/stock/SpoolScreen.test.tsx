@@ -89,3 +89,47 @@ test('excluir pede confirmação, apaga e volta ao estoque', async () => {
   expect(await screen.findByText('Tela de estoque')).toBeInTheDocument()
   expect(await repo.spools.get(spoolId)).toBeUndefined()
 })
+
+test('salvar o form só com notas editadas não desfaz a tara mudada por uma pesagem', async () => {
+  renderAt(spoolId)
+  const notes = await screen.findByLabelText('Notas')
+  await weighSpool(spoolId, 900, { tareG: 250, now: T(5) })
+  await vi.waitFor(() => expect(screen.getByLabelText('Tara (g)')).toHaveValue('250'))
+  await userEvent.type(notes, 'prateleira')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.notes).toBe('prateleira'))
+  expect((await repo.spools.get(spoolId))?.tareG).toBe(250)
+})
+
+test('mudar o peso inicial sem pesagem acompanha o evento de cadastro', async () => {
+  await consumeSpool(spoolId, 100, { now: T(1) })
+  renderAt(spoolId)
+  const net = await screen.findByLabelText('Peso líquido inicial (g)')
+  await userEvent.clear(net)
+  await userEvent.type(net, '800')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.initialNetG).toBe(800))
+  const create = (await repo.spoolEvents.list()).find((e) => e.kind === 'create')
+  expect(create?.netG).toBe(800)
+})
+
+test('mudar o peso inicial depois de uma pesagem só muda o campo', async () => {
+  await weighSpool(spoolId, 900, { now: T(1) })
+  renderAt(spoolId)
+  const net = await screen.findByLabelText('Peso líquido inicial (g)')
+  await userEvent.clear(net)
+  await userEvent.type(net, '800')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.initialNetG).toBe(800))
+  expect((await repo.spoolEvents.list()).find((e) => e.kind === 'create')?.netG).toBe(1000)
+})
+
+test('excluir também apaga os eventos do rolo', async () => {
+  await consumeSpool(spoolId, 10, { now: T(1) })
+  renderAt(spoolId)
+  await userEvent.click(await screen.findByRole('button', { name: 'Excluir' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Confirmar exclusão' }))
+  await screen.findByText('Tela de estoque')
+  expect(await repo.spoolEvents.list()).toHaveLength(0)
+  expect((await db.spoolEvents.toArray()).every((e) => e.deleted)).toBe(true)
+})
