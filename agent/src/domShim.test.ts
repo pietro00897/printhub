@@ -19,7 +19,7 @@ describe('installDomShim + parseSlicedFile', () => {
     const file = new File([zip], 'peca.gcode.3mf')
     const parsed = await parseSlicedFile(file)
     expect(parsed.hours).toBeCloseTo(2)
-    expect(parsed.materials).toEqual([{ grams: 12.5, type: 'PLA', colorHex: '#FF0000' }])
+    expect(parsed.materials).toEqual([{ grams: 12.5, type: 'PLA', colorHex: '#FF0000', tool: 0 }])
     expect(parsed.printerModel).toBe('Neptune 4 Pro')
     expect(parsed.warnings).toEqual([])
   })

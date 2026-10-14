@@ -19,6 +19,8 @@ export interface JobRow {
   agent_id: string | null
   attempts: number
   created_at: string
+  /** Hora do servidor em que o job foi pego (null fora de um claim). */
+  claimed_at?: string | null
 }
 
 export interface AgentInfo {
@@ -76,6 +78,10 @@ export interface Cloud {
   login(email: string, password: string): Promise<void>
   isLoggedIn(): Promise<boolean>
   upsertAgent(info: AgentInfo): Promise<string>
+  /** Id do usuário logado (dono dos canais Realtime `printer:<uid>:<printerId>`). */
+  userId(): Promise<string>
+  /** Atualiza só `agents.printers` (ex.: a URL da câmera só aparece depois do primeiro status). */
+  updateAgentPrinters(printers: unknown[]): Promise<void>
   /** Atualiza `last_seen` e devolve se o agente foi pausado pelo app. */
   presence(): Promise<{ paused: boolean }>
   claim(caps: string[]): Promise<JobRow | null>
@@ -206,6 +212,14 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
       )
       check(error, 'Não consegui registrar o agente')
       return id
+    },
+
+    userId,
+
+    async updateAgentPrinters(printers) {
+      const id = await getAgentId()
+      const { error } = await client.from('agents').update({ printers }).eq('id', id)
+      check(error, 'Não consegui atualizar as impressoras do agente')
     },
 
     async presence() {

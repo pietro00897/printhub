@@ -118,7 +118,8 @@ export async function startAgent(deps: AgentDeps): Promise<StartedAgent | null> 
     version: deps.info.version,
     capabilities: detected.capabilities,
     presets: detected.presets,
-    ...(deps.printers ? { printers: deps.printers.published } : {}),
+    // sempre publica (`[]` sem impressoras): tirar a última impressora da config limpa a lista no app
+    printers: deps.printers ? deps.printers.published : [],
   })
   log.info(`Agente registrado (${agentId}).`)
 

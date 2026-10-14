@@ -55,13 +55,14 @@ function mapState(s: unknown): PrinterState {
   }
 }
 
-async function gramsOf(file: Buffer, name: string): Promise<{ grams: FilamentGrams[] | null; materials: { type?: string; colorHex?: string }[] }> {
+async function gramsOf(file: Buffer, name: string): Promise<{ grams: FilamentGrams[] | null; materials: { tool?: number; type?: string; colorHex?: string }[] }> {
   try {
     installDomShim()
     const parsed = await parseSlicedFile(new File([new Uint8Array(file)], name))
     const grams: FilamentGrams[] = []
-    parsed.materials.forEach((m, tool) => {
-      if (typeof m.grams === 'number' && m.grams > 0) grams.push({ tool, grams: m.grams })
+    parsed.materials.forEach((m, i) => {
+      // `tool` é o índice original no arquivo (o parser descarta as ferramentas com 0 g)
+      if (typeof m.grams === 'number' && m.grams > 0) grams.push({ tool: m.tool ?? i, grams: m.grams })
     })
     return { grams: grams.length > 0 ? grams : null, materials: parsed.materials }
   } catch {
@@ -206,8 +207,12 @@ export function createFlashforgeDriver(opts: FlashforgeOptions): PrinterDriver {
         } catch {
           // sem a cor do slot, usa a do G-code
         }
-        mappings = slots.map((slotId, toolId) => {
-          const m = materials[toolId]
+        // uma entrada por ferramenta usada, com o índice ORIGINAL da ferramenta no G-code
+        // (sem info do arquivo, vale a posição em `toolSlots`)
+        const used = materials.length > 0 ? materials.map((m, i) => ({ m, toolId: m.tool ?? i })) : slots.map((_, toolId) => ({ m: undefined, toolId }))
+        mappings = used.map(({ m, toolId }) => {
+          const slotId = slots[toolId]
+          if (slotId === undefined) throw new Error(`Falta o slot da IFS para a ferramenta ${toolId + 1}.`)
           const toolColor = m?.colorHex ?? '#FFFFFF'
           return {
             toolId,

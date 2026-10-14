@@ -20,6 +20,8 @@ export interface MonitorDeps {
   pollMs?: number
   viewedPollMs?: number
   heartbeatUpsertMs?: number
+  /** Chamado uma vez por impressora, depois do primeiro status real (não offline). */
+  onFirstStatus?: (printerId: string) => void
 }
 
 export interface Monitor {
@@ -27,6 +29,8 @@ export interface Monitor {
   stop(): void
   /** Guarda o caminho da última foto no bucket para entrar no próximo upsert. */
   setSnapshotPath(printerId: string, path: string): void
+  /** Publica `offline` para todas as impressoras (usado ao encerrar o agente). */
+  markOffline(): Promise<void>
   /** Último estado conhecido (null antes do primeiro poll). */
   stateOf(printerId: string): PrinterStatus['state'] | null
 }
@@ -94,6 +98,9 @@ interface PrinterRuntime {
   /** Último estado real (não offline), para detectar as transições mesmo depois de uma queda. */
   lastReal: PrinterStatus | null
   startedAt: number | null
+  /** Polls offline confirmados desde que a impressora estava imprimindo. */
+  offlinePolls: number
+  seenReal: boolean
   snapshotPath?: string
   timer: ReturnType<typeof setTimeout> | null
 }
@@ -110,7 +117,7 @@ export function createMonitor(deps: MonitorDeps): Monitor {
   function rt(id: string): PrinterRuntime {
     let r = runtime.get(id)
     if (!r) {
-      r = { failures: 0, current: null, sent: null, sentAt: 0, lastReal: null, startedAt: null, timer: null }
+      r = { failures: 0, current: null, sent: null, sentAt: 0, lastReal: null, startedAt: null, offlinePolls: 0, seenReal: false, timer: null }
       runtime.set(id, r)
     }
     return r
@@ -137,10 +144,17 @@ export function createMonitor(deps: MonitorDeps): Monitor {
       r.failures = Math.max(r.failures, OFFLINE_AFTER)
     }
 
+    if (next.state === 'offline' && active(r.lastReal)) r.offlinePolls++
+
     if (next.state !== 'offline') {
       const prev = r.lastReal
+      const wasOffline = r.offlinePolls > 0
+      r.offlinePolls = 0
       if (active(prev) && !active(next)) {
-        const result = endResult(next.state)
+        let result = endResult(next.state)
+        // imprimindo → offline → ociosa: não dá para saber se foi cancelada, então conta como interrompida
+        const interrupted = result === 'cancelled' && wasOffline
+        if (interrupted) result = 'error'
         if (result) {
           const startedAt = new Date(r.startedAt ?? now())
           await deps.history.record({
@@ -148,6 +162,7 @@ export function createMonitor(deps: MonitorDeps): Monitor {
             fileName: prev?.fileName ?? next.fileName,
             startedAt,
             result,
+            ...(interrupted ? { message: 'Interrompida (impressora ficou offline)' } : {}),
           })
         }
         r.startedAt = null
@@ -156,9 +171,18 @@ export function createMonitor(deps: MonitorDeps): Monitor {
         r.startedAt = now() - (next.elapsedS ?? 0) * 1000
       }
       r.lastReal = next
+      if (!r.seenReal) {
+        r.seenReal = true
+        try {
+          deps.onFirstStatus?.(p.printerId)
+        } catch (e) {
+          log.warn(`Primeiro status de ${p.printerId}: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      }
     }
 
     r.current = next
+    if (!running) return // encerrando: o `offline` final não pode ser sobrescrito por um poll atrasado
     const due = r.sent === null || isRelevantChange(r.sent, next) || now() - r.sentAt >= keepaliveMs
     if (!due) return
     try {
@@ -193,6 +217,17 @@ export function createMonitor(deps: MonitorDeps): Monitor {
         if (r.timer) clearTimeout(r.timer)
         r.timer = null
       }
+    },
+    async markOffline() {
+      await Promise.allSettled(
+        deps.printers.map(async (p) => {
+          try {
+            await cloud.upsertPrinterStatus(toRow(p.printerId, OFFLINE_STATUS, undefined))
+          } catch (e) {
+            log.warn(`Não consegui marcar ${p.printerId} como offline: ${e instanceof Error ? e.message : String(e)}`)
+          }
+        }),
+      )
     },
     setSnapshotPath(printerId, path) {
       rt(printerId).snapshotPath = path

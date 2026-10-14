@@ -114,7 +114,7 @@ describe('handleSlice', () => {
     expect(r.outputName).toBe('peca.gcode.3mf')
     expect(r.log).toEqual(['ok'])
     expect(r.parsed.hours).toBeCloseTo(1)
-    expect(r.parsed.materials).toEqual([{ grams: 20, type: 'PLA', colorHex: '#00FF00' }])
+    expect(r.parsed.materials).toEqual([{ grams: 20, type: 'PLA', colorHex: '#00FF00', tool: 0 }])
     expect(r.parsed.printerModel).toBe('Neptune 4 Pro')
     expect(uploads).toEqual([['user1/job1/output.gcode.3mf', slicedZip.byteLength, 'application/octet-stream']])
     expect(r.cleanup).toEqual(['user1/job1/peca.stl'])
