@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { repo } from '../db/repo'
 import { formatHours } from '../domain/duration'
 import { formatBRL } from '../domain/money'
 import { PART_STATUS_LABELS, type FileRef, type Part, type PartStatus, type Project, type ProjectBreakdown } from '../domain/types'
@@ -27,13 +28,18 @@ export function PartsList(props: {
   const { parts, ctx, onChange } = props
   const setParts = (fn: (parts: Part[]) => Part[]) => onChange((cur) => ({ ...cur, parts: fn(cur.parts) }))
   const changeStatus = async (part: Part, status: PartStatus) => {
+    // Status anterior lido do banco (a prop pode estar velha); a leitura começa antes do patch
+    const stored = repo.projects.get(props.projectId).then((p) => p?.parts.find((x) => x.id === part.id)?.status)
     patch(part.id, { status })
+    if (status !== 'printed') setDeducting((cur) => (cur === part.id ? null : cur))
+    else setReverting((cur) => (cur?.partId === part.id ? null : cur))
     if (props.frozen) return
+    const before = (await stored) ?? part.status
     const done = await partDeductions(props.projectId, part.id)
-    if (status === 'printed' && part.status !== 'printed') {
+    if (status === 'printed' && before !== 'printed') {
       // sem consumos prévios: não desconta duas vezes
       if (done.length === 0 && partGrams(part) > 0) setDeducting(part.id)
-    } else if (part.status === 'printed' && status !== 'printed' && done.length > 0) {
+    } else if (before === 'printed' && status !== 'printed' && done.length > 0) {
       setReverting({ partId: part.id, name: part.name, grams: done.reduce((sum, e) => sum + (e.deltaG ?? 0), 0) })
     }
   }
@@ -142,7 +148,7 @@ export function PartsList(props: {
                   <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(part.id)}>Remover</button>
                 )}
               </div>
-              {deducting === part.id && (
+              {deducting === part.id && part.status === 'printed' && (
                 <DeductDialog projectId={props.projectId} part={part} onClose={() => setDeducting(null)} />
               )}
             </li>

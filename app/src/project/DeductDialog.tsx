@@ -5,18 +5,19 @@ import type { Part } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { formatG } from '../stock/format'
-import { suggestAllocations } from '../stock/stock'
+import { suggestAllocations, usableLocationId } from '../stock/stock'
 import { deductForPart } from '../stock/stockService'
 import { useStock } from '../stock/useStock'
 
 export function DeductDialog({ projectId, part, onClose }: { projectId: string; part: Part; onClose: () => void }) {
   const stock = useStock()
   const deviceLocationId = useLiveQuery(() => getDeviceLocation(), [])
+  const [busy, setBusy] = useState(false)
   const copies = part.quantity + part.reprints
   // undefined = ainda não escolhido (vale a sugestão); null = "Não descontar"
   const [overrides, setOverrides] = useState<Record<number, string | null>>({})
   const defaults = useMemo(
-    () => (stock && deviceLocationId !== undefined ? suggestAllocations(part.materials, copies, stock.views, deviceLocationId) : null),
+    () => (stock && deviceLocationId !== undefined ? suggestAllocations(part.materials, copies, stock.views, usableLocationId(stock.locations, deviceLocationId)) : null),
     [stock, deviceLocationId, part.materials, copies],
   )
   if (!stock || !defaults) return null
@@ -34,8 +35,10 @@ export function DeductDialog({ projectId, part, onClose }: { projectId: string; 
       className="space-y-3 rounded-lg border border-orange-300 bg-white p-3 dark:border-orange-700 dark:bg-zinc-900"
       onSubmit={(e) => {
         e.preventDefault()
+        if (busy) return
+        setBusy(true)
         const allocations = defaults.map((a, i) => ({ ...a, spoolId: chosen(i) ?? null }))
-        void deductForPart(projectId, part.id, allocations).then(onClose)
+        deductForPart(projectId, part.id, allocations).then(onClose, () => setBusy(false))
       }}
     >
       <h3 className="font-semibold">Descontar do estoque: {part.name}</h3>
@@ -61,8 +64,8 @@ export function DeductDialog({ projectId, part, onClose }: { projectId: string; 
         )
       })}
       <div className="flex gap-2">
-        <button className={buttonCls}>Descontar</button>
-        <button type="button" className={secondaryButtonCls} onClick={onClose}>Pular</button>
+        <button className={buttonCls} disabled={busy}>Descontar</button>
+        <button type="button" className={secondaryButtonCls} disabled={busy} onClick={onClose}>Pular</button>
       </div>
     </form>
   )
