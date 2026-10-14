@@ -20,3 +20,13 @@
 15. Marque uma peça como "Falhou" → "+1 reimpressão": o custo sobe.
 16. Mude o status até **Entregue**: o aviso de congelado aparece, e mudar o preço de um filamento não altera o projeto.
 17. "Salvar cópia" de um arquivo: no PC baixa, e no Android abre o compartilhamento.
+
+## Fase 2 — Estoque
+
+18. Em Config, defina "Este aparelho fica em": Casa A no PC e Casa B no celular.
+19. No PC, em Estoque → Novo rolo, cadastre 3 rolos de um filamento na Casa A (Quantidade 3). Os códigos saem R-001 a R-003.
+20. No celular, abra um desses rolos e use Pesar com o peso bruto da balança. Depois do sync, o restante aparece atualizado no PC.
+21. Num projeto, marque uma peça como Impressa → Descontar. O rolo sugerido é o do local do aparelho, e o restante cai. Desmarque e use Estornar: o restante volta.
+22. Mova um rolo para Em trânsito e depois para a Casa B. O histórico do rolo mostra os dois movimentos.
+23. Modo avião nos dois aparelhos: consuma do mesmo rolo em cada um, religue e sincronize. O restante desconta os dois consumos.
+24. No orçamento, use mais gramas do que há em estoque: aparece "estoque insuficiente".
