@@ -73,3 +73,11 @@ test('offline mostra o status Offline e não chama o remoto', async () => {
   expect(state.calls).toBe(0)
   spy.mockRestore()
 })
+
+test('depois do sync limpa blobs órfãos', async () => {
+  const { db } = await import('../db/db')
+  await db.localFiles.put({ id: 'orfao', projectId: 'p', mime: 'x', data: new ArrayBuffer(1), createdAt: '' })
+  render(<SyncProvider remote={remote}><Probe /></SyncProvider>)
+  await act(async () => { state.releases[0]() })
+  await vi.waitFor(async () => expect(await db.localFiles.get('orfao')).toBeUndefined())
+})

@@ -47,7 +47,7 @@ printhub/            (monorepo privado no GitHub)
 ### 3.2 Nuvem (Supabase, plano gratuito)
 - **Postgres:** uma tabela genérica `records (owner_id, kind, id, data jsonb, updated_at, deleted, synced_at)`, que espelha as entidades da seção 4 como documentos. RLS restringe ao dono. A função `push_records` aplica "vence o `updated_at` mais recente" no servidor. O pull usa `synced_at`, carimbado pelo servidor, para não perder registros de aparelhos com relógio atrasado.
 - **Auth:** uma conta (Pedro), com e-mail e senha.
-- **Storage:** bucket público `quote-pdfs`. O **link público do orçamento é o PDF** em `<uid>/<token de 128 bits>.pdf`, impossível de adivinhar e sem necessidade de hospedar página web. Arquivos de projeto entram na 1b.
+- **Storage:** bucket público `quote-pdfs`. O **link público do orçamento é o PDF** em `<uid>/<token de 128 bits>.pdf`, impossível de adivinhar e sem necessidade de hospedar página web. Arquivos de projeto (1b) ficam só no aparelho; a nuvem guarda os metadados e a miniatura.
 - **Edge function** `market-search`: Mercado Livre (API oficial) + Shopee (melhor esforço).
 - *(Revisão de 2026-10-13: a função `public-quote` foi removida. O Supabase não serve HTML no domínio padrão, e o PDF público cumpre o papel.)*
 - **Fila de tarefas** (tabela `jobs`, a partir da 1c): o app cria tarefas e os agentes consomem.
@@ -154,7 +154,7 @@ lucro        = preço_final − custo_total − (preço_final × comissão%) −
 | Fase | Entrega | Depende de |
 |---|---|---|
 | **1a** | Orçamento rápido, configurações, catálogo de filamentos, WhatsApp/PDF/link, comparação ML + Shopee | — |
-| 1b | Projetos (várias peças, fotos, arquivos, status), visualizador 3D (three.js / React Three Fiber), orçamento promovido a projeto | 1a |
+| 1b ✅ | Projetos (várias peças, fotos, arquivos, status), visualizador 3D (three.js / React Three Fiber), orçamento promovido a projeto. Spec: `2026-10-14-fase-1b-projetos.md` | 1a |
 | 1c | Agente v1, fila de jobs, STL com fatiamento automático (OrcaSlicer CLI), Amazon BR, raspagem robusta | 1a |
 | 2 | Estoque: rolos, peso restante, localização (Casa A / Casa B / em trânsito), leitura e gravação NFC no formato **TigerTag** pelo Android | 1a |
 | 3 | Hub de impressoras: drivers Moonraker (Neptune) e Flashforge (AD5X), câmeras, comandos, baixa automática de filamento | 1c, 2 |

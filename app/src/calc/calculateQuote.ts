@@ -1,4 +1,5 @@
 import type { CalcBreakdown } from '../domain/types'
+import { machineCost } from './machineCost'
 
 export interface CalcInput {
   materials: { grams: number; pricePerKgCents: number }[]
@@ -21,10 +22,12 @@ export class CalcError extends Error {}
 export function calculateQuote(i: CalcInput): CalcBreakdown {
   if (i.channel.commissionPct >= 100) throw new CalcError('A comissão do canal precisa ser menor que 100%.')
 
-  const filament = i.materials.reduce((sum, m) => sum + (m.grams * m.pricePerKgCents) / 1000, 0)
-  const energy = i.printHours * (i.printer.powerW / 1000) * i.energyCentsPerKwh
-  const wearPerHour = (i.printer.lifeHours > 0 ? i.printer.purchaseCents / i.printer.lifeHours : 0) + i.printer.maintenanceCentsPerHour
-  const wear = i.printHours * wearPerHour
+  const { filament, energy, wear } = machineCost({
+    materials: i.materials,
+    printHours: i.printHours,
+    printer: i.printer,
+    energyCentsPerKwh: i.energyCentsPerKwh,
+  })
   const labor = i.laborHours * i.laborCentsPerHour
 
   const unitCost = (filament + energy + wear + labor) * (1 + i.failureRatePct / 100)

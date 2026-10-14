@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/db'
+import { getDeviceId } from '../db/device'
+import { gcLocalFiles } from '../files/fileStore'
 import { syncOnce } from '../sync/syncEngine'
 import type { RemoteStore } from '../sync/types'
 import { SyncContext, type SyncStatus } from './syncContext'
@@ -26,6 +28,8 @@ export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote
         try {
           await syncOnce(db, remote)
           setStatus('idle')
+          // limpeza não bloqueia nem derruba o sync
+          void getDeviceId(db).then((id) => gcLocalFiles(id, db)).catch((e) => console.error('Falha ao limpar arquivos locais', e))
         } catch (e) {
           console.error('Falha na sincronização', e)
           setStatus('error')
