@@ -9,6 +9,7 @@ import { getLocalFile } from '../files/fileStore'
 import { compressImage } from '../files/media'
 import type { QuoteContext } from '../quote/form'
 import { FilesGallery, type PartUpload } from './FilesGallery'
+import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { newPart, newProject } from './record'
 
 vi.mock('../files/media', async (orig) => ({
@@ -17,6 +18,11 @@ vi.mock('../files/media', async (orig) => ({
   makeThumb: vi.fn(async () => 'data:image/jpeg;base64,AAAA'),
 }))
 vi.mock('../parser/parseSlicedFile', () => ({ parseSlicedFile: vi.fn(async () => ({ hours: 3, materials: [], warnings: [] })) }))
+vi.mock('../printers/PrintToDialog', () => ({
+  PrintToDialog: (p: { fileName: string; toolCount: number; projectId?: string; partId?: string; onClose: () => void }) => (
+    <div role="dialog" aria-label="Imprimir em…">{`${p.fileName}|${p.toolCount}|${p.projectId}|${p.partId ?? ''}`}<button onClick={p.onClose}>fechar-impressao</button></div>
+  ),
+}))
 vi.mock('../viewer/ViewerModal', () => ({
   ViewerModal: ({ file, onClose, onThumbnail }: { file: { name: string }; onClose: () => void; onThumbnail?: (u: string) => void }) => (
     <div role="dialog" aria-label={file.name}>
@@ -172,5 +178,17 @@ describe('FilesGallery', () => {
     const last = spy.mock.calls.at(-1)![0] as Project
     expect(last.files).toHaveLength(2)
     expect(last.files[0].thumbDataUrl).toBe('data:image/png;base64,THUMB')
+  })
+
+  it('G-code local tem "Imprimir em…" com o número de ferramentas do arquivo; STL não tem', async () => {
+    vi.mocked(parseSlicedFile).mockResolvedValueOnce({ materials: [{ grams: 1 }, { grams: 2 }], warnings: [] })
+    const base = newProject(ctx)
+    const part = newPart(ctx, 'Peça 1')
+    render(<Harness initial={{ ...base, parts: [part] }} partUpload={{ nonce: 1, partId: part.id, files: [new File([';x'], 'a.gcode'), new File(['solid'], 'b.stl')] }} />)
+    await userEvent.click(await screen.findByRole('button', { name: 'Imprimir a.gcode em…' }))
+    expect(await screen.findByRole('dialog', { name: 'Imprimir em…' })).toHaveTextContent(`a.gcode|2|${base.id}|${part.id}`)
+    expect(screen.queryByRole('button', { name: 'Imprimir b.stl em…' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByText('fechar-impressao'))
+    expect(screen.queryByRole('dialog', { name: 'Imprimir em…' })).not.toBeInTheDocument()
   })
 })

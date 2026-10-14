@@ -1,0 +1,30 @@
+import { expect, test } from 'vitest'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import type { Part, ProjectStatus } from '../domain/types'
+import { newProject } from '../project/record'
+import { markPrinting } from './printActions'
+
+const part = (id: string, status: Part['status']): Part => ({ id, name: id, printerId: '', printHours: 1, quantity: 1, reprints: 0, materials: [], status, fileIds: [] })
+const proj = (status: ProjectStatus, parts: Part[]) => ({ ...newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }), status, parts })
+
+test.each(['approved', 'queued'] as const)('projeto %s e peça viram Imprimindo', (s) => {
+  const out = markPrinting(proj(s, [part('a', 'todo'), part('b', 'todo')]), 'a')
+  expect(out.status).toBe('printing')
+  expect(out.parts.map((p) => p.status)).toEqual(['printing', 'todo'])
+})
+
+test('outros status do projeto ficam; peça já impressa não volta', () => {
+  const out = markPrinting(proj('finishing', [part('a', 'printed')]), 'a')
+  expect(out.status).toBe('finishing')
+  expect(out.parts[0].status).toBe('printed')
+})
+
+test('projeto congelado não muda', () => {
+  const p = proj('delivered', [part('a', 'todo')])
+  expect(markPrinting(p, 'a')).toBe(p)
+})
+
+test('sem partId só o projeto muda', () => {
+  const out = markPrinting(proj('approved', [part('a', 'todo')]), undefined)
+  expect([out.status, out.parts[0].status]).toEqual(['printing', 'todo'])
+})

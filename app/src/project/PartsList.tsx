@@ -69,6 +69,7 @@ export function PartsList(props: {
                 <PartForm
                   part={part}
                   ctx={ctx}
+                  projectId={props.projectId}
                   onCancel={() => setEditing(null)}
                   onAttachOutput={async (file) => props.onAttach(part.id, [file])}
                   onSave={(next) => {

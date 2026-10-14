@@ -1,4 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
+import { usePendingDeductions } from '../printers/usePendingDeductions'
 
 const LINKS: { to: string; label: string; short?: string; end: boolean }[] = [
   { to: '/', label: 'Orçamento', end: true },
@@ -10,6 +11,7 @@ const LINKS: { to: string; label: string; short?: string; end: boolean }[] = [
 ]
 
 export function AppShell({ syncLabel }: { syncLabel?: string }) {
+  const pending = usePendingDeductions().length
   return (
     <div className="min-h-dvh bg-zinc-50 text-zinc-900 md:flex dark:bg-zinc-950 dark:text-zinc-100">
       <nav
@@ -33,6 +35,14 @@ export function AppShell({ syncLabel }: { syncLabel?: string }) {
               </>
             ) : (
               l.label
+            )}
+            {l.to === '/impressoras' && pending > 0 && (
+              <span
+                aria-label={`${pending} impressão(ões) para dar baixa`}
+                className="ml-1 inline-block min-w-4 rounded-full bg-orange-600 px-1 text-center text-[10px] leading-4 font-semibold text-white"
+              >
+                {pending}
+              </span>
             )}
           </NavLink>
         ))}

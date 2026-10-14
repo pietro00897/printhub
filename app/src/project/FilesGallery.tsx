@@ -5,6 +5,8 @@ import type { FileKind, FileRef, Project } from '../domain/types'
 import { isLocal, setThumbnail, storeAttachment, withAttachment, withoutAttachment } from '../files/attach'
 import { getLocalFile, removeLocalFile, requestPersistentStorage, storageEstimate } from '../files/fileStore'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
+import { readToolCount } from '../printers/printActions'
+import { PrintToDialog } from '../printers/PrintToDialog'
 import { exportFile } from '../platform/exportFile'
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, secondaryButtonCls } from '../ui/fields'
@@ -41,6 +43,7 @@ export function FilesGallery(props: {
   const [errors, setErrors] = useState<string[]>([])
   const [viewing, setViewing] = useState<{ file: FileRef; data: ArrayBuffer } | null>(null)
   const [removing, setRemoving] = useState<string | null>(null)
+  const [printing, setPrinting] = useState<{ file: FileRef; toolCount: number } | null>(null)
   const [offer, setOffer] = useState<{ partId: string; file: File } | null>(null)
   const [storage, setStorage] = useState<{ usedBytes: number; quotaBytes: number } | null>(null)
   const thumbed = useRef(new Set<string>())
@@ -101,6 +104,14 @@ export function FilesGallery(props: {
       await onChange((cur) => ({ ...cur, parts: cur.parts.map((p) => (p.id === partId ? partFromParsed(p, parsed, ctx) : p)) }))
     } catch {
       setErrors(['Não foi possível ler os dados deste arquivo.'])
+    }
+  }
+
+  const printFile = async (file: FileRef) => {
+    try {
+      setPrinting({ file, toolCount: await readToolCount(file) })
+    } catch (e) {
+      setErrors([e instanceof Error ? e.message : 'Não foi possível ler o arquivo.'])
     }
   }
 
@@ -171,6 +182,11 @@ export function FilesGallery(props: {
                       Salvar cópia
                     </button>
                   )}
+                  {canOpen && file.kind === 'gcode' && (
+                    <button type="button" className={`${secondaryButtonCls} px-2 py-1 text-sm`} aria-label={`Imprimir ${file.name} em…`} disabled={disabled} onClick={() => void printFile(file)}>
+                      Imprimir em…
+                    </button>
+                  )}
                   {removing === file.id ? (
                     <>
                       <button type="button" className={`${buttonCls} px-2 py-1 text-sm`} onClick={() => void remove(file)}>Confirmar</button>
@@ -184,6 +200,18 @@ export function FilesGallery(props: {
             )
           })}
         </ul>
+      )}
+
+      {printing && (
+        <PrintToDialog
+          key={printing.file.id}
+          source={{ localFileId: printing.file.id }}
+          fileName={printing.file.name}
+          toolCount={printing.toolCount}
+          projectId={project.id}
+          partId={printing.file.partId ?? undefined}
+          onClose={() => setPrinting(null)}
+        />
       )}
 
       {storage && (

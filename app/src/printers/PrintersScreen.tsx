@@ -6,6 +6,7 @@ import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
 import type { Agent, PrinterProfile, PrinterState, PrinterStatus } from '../domain/types'
 import { agentPrinter, snapshotUrl } from './printersClient'
+import { FinishedPrintsBanner } from './FinishedPrintsBanner'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { usePrinterStatus } from './usePrinterStatus'
@@ -121,6 +122,7 @@ export function PrintersScreen() {
   return (
     <div className="space-y-3">
       <h1 className="text-xl font-bold">Impressoras</h1>
+      <FinishedPrintsBanner />
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       {printers.length === 0 && <p className="text-zinc-500">Nenhuma impressora cadastrada.</p>}
       <ul className="space-y-2">

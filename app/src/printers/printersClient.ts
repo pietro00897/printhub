@@ -136,3 +136,33 @@ export function agentPrinter(agents: Agent[], printerId: string): AgentPrinter |
 export function printerCapabilities(agents: Agent[], printerId: string): AgentPrinter['capabilities'] {
   return agentPrinter(agents, printerId)?.capabilities ?? []
 }
+
+/** `print_history` concluídos que ainda não passaram pela baixa de filamento. */
+export async function listPendingDeductions(): Promise<PrintHistory[]> {
+  const { data, error } = await supabase
+    .from('print_history')
+    .select('*')
+    .eq('deducted', false)
+    .eq('result', 'completed')
+    .order('finished_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return ((data ?? []) as HistoryRow[]).map(historyFromRow)
+}
+
+let watchSeq = 0
+
+/** Realtime em `print_history`: avisa a cada mudança (o chamador recarrega a lista). */
+export function watchHistory(cb: () => void): () => void {
+  const channel = supabase
+    .channel(`print-history-${++watchSeq}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'print_history' }, () => cb())
+    .subscribe()
+  return () => {
+    void supabase.removeChannel(channel)
+  }
+}
+
+export async function markDeducted(historyId: string): Promise<void> {
+  const { error } = await supabase.from('print_history').update({ deducted: true }).eq('id', historyId)
+  if (error) throw new Error(error.message)
+}

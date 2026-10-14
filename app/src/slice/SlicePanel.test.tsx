@@ -22,6 +22,12 @@ vi.mock('../agents/jobsClient', () => ({
   }),
 }))
 
+vi.mock('../printers/PrintToDialog', () => ({
+  PrintToDialog: (p: { source: { jobFilesPath?: string }; fileName: string; toolCount: number; projectId?: string; partId?: string; onClose: () => void }) => (
+    <div role="dialog" aria-label="Imprimir em…">{`${p.source.jobFilesPath}|${p.fileName}|${p.toolCount}|${p.projectId ?? ''}|${p.partId ?? ''}`}<button onClick={p.onClose}>fechar-dialogo</button></div>
+  ),
+}))
+
 import { SlicePanel } from './SlicePanel'
 
 const printer = SEED_PRINTERS.find((p) => p.id === 'seed-printer-ad5x')!
@@ -131,4 +137,16 @@ test('anexar G-code baixa o arquivo e entrega ao fluxo de anexos', async () => {
   expect(onAttachOutput).toHaveBeenCalledTimes(1)
   expect((onAttachOutput.mock.calls[0] as unknown as [File])[0].name).toBe('peca.gcode.3mf')
   vi.unstubAllGlobals()
+})
+
+test('pronto oferece "Imprimir em…" com o G-code do job e o contexto da peça', async () => {
+  render(<SlicePanel file={file} printer={printer} agents={[agent()]} onResult={() => {}} printContext={{ projectId: 'pr1', partId: 'pt1' }} />)
+  expect(screen.queryByRole('button', { name: 'Imprimir em…' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar' }))
+  await screen.findByText('Na fila (aguardando agente)')
+  push(job({ status: 'done', result, agentId: 'a1' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Imprimir em…' }))
+  expect(screen.getByRole('dialog', { name: 'Imprimir em…' })).toHaveTextContent('u1/j1/peca.gcode.3mf|peca.gcode.3mf|1|pr1|pt1')
+  await userEvent.click(screen.getByText('fechar-dialogo'))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })

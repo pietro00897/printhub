@@ -4,7 +4,7 @@ import type { Agent } from '../domain/types'
 const h = vi.hoisted(() => {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {}
   let result: { data?: unknown; error?: { message: string } | null } = { data: [], error: null }
-  for (const m of ['select', 'order', 'limit', 'eq']) chain[m] = vi.fn(() => ({ ...chain, then: (r: never, j: never) => Promise.resolve(result).then(r, j) }))
+  for (const m of ['select', 'order', 'limit', 'eq', 'update']) chain[m] = vi.fn(() => ({ ...chain, then: (r: never, j: never) => Promise.resolve(result).then(r, j) }))
   const channelObj = { on: vi.fn(), subscribe: vi.fn() }
   channelObj.on.mockReturnValue(channelObj)
   channelObj.subscribe.mockReturnValue(channelObj)
@@ -29,7 +29,7 @@ vi.mock('../cloud/supabase', () => ({
 }))
 vi.mock('../agents/jobsClient', () => ({ insertJob: h.insertJob }))
 
-import { agentPrinter, clearSnapshotCache, listHistory, listStatus, printerCapabilities, sendCommand, snapshotUrl, watchStatus } from './printersClient'
+import { agentPrinter, clearSnapshotCache, listHistory, listPendingDeductions, markDeducted, watchHistory, listStatus, printerCapabilities, sendCommand, snapshotUrl, watchStatus } from './printersClient'
 
 const statusRow = {
   printer_id: 'p1', agent_id: 'a1', state: 'printing', progress: 0.5, file_name: 'x.gcode', elapsed_s: 10, remaining_s: 20,
@@ -109,4 +109,33 @@ test('printerCapabilities lê agents.printers', () => {
   expect(agentPrinter([a], 'p1')?.driver).toBe('moonraker')
   expect(printerCapabilities([a], 'p1')).toEqual(['pause', 'temp'])
   expect(printerCapabilities([a], 'p2')).toEqual([])
+})
+
+test('listPendingDeductions filtra deducted=false e result=completed', async () => {
+  h.setResult({ data: [{ id: 'h1', printer_id: 'p1', file_name: 'x.gcode', started_at: 'a', finished_at: 'b', result: 'completed', grams: [{ tool: 0, grams: 12 }], project_id: null, part_id: 'pt', deducted: false }], error: null })
+  const rows = await listPendingDeductions()
+  expect(h.from).toHaveBeenCalledWith('print_history')
+  expect(h.chain.eq).toHaveBeenCalledWith('deducted', false)
+  expect(h.chain.eq).toHaveBeenCalledWith('result', 'completed')
+  expect(rows).toEqual([{ id: 'h1', printerId: 'p1', fileName: 'x.gcode', startedAt: 'a', finishedAt: 'b', result: 'completed', grams: [{ tool: 0, grams: 12 }], projectId: null, partId: 'pt', deducted: false }])
+})
+
+test('markDeducted atualiza a linha; erro propaga', async () => {
+  h.setResult({ data: null, error: null })
+  await markDeducted('h1')
+  expect(h.chain.update).toHaveBeenCalledWith({ deducted: true })
+  expect(h.chain.eq).toHaveBeenCalledWith('id', 'h1')
+  h.setResult({ data: null, error: { message: 'rls' } })
+  await expect(markDeducted('h1')).rejects.toThrow('rls')
+})
+
+test('watchHistory assina a tabela e cancela', () => {
+  const cb = vi.fn()
+  const off = watchHistory(cb)
+  expect(h.channelObj.on).toHaveBeenCalledWith('postgres_changes', expect.objectContaining({ table: 'print_history' }), expect.any(Function))
+  const handler = h.channelObj.on.mock.calls.at(-1)![2] as () => void
+  handler()
+  expect(cb).toHaveBeenCalledTimes(1)
+  off()
+  expect(h.removeChannel).toHaveBeenCalled()
 })
