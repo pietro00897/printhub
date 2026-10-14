@@ -55,6 +55,14 @@ describe('startAgent com impressoras', () => {
   })
 })
 
+describe('startAgent sem impressoras', () => {
+  it('publica printers: [] (limpa a lista antiga no app)', async () => {
+    const t = agentDeps()
+    await startAgent(t.deps)
+    expect(t.cloud.upsertAgent).toHaveBeenCalledWith(expect.objectContaining({ printers: [] }))
+  })
+})
+
 describe('startAgent', () => {
   it('logado: detecta, registra e inicia o loop', async () => {
     const t = agentDeps()
@@ -63,6 +71,7 @@ describe('startAgent', () => {
     expect(t.cloud.upsertAgent).toHaveBeenCalledWith({
       platform: 'linux', version: '1.2.3', capabilities: ['slice:orca'],
       presets: { orca: { machine: ['m'], process: [], filament: [] } },
+      printers: [],
     })
     expect(t.createLoop).toHaveBeenCalledWith(expect.objectContaining({ caps: ['slice:orca'] }))
     expect(t.loop.start).toHaveBeenCalledTimes(1)

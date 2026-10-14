@@ -18,7 +18,6 @@ export interface CommandLaneDeps {
   printers: CommandPrinter[]
   history: Pick<History, 'noteStart'>
   log: Pick<Logger, 'info' | 'warn' | 'error'>
-  now?: () => number
   pollMs?: number
   /** Heartbeat curto: comandos comuns acabam antes, o `print` (upload) pode levar 120 s. */
   heartbeatMs?: number
@@ -64,6 +63,8 @@ export async function executeCommand(
     case 'cancel': {
       need(driver, 'pause', 'pausar, retomar ou cancelar')
       const s = await fresh()
+      // o app manda o arquivo que ele viu na tela; se a impressão trocou nesse meio-tempo, não age
+      if (isStr(payload.fileName) && s.fileName !== payload.fileName) throw new Error('A impressão mudou; atualize a tela.')
       if (action === 'pause' && s.state !== 'printing') throw new Error('A impressora não está imprimindo.')
       if (action === 'resume' && s.state !== 'paused') throw new Error('A impressora não está pausada.')
       if (action === 'cancel' && s.state !== 'printing' && s.state !== 'paused') throw new Error('Não há impressão para cancelar.')
@@ -92,7 +93,10 @@ export async function executeCommand(
         projectId: isStr(payload.projectId) ? payload.projectId : null,
         partId: isStr(payload.partId) ? payload.partId : null,
       })
-      await deps.cloud.removeFiles([path]).catch((e: unknown) => deps.log.warn(`Não consegui apagar a entrada: ${msg(e)}`))
+      // só apaga o que o próprio app enviou para esta impressão; a saída do fatiamento fica guardada
+      if (payload.cleanup === true) {
+        await deps.cloud.removeFiles([path]).catch((e: unknown) => deps.log.warn(`Não consegui apagar a entrada: ${msg(e)}`))
+      }
       break
     }
     case 'temp': {
@@ -139,7 +143,6 @@ export async function executeCommand(
 
 export function createCommandLane(deps: CommandLaneDeps): CommandLane {
   const { cloud, log } = deps
-  const now = deps.now ?? Date.now
   const pollMs = deps.pollMs ?? 3_000
   const heartbeatMs = deps.heartbeatMs ?? 10_000
   const maxAge = deps.maxAgeMs ?? MAX_AGE_MS
@@ -179,7 +182,8 @@ export function createCommandLane(deps: CommandLaneDeps): CommandLane {
       let outcome: { status: PrinterStatus | null } | null = null
       let error: string | null = null
       try {
-        const age = now() - Date.parse(job.created_at)
+        // relógios do servidor nos dois lados: o do agente pode estar adiantado ou atrasado
+        const age = Date.parse(job.claimed_at ?? '') - Date.parse(job.created_at)
         if (Number.isFinite(age) && age > maxAge) throw new Error('Comando expirou')
         if (job.kind !== 'printer') throw new Error('Tipo de trabalho não é de impressora.')
         const id = job.requires.startsWith('printer:') ? job.requires.slice('printer:'.length) : ''

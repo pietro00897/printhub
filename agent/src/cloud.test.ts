@@ -71,6 +71,16 @@ describe('createCloud', () => {
     await expect(cloud.login('a', 'b')).rejects.toThrow('Não consegui entrar: Invalid login')
   })
 
+  it('updateAgentPrinters atualiza só a coluna printers do próprio agente; userId vem da sessão', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.updateAgentPrinters([{ printerId: 'p1' }])
+    const c = fake.calls[0]
+    expect(c.target).toBe('from:agents')
+    expect(op(c, 'update')).toEqual([{ printers: [{ printerId: 'p1' }] }])
+    expect(op(c, 'eq')).toEqual(['id', 'id1'])
+    expect(typeof (await cloud.userId())).toBe('string')
+  })
+
   it('upsertAgent faz upsert por id', async () => {
     const { cloud, fake } = setup({}, 'id1')
     await cloud.upsertAgent({ platform: 'win32', version: '0.1.0', capabilities: ['slice:orca'], presets: { orca: {} } })

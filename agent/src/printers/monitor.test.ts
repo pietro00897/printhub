@@ -20,8 +20,9 @@ function setup(seq: Array<PrinterStatus | Error>, over: { viewed?: boolean } = {
   const cloud = { upsertPrinterStatus: vi.fn(async () => {}) }
   const history = { record: vi.fn(async () => {}) }
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-  const m = createMonitor({ cloud, history, printers: [{ printerId: 'p1', driver }], log, isViewed: () => over.viewed === true })
-  return { m, driver, cloud, history }
+  const onFirstStatus = vi.fn()
+  const m = createMonitor({ cloud, history, printers: [{ printerId: 'p1', driver }], log, isViewed: () => over.viewed === true, onFirstStatus })
+  return { m, driver, cloud, history, onFirstStatus }
 }
 
 beforeEach(() => vi.useFakeTimers())
@@ -109,5 +110,42 @@ describe('createMonitor', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(s.cloud.upsertPrinterStatus).toHaveBeenLastCalledWith(expect.objectContaining({ snapshot_path: 'u/p1/latest.jpg' }))
     s.m.stop()
+  })
+
+  it('imprimindo → offline → ociosa grava erro "interrompida"; sem queda grava cancelada', async () => {
+    const boom = new Error('x')
+    const s = setup([st({ state: 'printing', fileName: 'a.gcode' }), boom, boom, boom, boom, st({ state: 'idle' })])
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(25_000)
+    expect(s.history.record).toHaveBeenCalledTimes(1)
+    expect(s.history.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'error', message: 'Interrompida (impressora ficou offline)' }))
+    s.m.stop()
+  })
+
+  it('queda curta (menos de 3 falhas) não conta como offline: continua cancelada', async () => {
+    const boom = new Error('x')
+    const s = setup([st({ state: 'printing', fileName: 'a.gcode' }), boom, st({ state: 'idle' })])
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(s.history.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'cancelled' }))
+    s.m.stop()
+  })
+
+  it('onFirstStatus roda uma vez, só com status real', async () => {
+    const boom = new Error('x')
+    const s = setup([boom, boom, boom, st(), st()])
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(s.onFirstStatus).toHaveBeenCalledTimes(1)
+    expect(s.onFirstStatus).toHaveBeenCalledWith('p1')
+    s.m.stop()
+  })
+
+  it('markOffline publica offline sem derrubar se o upsert falhar', async () => {
+    const s = setup([st()])
+    await s.m.markOffline()
+    expect(s.cloud.upsertPrinterStatus).toHaveBeenCalledWith(expect.objectContaining({ printer_id: 'p1', state: 'offline' }))
+    s.cloud.upsertPrinterStatus.mockRejectedValueOnce(new Error('rede'))
+    await expect(s.m.markOffline()).resolves.toBeUndefined()
   })
 })

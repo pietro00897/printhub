@@ -248,6 +248,19 @@ describe('upload', () => {
     expect(text).toContain('filename="peca.gcode.3mf"')
   })
 
+  it('ferramentas com 0 g não deslocam o índice: toolId é o original', async () => {
+    const info = `<config><plate><metadata key="prediction" value="60"/>
+<filament id="1" type="PLA" color="#FF0000" used_g="0"/><filament id="2" type="PLA" color="#00FF00" used_g="0"/><filament id="3" type="PETG" color="#0000FF" used_g="9"/></plate></config>`
+    const f = Buffer.from(zipSync({ 'Metadata/slice_info.config': strToU8(info) }))
+    const d = driver()
+    await d.upload(f, 'x.gcode.3mf', { ifs: { toolSlots: [1, 2, 4] } })
+    const h = seen[seen.length - 1].headers
+    expect(h.gcodetoolcnt).toBe('1')
+    const maps = JSON.parse(Buffer.from(h.materialmappings as string, 'base64').toString())
+    expect(maps).toEqual([{ toolId: 2, slotId: 4, materialName: 'PETG', toolMaterialColor: '#0000FF', slotMaterialColor: '#0000FF' }])
+    expect(await d.fileGrams('x.gcode.3mf')).toEqual([{ tool: 2, grams: 9 }])
+  })
+
   it('sem IFS: useMatlStation false, 0 ferramentas', async () => {
     await driver().upload(Buffer.from('G1 X1\n'), 'a.gcode', {})
     const h = seen[seen.length - 1].headers

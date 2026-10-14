@@ -11,10 +11,10 @@ const status = (state: PrinterStatus['state'] = 'idle'): PrinterStatus => ({
 })
 const job = (payload: Record<string, unknown>, over: Partial<JobRow> = {}): JobRow => ({
   id: 'j1', owner_id: 'o', kind: 'printer', status: 'running', requires: 'printer:p1', payload: { printerId: 'p1', ...payload },
-  result: null, error: null, agent_id: 'a', attempts: 1, created_at: new Date(NOW - 1000).toISOString(), ...over,
+  result: null, error: null, agent_id: 'a', attempts: 1, created_at: new Date(NOW - 1000).toISOString(), claimed_at: new Date(NOW).toISOString(), ...over,
 })
 
-function setup(jobs: JobRow[], caps: Capability[] = ['pause', 'upload', 'temp', 'light', 'jog', 'home', 'ifs'], state: PrinterStatus['state'] = 'idle') {
+function setup(jobs: JobRow[], caps: Capability[] = ['pause', 'upload', 'temp', 'light', 'jog', 'home', 'ifs'], state: PrinterStatus['state'] = 'idle', fileName: string | null = null) {
   const queue = [...jobs]
   const cloud = {
     claim: vi.fn(async () => queue.shift() ?? null),
@@ -25,14 +25,14 @@ function setup(jobs: JobRow[], caps: Capability[] = ['pause', 'upload', 'temp', 
   }
   const driver = {
     capabilities: caps,
-    status: vi.fn(async () => status(state)),
+    status: vi.fn(async () => ({ ...status(state), fileName })),
     pause: vi.fn(async () => {}), resume: vi.fn(async () => {}), cancel: vi.fn(async () => {}),
     upload: vi.fn(async () => {}), setTemp: vi.fn(async () => {}), setLight: vi.fn(async () => {}),
     home: vi.fn(async () => {}), jog: vi.fn(async () => {}),
   } as unknown as PrinterDriver & Record<string, ReturnType<typeof vi.fn>>
   const history = { noteStart: vi.fn() }
   const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() }
-  const lane = createCommandLane({ cloud, printers: [{ printerId: 'p1', driver }], history, log, now: () => NOW })
+  const lane = createCommandLane({ cloud, printers: [{ printerId: 'p1', driver }], history, log })
   return { lane, cloud, driver, history }
 }
 
@@ -96,21 +96,56 @@ describe('command lane', () => {
     expect(t.cloud.fail).toHaveBeenCalledWith('j3', 'Esta impressora não suporta controlar a luz.')
   })
 
-  it('job expirado (>2 min) falha sem executar', async () => {
+  it('job expirado (>2 min entre criação e claim, hora do servidor) falha sem executar', async () => {
     const t = setup([job({ action: 'light', on: true }, { created_at: new Date(NOW - 3 * 60_000).toISOString() })])
     await run(t)
     expect(t.cloud.fail).toHaveBeenCalledWith('j1', 'Comando expirou')
     expect(t.driver.setLight).not.toHaveBeenCalled()
   })
 
+  it('relógio local errado não expira nem libera: só vale claimed_at - created_at', async () => {
+    // o relógio do agente (fake timers) está em 2026, mas o servidor criou e pegou o job em 2030, 5 s depois
+    const created = Date.parse('2030-01-01T00:00:00Z')
+    const t = setup([job({ action: 'light', on: true }, { created_at: new Date(created).toISOString(), claimed_at: new Date(created + 5_000).toISOString() })])
+    await run(t)
+    expect(t.driver.setLight).toHaveBeenCalledWith(true)
+  })
+
+  it('pausar com outro arquivo na impressora é recusado; sem fileName no payload segue como antes', async () => {
+    const changed = setup([job({ action: 'pause', fileName: 'a.gcode' })], undefined, 'printing', 'b.gcode')
+    await run(changed)
+    expect(changed.driver.pause).not.toHaveBeenCalled()
+    expect(changed.cloud.fail).toHaveBeenCalledWith('j1', 'A impressão mudou; atualize a tela.')
+    const same = setup([job({ action: 'cancel', fileName: 'a.gcode' })], undefined, 'printing', 'a.gcode')
+    await run(same)
+    expect(same.driver.cancel).toHaveBeenCalled()
+    const legacy = setup([job({ action: 'resume' })], undefined, 'paused', 'qualquer.gcode')
+    await run(legacy)
+    expect(legacy.driver.resume).toHaveBeenCalled()
+  })
+
   it('print: baixa, envia, lembra projeto/peça e apaga a entrada', async () => {
-    const t = setup([job({ action: 'print', path: 'u/j/x.gcode', fileName: 'x.gcode', projectId: 'pr', partId: 'pa', ifs: { toolSlots: [2, 1] } })])
+    const t = setup([job({ action: 'print', cleanup: true, path: 'u/j/x.gcode', fileName: 'x.gcode', projectId: 'pr', partId: 'pa', ifs: { toolSlots: [2, 1] } })])
     await run(t)
     expect(t.cloud.download).toHaveBeenCalledWith('u/j/x.gcode')
     expect(t.driver.upload).toHaveBeenCalledWith(expect.any(Buffer), 'x.gcode', { ifs: { toolSlots: [2, 1] } })
     expect(t.history.noteStart).toHaveBeenCalledWith('p1', { fileName: 'x.gcode', projectId: 'pr', partId: 'pa' })
     expect(t.cloud.removeFiles).toHaveBeenCalledWith(['u/j/x.gcode'])
     expect(t.cloud.finish).toHaveBeenCalled()
+  })
+
+  it('print sem cleanup (saída do fatiamento) mantém o objeto no bucket', async () => {
+    const t = setup([job({ action: 'print', path: 'u/j/output.gcode.3mf', fileName: 'x.gcode.3mf' })])
+    await run(t)
+    expect(t.driver.upload).toHaveBeenCalled()
+    expect(t.cloud.removeFiles).not.toHaveBeenCalled()
+    expect(t.cloud.finish).toHaveBeenCalled()
+  })
+
+  it('print com cleanup falso/inválido também mantém o objeto', async () => {
+    const t = setup([job({ action: 'print', cleanup: 'true', path: 'p', fileName: 'x.gcode' })])
+    await run(t)
+    expect(t.cloud.removeFiles).not.toHaveBeenCalled()
   })
 
   it('print com impressora ocupada ou slots inválidos falha sem baixar', async () => {

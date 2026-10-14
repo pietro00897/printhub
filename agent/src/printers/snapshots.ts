@@ -11,7 +11,7 @@ export interface SnapshotPrinter {
 type Shrink = (jpeg: Buffer, maxBytes: number) => Promise<Buffer | null>
 
 export interface SnapshotsDeps {
-  cloud: Pick<Cloud, 'onBroadcast' | 'broadcast' | 'uploadSnapshot'>
+  cloud: Pick<Cloud, 'onBroadcast' | 'broadcast' | 'uploadSnapshot' | 'userId'>
   printers: SnapshotPrinter[]
   stateOf(printerId: string): PrinterState | null
   onPath(printerId: string, path: string): void
@@ -36,7 +36,8 @@ export interface Snapshots {
   isViewed(printerId: string): boolean
 }
 
-export const LIVE_MAX_BYTES = 200 * 1024
+/** Limite do JPEG antes do base64 (o broadcast do Realtime tem teto de payload). */
+export const LIVE_MAX_BYTES = 150 * 1024
 export const BUCKET_MAX_BYTES = 1_500_000
 const VIEWING_TTL_MS = 30_000
 const MAX_SIDE = 640
@@ -50,6 +51,9 @@ async function defaultLoadSharp(): Promise<SharpLike | null> {
     return null
   }
 }
+
+/** Tópico do broadcast: o uid no meio isola cada dono (a policy do Realtime confere o prefixo). */
+export const printerTopic = (uid: string, printerId: string): string => `printer:${uid}:${printerId}`
 
 export function createShrink(loadSharp: () => Promise<SharpLike | null> = defaultLoadSharp): Shrink {
   let loaded: Promise<SharpLike | null> | null = null
@@ -81,19 +85,23 @@ export function createSnapshots(deps: SnapshotsDeps): Snapshots {
   const busy = new Set<string>()
   const timers: Array<ReturnType<typeof setInterval>> = []
   const subs: Array<{ unsubscribe(): void }> = []
+  let uid: string | null = null
+  let started = false
+  let retry: ReturnType<typeof setTimeout> | null = null
 
   const viewed = (id: string): boolean => (viewersUntil.get(id) ?? 0) > now()
 
   async function live(p: SnapshotPrinter): Promise<void> {
     const key = `live:${p.printerId}`
-    if (!viewed(p.printerId) || busy.has(key)) return
+    const owner = uid
+    if (owner === null || !viewed(p.printerId) || busy.has(key)) return
     busy.add(key)
     try {
       const raw = await p.driver.snapshot()
       if (!raw) return
       const small = await shrink(raw, LIVE_MAX_BYTES)
       if (!small) return
-      await cloud.broadcast(`printer:${p.printerId}`, 'frame', {
+      await cloud.broadcast(printerTopic(owner, p.printerId), 'frame', {
         jpegBase64: small.toString('base64'),
         at: new Date(now()).toISOString(),
       })
@@ -124,19 +132,37 @@ export function createSnapshots(deps: SnapshotsDeps): Snapshots {
   return {
     isViewed: viewed,
     start() {
-      for (const p of deps.printers) {
-        try {
-          subs.push(cloud.onBroadcast(`printer:${p.printerId}`, 'viewing', () => viewersUntil.set(p.printerId, now() + VIEWING_TTL_MS)))
-        } catch (e) {
-          log.warn(`Não consegui escutar o canal de ${p.printerId}: ${e instanceof Error ? e.message : String(e)}`)
-        }
-      }
+      started = true
       timers.push(
         setInterval(() => deps.printers.forEach((p) => void live(p)), deps.liveMs ?? 2_000),
         setInterval(() => deps.printers.forEach((p) => void bucket(p)), deps.bucketMs ?? 60_000),
       )
+      const subscribe = (): void => {
+        cloud
+          .userId()
+          .then((id) => {
+            if (!started) return
+            uid = id
+            for (const p of deps.printers) {
+              try {
+                subs.push(cloud.onBroadcast(printerTopic(id, p.printerId), 'viewing', () => viewersUntil.set(p.printerId, now() + VIEWING_TTL_MS)))
+              } catch (e) {
+                log.warn(`Não consegui escutar o canal de ${p.printerId}: ${e instanceof Error ? e.message : String(e)}`)
+              }
+            }
+          })
+          .catch((e: unknown) => {
+            log.warn(`Não consegui identificar o usuário para os canais ao vivo: ${e instanceof Error ? e.message : String(e)}`)
+            if (started) retry = setTimeout(subscribe, 10_000)
+          })
+      }
+      subscribe()
     },
     stop() {
+      started = false
+      uid = null
+      if (retry) clearTimeout(retry)
+      retry = null
       for (const t of timers.splice(0)) clearInterval(t)
       for (const s of subs.splice(0)) s.unsubscribe()
     },
