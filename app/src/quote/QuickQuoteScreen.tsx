@@ -5,10 +5,12 @@ import { useUserId } from '../app/session'
 import { useSync } from '../app/syncContext'
 import { useOnline } from '../app/useOnline'
 import { supabase } from '../cloud/supabase'
+import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { newId } from '../domain/ids'
 import type { Quote } from '../domain/types'
 import { newMarketSearch, searchMarket } from '../market/marketClient'
+import { projectFromQuote } from '../project/record'
 import { MarketPanel } from './MarketPanel'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
 import { QuoteActions } from './QuoteActions'
@@ -24,6 +26,7 @@ export function QuickQuoteScreen() {
   const { requestSync } = useSync()
   const ctx = useQuoteContext()
   const quote = useLiveQuery(async () => (id ? ((await repo.quotes.get(id)) ?? null) : null), [id])
+  const project = useLiveQuery(async () => (id ? ((await db.projects.where('quoteId').equals(id).filter((p) => !p.deleted).first()) ?? null) : null), [id])
   // Id reservado para o orçamento novo: pesquisas de mercado feitas antes de salvar já ficam ligadas a ele.
   const [draft, setDraft] = useState(() => ({ route: id, id: newId() }))
   if (draft.route !== id) setDraft({ route: id, id: newId() })
@@ -36,6 +39,19 @@ export function QuickQuoteScreen() {
   const after = (q: Quote) => {
     void requestSync()
     if (q.id !== id) navigate(`/orcamento/${q.id}`, { replace: true })
+  }
+
+  const projectAction = (q?: Quote) => {
+    if (!q || q.status !== 'approved' || project === undefined) return undefined
+    if (project) return { label: 'Abrir projeto', onClick: async () => navigate(`/projeto/${project.id}`) }
+    return {
+      label: 'Criar projeto',
+      onClick: async () => {
+        const created = await repo.projects.save(projectFromQuote(q))
+        void requestSync()
+        navigate(`/projeto/${created.id}`)
+      },
+    }
   }
 
   return (
@@ -61,6 +77,7 @@ export function QuickQuoteScreen() {
               onSave={async () => after(await persist())}
               onWhatsApp={async () => after(await shareOnWhatsApp(await persist(), ctx.settings, userId, online))}
               onPdf={async () => after(await openPdf(await persist(), ctx.settings, userId))}
+              project={projectAction(existing)}
               onDuplicate={async () => {
                 if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
               }}
