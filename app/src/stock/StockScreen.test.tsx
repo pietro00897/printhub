@@ -122,7 +122,9 @@ test('filtro Arquivados mostra rolos de locais arquivados', async () => {
   await screen.findByText(a.code)
   expect(within(screen.getByLabelText('Local')).queryByRole('option', { name: 'Arquivados' })).toBeNull()
   await repo.locations.update(locations[0].id, (l) => ({ ...l, archived: true }))
-  await userEvent.selectOptions(await screen.findByLabelText('Local'), 'Arquivados')
+  // A opção só aparece depois que a live query reflete o arquivamento.
+  await within(screen.getByLabelText('Local')).findByRole('option', { name: 'Arquivados' })
+  await userEvent.selectOptions(screen.getByLabelText('Local'), 'Arquivados')
   expect(await screen.findByRole('region', { name: locations[0].name })).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: locations[1].name })).toBeNull()
 })
