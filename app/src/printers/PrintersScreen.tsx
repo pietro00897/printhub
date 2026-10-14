@@ -1,30 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { isOnline } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
 import type { Agent, PrinterProfile, PrinterState, PrinterStatus } from '../domain/types'
 import { agentPrinter, snapshotUrl } from './printersClient'
 import { formatAgo, formatRemaining, formatTemp } from './format'
+import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { usePrinterStatus } from './usePrinterStatus'
-
-const STATE_LABELS: Record<PrinterState, string> = {
-  offline: 'Offline',
-  idle: 'Ociosa',
-  printing: 'Imprimindo',
-  paused: 'Pausada',
-  finished: 'Terminou',
-  error: 'Erro',
-}
-
-const STATE_COLORS: Record<PrinterState, string> = {
-  offline: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
-  idle: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-  printing: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300',
-  paused: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-  finished: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300',
-  error: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
-}
 
 const RANK: Record<PrinterState, number> = { printing: 0, paused: 1, error: 2, finished: 3, idle: 4, offline: 5 }
 
@@ -77,7 +61,7 @@ function PrinterCard({ printer, status, agents, now, locationName }: { printer: 
     <li className={`space-y-2 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900 ${dim ? 'opacity-60' : ''}`} data-testid="printer-card">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="truncate font-medium">{printer.name}</div>
+          <Link to={`/impressora/${printer.id}`} className="block truncate font-medium underline-offset-2 hover:underline">{printer.name}</Link>
           {locationName && <div className="truncate text-xs text-zinc-500">{locationName}</div>}
         </div>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>

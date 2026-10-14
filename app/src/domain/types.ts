@@ -277,7 +277,7 @@ export interface SpoolEvent extends Syncable {
 
 export type AgentPresets = Partial<Record<SlicerKind, { machine?: string[]; process?: string[]; filament?: string[] }>>
 
-export type PrinterCapability = 'pause' | 'upload' | 'temp' | 'light' | 'jog' | 'home' | 'camera' | 'ifs'
+export type PrinterCapability = 'pause' | 'upload' | 'temp' | 'light' | 'jog' | 'home' | 'homeAxes' | 'camera' | 'ifs'
 
 export interface AgentPrinter {
   printerId: string
