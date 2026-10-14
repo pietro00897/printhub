@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { PrintHubDB } from '../db/db'
-import { getLocalFile, putLocalFile, removeLocalFile, removeProjectFiles, requestPersistentStorage, storageEstimate } from './fileStore'
+import { gcLocalFiles, getLocalFile, putLocalFile, removeLocalFile, removeProjectFiles, requestPersistentStorage, storageEstimate } from './fileStore'
 
 let db: PrintHubDB
 beforeEach(() => {
@@ -48,4 +48,17 @@ test('requestPersistentStorage pede uma única vez', async () => {
   expect(await requestPersistentStorage(db)).toBe(true)
   expect(await requestPersistentStorage(db)).toBe(false)
   expect(persist).toHaveBeenCalledTimes(1)
+})
+
+test('gcLocalFiles apaga blobs sem referência em projeto ativo deste aparelho', async () => {
+  const ref = (id: string, deviceId: string) => ({ id, name: id, kind: 'stl' as const, mime: '', sizeBytes: 1, thumbDataUrl: null, deviceId, partId: null, createdAt: '' })
+  const project = (id: string, deleted: boolean, files: ReturnType<typeof ref>[]) =>
+    ({ id, deleted, files, dirty: 0 }) as unknown as Parameters<typeof db.projects.put>[0]
+  await db.projects.bulkPut([
+    project('p1', false, [ref('keep', 'dev'), ref('other-device', 'outro')]),
+    project('p2', true, [ref('of-deleted', 'dev')]),
+  ])
+  for (const id of ['keep', 'other-device', 'of-deleted', 'orphan', 'of-missing']) await putLocalFile(id === 'of-missing' ? 'p9' : 'p1', bytes(1), 'x', id, db)
+  expect(await gcLocalFiles('dev', db)).toBe(4)
+  expect((await db.localFiles.toArray()).map((f) => f.id)).toEqual(['keep'])
 })

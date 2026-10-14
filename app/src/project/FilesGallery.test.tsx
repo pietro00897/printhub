@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/db'
 import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
@@ -39,7 +39,7 @@ function Harness({ initial, deviceId = 'dev-1', spy, partUpload, editRef }: { in
     spy?.(latest.current)
     setProject(latest.current)
   }
-  if (editRef) editRef.current = apply
+  useEffect(() => { if (editRef) editRef.current = apply })
   return (
     <FilesGallery
       project={project}

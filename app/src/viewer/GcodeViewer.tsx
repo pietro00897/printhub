@@ -37,7 +37,8 @@ export function GcodeViewer({ data, latin1, onThumbnail }: Props) {
 
   useEffect(() => {
     let cancelled = false
-    loadToolpath(data, { latin1 })
+    const load = loadToolpath(data, { latin1 })
+    load.promise
       .then((tp) => {
         if (cancelled) return
         const error = tp.layers.length === 0 ? 'Nenhuma extrusão encontrada neste G-code.' : null
@@ -47,7 +48,10 @@ export function GcodeViewer({ data, latin1, onThumbnail }: Props) {
       .catch(() => {
         if (!cancelled) setLoaded({ data, latin1, toolpath: null, error: 'Não foi possível ler este G-code.' })
       })
-    return () => { cancelled = true }
+    return () => {
+      cancelled = true
+      load.cancel()
+    }
   }, [data, latin1])
 
   // resultado de outro arquivo conta como "carregando"

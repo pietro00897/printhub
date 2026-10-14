@@ -12,7 +12,12 @@ export async function exportFile(name: string, mime: string, data: ArrayBuffer):
     const { Filesystem, Directory } = await import('@capacitor/filesystem')
     const { Share } = await import('@capacitor/share')
     const { uri } = await Filesystem.writeFile({ path: name, data: toBase64(data), directory: Directory.Cache })
-    await Share.share({ files: [uri] })
+    try {
+      await Share.share({ files: [uri] })
+    } finally {
+      // o arquivo no cache só serve para o compartilhamento
+      await Filesystem.deleteFile({ path: name, directory: Directory.Cache }).catch(() => {})
+    }
     return
   }
   const url = URL.createObjectURL(new Blob([data], { type: mime }))
