@@ -1,0 +1,16 @@
+[Unit]
+Description=PrintHub Agente
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=printhub
+WorkingDirectory=/opt/printhub-agent
+StateDirectory=printhub-agent
+ExecStart=/usr/bin/node /opt/printhub-agent/agent.mjs --headless --config /etc/printhub-agent.json
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

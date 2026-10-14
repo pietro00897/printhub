@@ -58,12 +58,12 @@ describe('startAgent', () => {
     expect(t.promptLogin).not.toHaveBeenCalled()
   })
 
-  it('--login: pede as credenciais, entra e segue', async () => {
+  it('--login: pede as credenciais, entra e termina sem iniciar o loop', async () => {
     const t = agentDeps({ args: { login: true }, loggedIn: false })
-    await startAgent(t.deps)
+    expect(await startAgent(t.deps)).toBeNull()
     expect(t.cloud.login).toHaveBeenCalledWith('a@b.c', 'pw')
-    expect(t.order).toEqual(['login', 'detect', 'upsert'])
-    expect(t.loop.start).toHaveBeenCalled()
+    expect(t.order).toEqual(['login'])
+    expect(t.loop.start).not.toHaveBeenCalled()
   })
 
   it('--headless sem login: erro orientando --login, não inicia', async () => {
