@@ -31,6 +31,7 @@ export const SEED_LOCATIONS: Location[] = [
 export const SEED_SETTINGS: CostSettings = {
   id: SETTINGS_ID, energyCentsPerKwh: 90, laborCentsPerHour: 2500, failureRatePct: 10, marginPct: 60,
   packagingCents: 200, quoteValidityDays: 7, lowStockG: 150, headerName: 'PrintHub 3D', headerContact: '',
+  ntfyServer: 'https://ntfy.sh', ntfyTopic: '',
   updatedAt: EPOCH, deleted: false,
 }
 

@@ -3,12 +3,13 @@ import { useState } from 'react'
 import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import { newId } from '../domain/ids'
-import type { Agent, CostSettings, PrinterProfile, SalesChannel, SlicePresets, SlicerKind } from '../domain/types'
+import { DEFAULT_PRINTER_AI, type AiSensitivity, type Agent, type CostSettings, type PrinterProfile, type SalesChannel, type SlicePresets, type SlicerKind } from '../domain/types'
 import { Field, MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { presetOptions, printerSlicer } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
 import { AgentsSection } from './AgentsSection'
 import { LocationsSection } from './LocationsSection'
+import { NotificationsSection } from './NotificationsSection'
 
 const card = 'grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900'
 
@@ -67,6 +68,8 @@ function PresetField({ label, value, options, onChange }: { label: string; value
 function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agent[] }) {
   const [p, setP] = useState(printer)
   const slicer = printerSlicer(p)
+  const ai = { ...DEFAULT_PRINTER_AI, ...p.ai }
+  const setAi = (patch: Partial<typeof ai>) => setP({ ...p, ai: { ...ai, ...patch } })
   const setPreset = (key: keyof SlicePresets, value: string) => setP({ ...p, slicer, slicePresets: { ...p.slicePresets, [key]: value || undefined } })
   return (
     <form aria-label={`Impressora ${printer.name}`} className={card} onSubmit={(e) => { e.preventDefault(); void repo.printers.save(p) }}>
@@ -84,6 +87,19 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
       {PRESET_FIELDS.map(({ key, label }) => (
         <PresetField key={key} label={label} value={p.slicePresets?.[key] ?? ''} options={presetOptions(agents, slicer, key)} onChange={(v) => setPreset(key, v)} />
       ))}
+      <label className="flex items-center gap-2 text-sm md:col-span-2">
+        <input type="checkbox" checked={ai.enabled} onChange={(e) => setAi({ enabled: e.target.checked })} />
+        IA de falhas
+      </label>
+      <Field label="Sensibilidade da IA">
+        <select className={inputCls} value={ai.sensitivity} onChange={(e) => setAi({ sensitivity: e.target.value as AiSensitivity })}>
+          <option value="baixa">Baixa</option>
+          <option value="media">Média</option>
+          <option value="alta">Alta</option>
+        </select>
+      </Field>
+      <NumberInput label="Pausar sozinho após (min)" value={ai.autoPauseMin} onChange={(autoPauseMin) => setAi({ autoPauseMin: Math.max(0, autoPauseMin) })} />
+      <p className="text-xs text-zinc-500 md:col-span-2">0 = só avisar, sem pausar sozinho.</p>
       <div className="flex items-end gap-2">
         <button className={buttonCls}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={() => void repo.printers.remove(p.id)}>Remover</button>
@@ -137,6 +153,8 @@ export function SettingsScreen({ onLogout }: { onLogout?: () => void }) {
           Adicionar impressora
         </button>
       </section>
+
+      <NotificationsSection />
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">Canais de venda</h2>

@@ -100,4 +100,23 @@ describe('loadConfig', () => {
       await expect(load([p, p])).rejects.toThrow('repetido')
     })
   })
+
+  it('bloco ai: padrões e valores informados', async () => {
+    const def = await loadConfig('agent.json', fsWith(base), 'linux')
+    expect(def.ai).toMatchObject({ enabled: true, intervalS: 15, modelPath: null, threads: 2 })
+    expect(def.ai.modelUrl).toContain('obico.io')
+    expect(def.ai.modelSha256).toHaveLength(64)
+    const cfg = await loadConfig(
+      'agent.json',
+      fsWith({ ...base, ai: { enabled: false, intervalS: 30, modelPath: '/m.onnx', modelUrl: 'https://x/m', modelSha256: 'A'.repeat(64), threads: 1 } }),
+      'linux',
+    )
+    expect(cfg.ai).toEqual({ enabled: false, intervalS: 30, modelPath: '/m.onnx', modelUrl: 'https://x/m', modelSha256: 'a'.repeat(64), threads: 1 })
+  })
+
+  it('bloco ai: rejeita valores inválidos', async () => {
+    await expect(loadConfig('a.json', fsWith({ ...base, ai: { intervalS: 0 } }))).rejects.toThrow('ai.intervalS')
+    await expect(loadConfig('a.json', fsWith({ ...base, ai: { modelSha256: 'xyz' } }))).rejects.toThrow('ai.modelSha256')
+    await expect(loadConfig('a.json', fsWith({ ...base, ai: 3 }))).rejects.toThrow('"ai"')
+  })
 })

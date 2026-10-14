@@ -14,7 +14,20 @@ export interface PrinterProfile extends Syncable {
   maintenanceCentsPerHour: number
   slicer?: SlicerKind
   slicePresets?: SlicePresets
+  /** Registros antigos não têm: use os padrões (ligada, média, 5 min). */
+  ai?: PrinterAiSettings
 }
+
+export type AiSensitivity = 'baixa' | 'media' | 'alta'
+
+export interface PrinterAiSettings {
+  enabled: boolean
+  sensitivity: AiSensitivity
+  /** 0 = só avisar */
+  autoPauseMin: number
+}
+
+export const DEFAULT_PRINTER_AI: PrinterAiSettings = { enabled: true, sensitivity: 'media', autoPauseMin: 5 }
 
 export type SlicerKind = 'orca' | 'orca-flashforge'
 
@@ -44,6 +57,9 @@ export interface CostSettings extends Syncable {
   lowStockG: number
   headerName: string
   headerContact: string
+  /** Registros antigos não têm: servidor padrão https://ntfy.sh e tópico vazio. */
+  ntfyServer?: string
+  ntfyTopic?: string
 }
 
 export interface SalesChannel extends Syncable {
@@ -325,6 +341,11 @@ export interface MarketPayload {
   keywords: string
 }
 
+export interface NotifyPayload {
+  title: string
+  message: string
+}
+
 export type PrinterState = 'offline' | 'idle' | 'printing' | 'paused' | 'finished' | 'error'
 
 export interface PrinterStatus {
@@ -343,7 +364,24 @@ export interface PrinterStatus {
   light: boolean | null
   message: string | null
   snapshotPath: string | null
+  aiState: AiState
+  aiScore: number | null
   updatedAt: string
+}
+
+export type AiState = 'off' | 'warming' | 'watching' | 'alert' | 'error'
+
+export type AiAlertStatus = 'open' | 'ignored' | 'paused' | 'auto_paused' | 'resolved'
+
+export interface AiAlert {
+  id: string
+  printerId: string
+  createdAt: string
+  score: number
+  snapshotPath: string | null
+  status: AiAlertStatus
+  resolvedAt: string | null
+  resolvedBy: 'app' | 'ntfy' | 'agent' | null
 }
 
 export interface PrintHistory {
@@ -373,10 +411,10 @@ export type PrinterPayload = PrinterCommand & { printerId: string }
 
 export interface Job {
   id: string
-  kind: 'slice' | 'market' | 'printer'
+  kind: 'slice' | 'market' | 'printer' | 'notify'
   status: JobStatus
   requires: string
-  payload: SlicePayload | MarketPayload | PrinterPayload
+  payload: SlicePayload | MarketPayload | PrinterPayload | NotifyPayload
   result: SliceResult | MarketSourceResult | null
   error: string | null
   agentId: string | null

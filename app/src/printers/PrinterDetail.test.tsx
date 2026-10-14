@@ -5,7 +5,10 @@ import { db } from '../db/db'
 import { repo } from '../db/repo'
 import type { PrinterProfile, PrinterStatus } from '../domain/types'
 
-const m = vi.hoisted(() => ({ agents: [] as unknown[], statuses: new Map<string, unknown>(), history: [] as unknown[] }))
+const m = vi.hoisted(() => ({ agents: [] as unknown[], statuses: new Map<string, unknown>(), history: [] as unknown[], alerts: [] as Record<string, unknown>[] }))
+vi.mock('./useAiAlerts', () => ({ useAiAlerts: () => ({ alerts: m.alerts, open: m.alerts.filter((a) => a.status === 'open') }), notifyAlertsChanged: vi.fn() }))
+vi.mock('./aiClient', () => ({ ignoreAlert: vi.fn(), pauseFromAlert: vi.fn() }))
+vi.mock('./printersClient', async (orig) => ({ ...(await orig<typeof import('./printersClient')>()), snapshotUrl: vi.fn().mockResolvedValue('https://s/a.jpg') }))
 vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: vi.fn() }) }))
 vi.mock('./usePrinterStatus', () => ({ usePrinterStatus: () => ({ statuses: m.statuses, loading: false, error: null }) }))
 vi.mock('./usePrintHistory', () => ({ usePrintHistory: () => ({ history: m.history, loading: false, error: null }) }))
@@ -17,7 +20,7 @@ import { PrinterDetail } from './PrinterDetail'
 const prof = { id: 'p1', name: 'Neptune', powerW: 1, purchaseCents: 1, lifeHours: 1, maintenanceCentsPerHour: 0, createdAt: '', updatedAt: '', deletedAt: null } as unknown as PrinterProfile
 const status: PrinterStatus = {
   printerId: 'p1', agentId: 'a1', state: 'printing', progress: 0.5, fileName: 'peça.gcode', elapsedS: 10, remainingS: 600, nozzle: 210, nozzleTarget: 215,
-  bed: 60, bedTarget: 60, light: null, message: null, snapshotPath: null, updatedAt: new Date().toISOString(),
+  bed: 60, bedTarget: 60, light: null, message: null, snapshotPath: null, aiState: 'off', aiScore: null, updatedAt: new Date().toISOString(),
 }
 
 beforeEach(async () => {
@@ -26,6 +29,7 @@ beforeEach(async () => {
   await repo.printers.save(prof)
   m.agents = [{ id: 'a1', name: 'PC', locationId: null, paused: false, lastSeen: new Date().toISOString(), printers: [{ printerId: 'p1', driver: 'moonraker', capabilities: ['pause', 'homeAxes'], cameraStreamUrl: 'http://cam/stream' }] }]
   m.statuses = new Map([['p1', status]])
+  m.alerts = []
   m.history = [{ id: 'h1', printerId: 'p1', fileName: 'antiga.gcode', startedAt: '2026-10-14T10:00:00Z', finishedAt: '2026-10-14T11:05:00Z', result: 'completed', grams: [{ tool: 0, grams: 41.6 }], projectId: null, partId: null, deducted: true }]
 })
 
@@ -55,4 +59,22 @@ test('status com mais de 150 s sem atualizar aparece como Offline', async () => 
   expect(await screen.findByText('Neptune')).toBeInTheDocument()
   expect(screen.getByText('Offline')).toBeInTheDocument()
   expect(screen.queryByText('Imprimindo')).not.toBeInTheDocument()
+})
+
+test('selo da IA, banner do alerta aberto e histórico de alertas', async () => {
+  m.statuses = new Map([['p1', { ...status, aiState: 'alert', aiScore: 0.72 }]])
+  m.alerts = [
+    { id: 'al1', printerId: 'p1', createdAt: new Date().toISOString(), score: 0.72, snapshotPath: null, status: 'open', resolvedAt: null, resolvedBy: null },
+    { id: 'al0', printerId: 'p1', createdAt: new Date(Date.now() - 3_600_000).toISOString(), score: 0.5, snapshotPath: null, status: 'paused', resolvedAt: 'x', resolvedBy: 'ntfy' },
+  ]
+  renderAt('p1')
+  expect(await screen.findByText('IA: alerta! · 0,72')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Pausar agora' })).toBeEnabled()
+  expect(screen.getByRole('region', { name: 'Alertas da IA' })).toHaveTextContent('Pausada · pelo ntfy')
+})
+
+test('sem alerta aberto: nada de banner e selo desligado', async () => {
+  renderAt('p1')
+  expect(await screen.findByText('IA: desligada')).toBeInTheDocument()
+  expect(screen.queryByText('Possível falha na impressão')).not.toBeInTheDocument()
 })

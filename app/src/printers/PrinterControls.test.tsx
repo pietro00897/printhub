@@ -10,7 +10,7 @@ import { PrinterControls } from './PrinterControls'
 
 const status = (state: PrinterState, patch: Partial<PrinterStatus> = {}): PrinterStatus => ({
   printerId: 'p1', agentId: 'a1', state, progress: 0, fileName: 'peça.gcode', elapsedS: null, remainingS: null,
-  nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0, light: false, message: null, snapshotPath: null, updatedAt: '', ...patch,
+  nozzle: 25, nozzleTarget: 0, bed: 24, bedTarget: 0, light: false, message: null, snapshotPath: null, aiState: 'off', aiScore: null, updatedAt: '', ...patch,
 })
 const ALL: PrinterCapability[] = ['pause', 'temp', 'light', 'jog', 'home', 'homeAxes']
 

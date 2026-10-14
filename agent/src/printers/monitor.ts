@@ -33,8 +33,20 @@ export interface Monitor {
   markOffline(): Promise<void>
   /** Último estado conhecido (null antes do primeiro poll). */
   stateOf(printerId: string): PrinterStatus['state'] | null
+  /** Último status conhecido (null antes do primeiro poll). */
+  statusOf(printerId: string): PrinterStatus | null
+  /** Quando a impressão atual começou (ms), ou null se não está imprimindo/pausada. */
+  printStartedAt(printerId: string): number | null
+  /** Estado da IA que entra no próximo upsert (`ai_state`/`ai_score`). */
+  setAi(printerId: string, ai: AiPublish): void
 }
 
+export interface AiPublish {
+  state: 'off' | 'warming' | 'watching' | 'alert' | 'error'
+  score: number | null
+}
+
+const AI_OFF: AiPublish = { state: 'off', score: null }
 const OFFLINE_AFTER = 3
 const OFFLINE_MESSAGE = 'Impressora sem resposta.'
 
@@ -70,7 +82,7 @@ function endResult(next: PrinterStatus['state']): HistoryResult | null {
   return null
 }
 
-function toRow(printerId: string, s: PrinterStatus, snapshotPath: string | undefined): PrinterStatusRow {
+function toRow(printerId: string, s: PrinterStatus, snapshotPath: string | undefined, ai: AiPublish = AI_OFF): PrinterStatusRow {
   return {
     printer_id: printerId,
     state: s.state,
@@ -85,6 +97,8 @@ function toRow(printerId: string, s: PrinterStatus, snapshotPath: string | undef
     light: s.light,
     message: s.message,
     ...(snapshotPath ? { snapshot_path: snapshotPath } : {}),
+    ai_state: ai.state,
+    ai_score: ai.score === null ? null : Math.round(ai.score * 1000) / 1000,
   }
 }
 
@@ -102,6 +116,8 @@ interface PrinterRuntime {
   offlinePolls: number
   seenReal: boolean
   snapshotPath?: string
+  ai: AiPublish
+  sentAi: AiPublish | null
   timer: ReturnType<typeof setTimeout> | null
 }
 
@@ -117,7 +133,7 @@ export function createMonitor(deps: MonitorDeps): Monitor {
   function rt(id: string): PrinterRuntime {
     let r = runtime.get(id)
     if (!r) {
-      r = { failures: 0, current: null, sent: null, sentAt: 0, lastReal: null, startedAt: null, offlinePolls: 0, seenReal: false, timer: null }
+      r = { failures: 0, current: null, sent: null, sentAt: 0, lastReal: null, startedAt: null, offlinePolls: 0, seenReal: false, ai: AI_OFF, sentAi: null, timer: null }
       runtime.set(id, r)
     }
     return r
@@ -183,10 +199,13 @@ export function createMonitor(deps: MonitorDeps): Monitor {
 
     r.current = next
     if (!running) return // encerrando: o `offline` final não pode ser sobrescrito por um poll atrasado
-    const due = r.sent === null || isRelevantChange(r.sent, next) || now() - r.sentAt >= keepaliveMs
+    const aiChanged = r.sentAi === null || r.sentAi.state !== r.ai.state || !near(r.sentAi.score, r.ai.score, 0.01)
+    const due = r.sent === null || aiChanged || isRelevantChange(r.sent, next) || now() - r.sentAt >= keepaliveMs
     if (!due) return
     try {
-      await cloud.upsertPrinterStatus(toRow(p.printerId, next, r.snapshotPath))
+      const ai = r.ai
+      await cloud.upsertPrinterStatus(toRow(p.printerId, next, r.snapshotPath, next.state === 'offline' ? AI_OFF : ai))
+      r.sentAi = ai
       r.sent = next
       r.sentAt = now()
     } catch (e) {
@@ -234,6 +253,15 @@ export function createMonitor(deps: MonitorDeps): Monitor {
     },
     stateOf(printerId) {
       return runtime.get(printerId)?.current?.state ?? null
+    },
+    statusOf(printerId) {
+      return runtime.get(printerId)?.current ?? null
+    },
+    printStartedAt(printerId) {
+      return runtime.get(printerId)?.startedAt ?? null
+    },
+    setAi(printerId, ai) {
+      rt(printerId).ai = ai
     },
   }
 }

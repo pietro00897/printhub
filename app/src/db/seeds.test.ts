@@ -26,3 +26,10 @@ test('é idempotente e não ressuscita itens removidos', async () => {
   expect(await db.printers.count()).toBe(SEED_PRINTERS.length)
   expect((await repos(db).printers.list()).length).toBe(SEED_PRINTERS.length - 1)
 })
+
+test('configurações iniciais trazem o servidor ntfy padrão e tópico vazio', async () => {
+  await ensureSeeds(db)
+  const s = await db.settings.get('singleton')
+  expect(s?.ntfyServer).toBe('https://ntfy.sh')
+  expect(s?.ntfyTopic).toBe('')
+})

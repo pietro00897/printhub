@@ -57,6 +57,17 @@ Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as im
 - O Check Code e a API key ficam **só** neste arquivo e nunca vão para a nuvem.
 - Para reduzir o tamanho das fotos ao vivo, o agente usa o `sharp`, se estiver instalado (`npm i sharp` na pasta do agente). Sem ele, as fotos grandes são puladas.
 
+## IA de falhas (Fase 4)
+
+- O detector é o modelo de falhas do **Obico** (ONNX, licença AGPL, uso pessoal). Ele **não** vem no pacote. Baixe uma vez:
+  - Windows: `node.exe agent.mjs --download-model` na pasta do agente;
+  - Pi: `sudo -u printhub env STATE_DIRECTORY=/var/lib/printhub-agent node /opt/printhub-agent/agent.mjs --config /etc/printhub-agent.json --download-model`.
+  
+  O download confere o SHA-256. Se der erro, o arquivo é apagado.
+- Bloco opcional no `agent.json`: `"ai": { "enabled": true, "intervalS": 15, "threads": 2 }`. No Pi, use `intervalS` 20–30 se a CPU ficar alta.
+- Sem modelo, o agente continua funcionando, e o app mostra "IA: com erro" com a dica para rodar `--download-model`.
+- As notificações saem pelo **ntfy**. O tópico é gerado no app (Config → Notificações), e o agente lê sozinho.
+
 ## Logs
 
 - Windows: pasta `logs\` ao lado do `agent.json` (menu da bandeja → Abrir pasta de logs).
@@ -69,7 +80,7 @@ Um arquivo por dia (`agent-AAAA-MM-DD.log`), mantidos por 7 dias.
 ```bash
 npm ci
 npm test && npx tsc --noEmit && npx oxlint
-npm run build                           # dist/agent.mjs
+npm run build                           # dist/agent.mjs + dist/detectorWorker.mjs (worker da IA; sempre juntos)
 node scripts/package-win.mjs --dry-run  # monta a pasta sem baixar o Node
 bash scripts/package-pi.sh              # dist/printhub-agent-pi.tar.gz
 ```

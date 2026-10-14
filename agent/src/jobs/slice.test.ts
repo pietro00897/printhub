@@ -24,6 +24,7 @@ const config: AgentConfig = {
   slicers: { orca: { exe: '/o/orca', profilesDir: '/p' } },
   market: { amazon: false, shopee: false, browser: 'chromium' },
   printers: [],
+  ai: { enabled: true, intervalS: 15, modelPath: null, modelUrl: 'u', modelSha256: 'h', threads: 2 },
 }
 
 const job: JobRow = {
