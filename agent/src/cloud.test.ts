@@ -270,4 +270,31 @@ describe('createCloud', () => {
     sub.unsubscribe()
     expect(fake.removed).toEqual(['printer:p1'])
   })
+
+  it('fetchRecords lê o kind sem os apagados', async () => {
+    const { cloud, fake } = setup({ respond: () => ({ data: [{ id: 'p1', data: { name: 'A' } }] }) }, 'id1')
+    expect(await cloud.fetchRecords('printers')).toEqual([{ id: 'p1', data: { name: 'A' } }])
+    const c = fake.calls[0]
+    expect(c.target).toBe('from:records')
+    expect(c.ops.filter(([n]) => n === 'eq').map(([, a]) => a)).toEqual([['kind', 'printers'], ['deleted', false]])
+  })
+
+  it('uploadAlertSnapshot grava alerts/<id>.jpg no bucket cams', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    expect(await cloud.uploadAlertSnapshot('p1', 'al1', Buffer.from('x'))).toBe('user-1/p1/alerts/al1.jpg')
+    expect(fake.calls[0].target).toBe('storage:cams')
+  })
+
+  it('insertAlert, getAlertStatus e updateAlert (condicional e invalidando o token)', async () => {
+    const { cloud, fake } = setup({ respond: (c) => (c.ops.some(([n]) => n === 'maybeSingle') ? { data: { status: 'ignored' } } : {}) }, 'id1')
+    await cloud.insertAlert({ id: 'al1', printer_id: 'p1', score: 0.5, snapshot_path: null, action_token_hash: 'h' })
+    expect(fake.calls[0].target).toBe('from:ai_alerts')
+    expect(op(fake.calls[0], 'insert')).toEqual([{ id: 'al1', printer_id: 'p1', score: 0.5, snapshot_path: null, action_token_hash: 'h' }])
+    expect(await cloud.getAlertStatus('al1')).toBe('ignored')
+    await cloud.updateAlert('al1', { status: 'auto_paused', resolved_by: 'agent' }, ['open'])
+    const u = fake.calls[2]
+    expect(op(u, 'update')).toEqual([{ status: 'auto_paused', resolved_by: 'agent', resolved_at: NOW.toISOString(), action_token_hash: null }])
+    expect(op(u, 'eq')).toEqual(['id', 'al1'])
+    expect(op(u, 'in')).toEqual(['status', ['open']])
+  })
 })

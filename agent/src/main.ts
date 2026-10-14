@@ -251,7 +251,14 @@ async function main(): Promise<void> {
   const cloud = createCloud(config, storage, { agentIdPath: join(baseDir, 'agent-id') })
   const h = createHandlers(config, cloud, join(baseDir, 'market-cache'))
 
-  const printers = config.printers.length > 0 ? createPrinterRuntime(config.printers, cloud, log) : undefined
+  const printers =
+    config.printers.length > 0
+      ? createPrinterRuntime(config.printers, cloud, log, undefined, {
+          config: config.ai,
+          modelPath: config.ai.modelPath ?? join(baseDir, 'models', 'failure.onnx'),
+          supabaseUrl: config.supabaseUrl,
+        })
+      : undefined
 
   const loginViaBrowser = createBrowserLogin({
     startServer: startLoginServer,
