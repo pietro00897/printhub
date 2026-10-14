@@ -70,6 +70,7 @@ export function PartsList(props: {
                   part={part}
                   ctx={ctx}
                   onCancel={() => setEditing(null)}
+                  onAttachOutput={async (file) => props.onAttach(part.id, [file])}
                   onSave={(next) => {
                     // Só os campos do formulário: status e anexos podem ter mudado enquanto ele estava aberto.
                     const { name, printerId, printHours, quantity, reprints, materials } = next

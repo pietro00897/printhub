@@ -1,3 +1,5 @@
+import type { ParsedSlice } from '../parser/types'
+
 export interface Syncable {
   id: string
   updatedAt: string
@@ -10,6 +12,16 @@ export interface PrinterProfile extends Syncable {
   purchaseCents: number
   lifeHours: number
   maintenanceCentsPerHour: number
+  slicer?: SlicerKind
+  slicePresets?: SlicePresets
+}
+
+export type SlicerKind = 'orca' | 'orca-flashforge'
+
+export interface SlicePresets {
+  machine?: string
+  process?: string
+  filament?: string
 }
 
 export interface Filament extends Syncable {
@@ -118,7 +130,7 @@ export interface PriceSummary {
   count: number
 }
 
-export type MarketSource = 'mercadolivre' | 'shopee'
+export type MarketSource = 'mercadolivre' | 'shopee' | 'amazon'
 
 export interface MarketSourceResult {
   source: MarketSource
@@ -261,4 +273,59 @@ export interface SpoolEvent extends Syncable {
   projectId: string | null
   partId: string | null
   note: string
+}
+
+export type AgentPresets = Partial<Record<SlicerKind, { machine?: string[]; process?: string[]; filament?: string[] }>>
+
+export interface Agent {
+  id: string
+  name: string
+  locationId: string | null
+  platform: string
+  version: string
+  capabilities: string[]
+  presets: AgentPresets
+  paused: boolean
+  lastSeen: string | null
+  createdAt: string
+}
+
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
+
+export interface SlicePayload {
+  slicer: SlicerKind
+  inputPath: string
+  fileName: string
+  machine: string
+  process: string
+  filaments: string[]
+  plate: number
+}
+
+export interface SliceResult {
+  parsed: ParsedSlice
+  outputPath: string
+  outputName: string
+  log: string[]
+}
+
+export interface MarketPayload {
+  source: 'amazon' | 'shopee'
+  keywords: string
+}
+
+export interface Job {
+  id: string
+  kind: 'slice' | 'market'
+  status: JobStatus
+  requires: string
+  payload: SlicePayload | MarketPayload
+  result: SliceResult | MarketSourceResult | null
+  error: string | null
+  agentId: string | null
+  attempts: number
+  createdAt: string
+  claimedAt: string | null
+  heartbeatAt: string | null
+  finishedAt: string | null
 }

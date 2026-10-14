@@ -1,12 +1,19 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { SETTINGS_ID, ensureSeeds } from '../db/seeds'
+import type { Agent } from '../domain/types'
 import { SettingsScreen } from './SettingsScreen'
 
+const agentsMock = vi.hoisted(() => ({ agents: [] as Agent[] }))
+vi.mock('../agents/useAgents', () => ({
+  useAgents: () => ({ agents: agentsMock.agents, loading: false, error: null, online: true, refresh: async () => {} }),
+}))
+
 beforeEach(async () => {
+  agentsMock.agents = []
   await db.delete()
   await db.open()
   await ensureSeeds(db)
@@ -41,4 +48,41 @@ test('Enter no campo de dinheiro salva o valor digitado', async () => {
   await userEvent.clear(tarifa)
   await userEvent.type(tarifa, '1,10{Enter}')
   await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(110))
+})
+
+const orcaAgent: Agent = {
+  id: 'a1', name: 'PC Casa A', locationId: null, platform: 'win32', version: '1', capabilities: ['slice:orca'],
+  presets: { orca: { machine: ['Neptune 4 Pro 0.4'], process: ['0.20mm Standard'], filament: ['PLA Genérico'] } },
+  paused: false, lastSeen: null, createdAt: '',
+}
+
+test('impressora mostra o fatiador padrão pelo nome', async () => {
+  render(<SettingsScreen />)
+  const ad5x = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  expect(within(ad5x).getByLabelText('Fatiador')).toHaveValue('orca-flashforge')
+  const neptune = screen.getByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
+  expect(within(neptune).getByLabelText('Fatiador')).toHaveValue('orca')
+})
+
+test('perfis padrão: texto livre sem agentes', async () => {
+  render(<SettingsScreen />)
+  const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
+  await userEvent.type(within(neptune).getByLabelText('Perfil de máquina'), 'Meu perfil')
+  await userEvent.click(within(neptune).getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => expect((await repo.printers.get('seed-printer-n4pro'))?.slicePresets?.machine).toBe('Meu perfil'))
+})
+
+test('perfis padrão: opções vêm dos agentes para o fatiador e o salvo é persistido', async () => {
+  agentsMock.agents = [orcaAgent]
+  render(<SettingsScreen />)
+  const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
+  await userEvent.selectOptions(within(neptune).getByLabelText('Perfil de processo'), '0.20mm Standard')
+  await userEvent.click(within(neptune).getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => {
+    const saved = await repo.printers.get('seed-printer-n4pro')
+    expect(saved?.slicePresets?.process).toBe('0.20mm Standard')
+    expect(saved?.slicer).toBe('orca')
+  })
+  const ad5x = screen.getByRole('form', { name: 'Impressora Flashforge AD5X' })
+  expect(within(ad5x).getByLabelText('Perfil de processo').tagName).toBe('INPUT')
 })

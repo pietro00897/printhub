@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { MarketSourceResult } from '../domain/types'
-import { OfflineError, newMarketSearch, positionVsMarket, referenceMedian, searchMarket } from './marketClient'
+import { OfflineError, amazonSearchUrl, mergeResult, newMarketSearch, positionVsMarket, referenceMedian, searchMarket } from './marketClient'
 
 const ml: MarketSourceResult = { source: 'mercadolivre', status: 'ok', summary: { minCents: 3000, medianCents: 5000, maxCents: 8000, count: 10 }, listings: [], fallbackUrl: 'https://ml' }
 const shopee: MarketSourceResult = { source: 'shopee', status: 'ok', summary: { minCents: 2000, medianCents: 4000, maxCents: 6000, count: 8 }, listings: [], fallbackUrl: 'https://sh' }
@@ -29,10 +29,22 @@ test('positionVsMarket com tolerância de 10%', () => {
   expect(positionVsMarket(5600, 5000)).toBe('above')
 })
 
-test('referenceMedian prefere o Mercado Livre e cai para a Shopee', () => {
-  expect(referenceMedian([shopee, ml])).toBe(5000)
+test('referenceMedian usa a mediana das fontes ok', () => {
+  const amazon: MarketSourceResult = { ...ml, source: 'amazon', summary: { minCents: 1, medianCents: 6000, maxCents: 9000, count: 5 } }
   expect(referenceMedian([shopee])).toBe(4000)
+  expect(referenceMedian([shopee, ml])).toBe(4500)
+  expect(referenceMedian([shopee, ml, amazon])).toBe(5000)
   expect(referenceMedian([blocked])).toBeNull()
+})
+
+test('mergeResult substitui a fonte ou acrescenta', () => {
+  const okShopee = { ...shopee, listings: [{ title: 'x', priceCents: 1, url: 'u' }] }
+  expect(mergeResult([ml, blocked], okShopee)).toEqual([ml, okShopee])
+  expect(mergeResult([ml], shopee)).toEqual([ml, shopee])
+})
+
+test('amazonSearchUrl codifica as palavras', () => {
+  expect(amazonSearchUrl('suporte fone')).toBe('https://www.amazon.com.br/s?k=suporte%20fone')
 })
 
 test('newMarketSearch', () => {

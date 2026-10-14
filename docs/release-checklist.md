@@ -30,3 +30,12 @@
 22. Mova um rolo para Em trânsito e depois para a Casa B. O histórico do rolo mostra os dois movimentos.
 23. Modo avião nos dois aparelhos: consuma do mesmo rolo em cada um, religue e sincronize. O restante desconta os dois consumos.
 24. No orçamento, use mais gramas do que há em estoque: aparece "estoque insuficiente".
+
+## Fase 1c — Agente
+
+25. Config → Agentes mostra o PC, o notebook e o Pi online, com as capacidades e os perfis.
+26. No celular, escolha um `.stl` num orçamento com a AD5X → Fatiar. Em menos de 2 min o PC devolve horas e gramas (log do agente: Orca-Flashforge). Repita com a Neptune: sai pelo OrcaSlicer.
+27. "Baixar G-code" abre o arquivo fatiado. Na peça do projeto, "Anexar G-code ao projeto" coloca o arquivo na galeria.
+28. Comparar o preço mostra Mercado Livre, Shopee e Amazon. Pause todos os agentes: a Amazon vira só o link "Ver na Amazon".
+29. Durante um fatiamento, feche o agente pela bandeja. Em até 3 min o job volta para a fila e termina quando o agente voltar.
+30. No Pi (headless), `systemctl status printhub-agent` fica ativo e ele atende as pesquisas de mercado.
