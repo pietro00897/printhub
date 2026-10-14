@@ -1,0 +1,145 @@
+import { useState } from 'react'
+import { repos } from '../db/repo'
+import { db } from '../db/db'
+import type { Location } from '../domain/types'
+import { Field, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { formatG } from './format'
+import { netFromGross, spoolRemaining, type SpoolView } from './stock'
+import { consumeSpool, moveSpool, setSpoolStatus, weighSpool } from './stockService'
+
+type Dialog = 'weigh' | 'consume' | 'move' | null
+
+const toNumber = (text: string) => Number(text.replace(',', '.'))
+const parse = (text: string): number | null => {
+  const n = toNumber(text)
+  return text.trim() !== '' && Number.isFinite(n) ? n : null
+}
+
+function WeighDialog({ view, onDone }: { view: SpoolView; onDone: () => void }) {
+  const [gross, setGross] = useState('')
+  const [tare, setTare] = useState(String(view.spool.tareG))
+  const grossG = parse(gross)
+  const tareG = parse(tare)
+  const net = grossG !== null && tareG !== null ? netFromGross(grossG, tareG) : null
+  const delta = net !== null ? Math.round(net - view.remainingG) : null
+  return (
+    <form
+      aria-label="Pesar"
+      className="grid gap-3 rounded-lg border border-zinc-200 p-3 sm:grid-cols-2 dark:border-zinc-700"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (grossG === null || tareG === null || grossG < 0 || tareG < 0) return
+        void weighSpool(view.spool.id, grossG, { tareG }).then(onDone)
+      }}
+    >
+      <Field label="Peso na balança (g)">
+        <input className={inputCls} inputMode="decimal" value={gross} onChange={(e) => setGross(e.target.value)} />
+      </Field>
+      <Field label="Tara (g)">
+        <input className={inputCls} inputMode="decimal" value={tare} onChange={(e) => setTare(e.target.value)} />
+      </Field>
+      {net !== null && delta !== null && (
+        <p className="sm:col-span-2" aria-live="polite">
+          Líquido: {formatG(net)} (Δ {delta > 0 ? '+' : delta < 0 ? '−' : '±'}{formatG(Math.abs(delta))} do calculado)
+        </p>
+      )}
+      <div className="flex gap-2 sm:col-span-2">
+        <button className={buttonCls} disabled={grossG === null || grossG < 0 || tareG === null || tareG < 0}>Confirmar</button>
+        <button type="button" className={secondaryButtonCls} onClick={onDone}>Cancelar</button>
+      </div>
+    </form>
+  )
+}
+
+function ConsumeDialog({ view, onDone }: { view: SpoolView; onDone: () => void }) {
+  const [grams, setGrams] = useState('')
+  const [note, setNote] = useState('')
+  const g = parse(grams)
+  return (
+    <form
+      aria-label="Consumir"
+      className="grid gap-3 rounded-lg border border-zinc-200 p-3 sm:grid-cols-2 dark:border-zinc-700"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (g === null || g <= 0) return
+        void consumeSpool(view.spool.id, g, { note }).then(onDone)
+      }}
+    >
+      <Field label="Gramas">
+        <input className={inputCls} inputMode="decimal" value={grams} onChange={(e) => setGrams(e.target.value)} />
+      </Field>
+      <Field label="Nota">
+        <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} />
+      </Field>
+      <div className="flex gap-2 sm:col-span-2">
+        <button className={buttonCls} disabled={g === null || g <= 0} title="Informe as gramas, maiores que zero">Confirmar</button>
+        <button type="button" className={secondaryButtonCls} onClick={onDone}>Cancelar</button>
+      </div>
+    </form>
+  )
+}
+
+function MoveDialog({ view, locations, onDone }: { view: SpoolView; locations: Location[]; onDone: () => void }) {
+  const places = locations.filter((l) => !l.archived)
+  const isTransit = (l: Location) => l.id === 'seed-location-transito' || l.name === 'Em trânsito'
+  const ordered = [...places.filter(isTransit), ...places.filter((l) => !isTransit(l))]
+  return (
+    <div role="group" aria-label="Mover para" className="flex flex-wrap gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+      {ordered.map((l) => (
+        <button
+          key={l.id}
+          type="button"
+          className={secondaryButtonCls}
+          disabled={l.id === view.spool.locationId}
+          onClick={() => void moveSpool(view.spool.id, l.id).then(onDone)}
+        >
+          {l.name}
+        </button>
+      ))}
+      <button type="button" className={secondaryButtonCls} onClick={onDone}>Cancelar</button>
+    </div>
+  )
+}
+
+export function SpoolActions({ view, locations }: { view: SpoolView; locations: Location[] }) {
+  const [dialog, setDialog] = useState<Dialog>(null)
+  const [emptyPrompt, setEmptyPrompt] = useState(false)
+  const id = view.spool.id
+
+  const finish = (checkEmpty: boolean) => async () => {
+    setDialog(null)
+    if (!checkEmpty) return
+    const events = (await repos(db).spoolEvents.list()).filter((e) => e.spoolId === id)
+    const remaining = spoolRemaining(events)
+    if (remaining !== null && remaining <= 0 && view.spool.status === 'active') setEmptyPrompt(true)
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={secondaryButtonCls} onClick={() => setDialog(dialog === 'weigh' ? null : 'weigh')}>Pesar</button>
+        <button type="button" className={secondaryButtonCls} onClick={() => setDialog(dialog === 'consume' ? null : 'consume')}>Consumir</button>
+        <button type="button" className={secondaryButtonCls} onClick={() => setDialog(dialog === 'move' ? null : 'move')}>Mover</button>
+      </div>
+      {dialog === 'weigh' && <WeighDialog view={view} onDone={() => void finish(true)()} />}
+      {dialog === 'consume' && <ConsumeDialog view={view} onDone={() => void finish(true)()} />}
+      {dialog === 'move' && <MoveDialog view={view} locations={locations} onDone={() => void finish(false)()} />}
+      {emptyPrompt && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          <span>Rolo acabou?</span>
+          <button
+            type="button"
+            className={buttonCls}
+            onClick={() => {
+              setEmptyPrompt(false)
+              void setSpoolStatus(id, 'empty')
+            }}
+          >
+            Marcar vazio
+          </button>
+          <button type="button" className={secondaryButtonCls} onClick={() => setEmptyPrompt(false)}>Não</button>
+        </div>
+      )}
+    </div>
+  )
+}

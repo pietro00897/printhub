@@ -14,6 +14,7 @@ import { ProjectsScreen } from './projects/ProjectsScreen'
 import { QuickQuoteScreen } from './quote/QuickQuoteScreen'
 import { QuotesScreen } from './quotes/QuotesScreen'
 import { SettingsScreen } from './settings/SettingsScreen'
+import { SpoolScreen } from './stock/SpoolScreen'
 import { StockScreen } from './stock/StockScreen'
 import { createSupabaseRemote } from './sync/supabaseRemote'
 
@@ -54,6 +55,7 @@ export default function App() {
               <Route path="projetos" element={<ProjectsScreen />} />
               <Route path="projeto/:id" element={<ProjectScreen />} />
               <Route path="estoque" element={<StockScreen />} />
+              <Route path="rolo/:id" element={<SpoolScreen />} />
               <Route path="filamentos" element={<Navigate to="/estoque?aba=catalogo" replace />} />
               <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} />} />
               <Route path="*" element={<Navigate to="/" replace />} />

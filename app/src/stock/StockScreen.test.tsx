@@ -98,3 +98,9 @@ test('Total por filamento lista o total dos rolos ativos', async () => {
   const summary = await screen.findByText('Total por filamento')
   expect(within(summary.closest('details') as HTMLElement).getByText('2.000 g')).toBeInTheDocument()
 })
+
+test('cada rolo ativo tem as ações Pesar, Consumir e Mover', async () => {
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  for (const name of ['Pesar', 'Consumir', 'Mover']) expect(await screen.findByRole('button', { name })).toBeInTheDocument()
+})
