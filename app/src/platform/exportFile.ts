@@ -22,5 +22,6 @@ export async function exportFile(name: string, mime: string, data: ArrayBuffer):
   document.body.appendChild(a)
   a.click()
   a.remove()
-  URL.revokeObjectURL(url)
+  // Revogar na hora pode cancelar o download em alguns navegadores.
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
