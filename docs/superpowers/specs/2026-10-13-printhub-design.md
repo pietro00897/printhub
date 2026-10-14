@@ -159,7 +159,7 @@ lucro        = preço_final − custo_total − (preço_final × comissão%) −
 | 2 ✅ | Estoque: rolos, peso restante (pesagem + desconto por peça impressa), locais editáveis com histórico. Spec: `2026-10-14-fase-2-estoque.md` | 1a |
 | 2b | Leitura e gravação NFC no formato **TigerTag** pelo Android (campo `tagUid` já reservado no rolo) | 2 |
 | 3 ✅ | Hub de impressoras: drivers Moonraker (Neptune) e Flashforge (AD5X), câmeras, comandos, baixa automática de filamento. Spec: `2026-10-14-fase-3-hub-impressoras.md` | 1c, 2 |
-| 4 | IA de monitoramento local no agente (avaliar modelo do Obico), pausa automática, push no Android | 3 |
+| 4 ✅ | IA de monitoramento local no agente (avaliar modelo do Obico), pausa automática, push no Android. Spec: `2026-10-14-fase-4-ia-monitoramento.md` | 3 |
 
 ## 9. Fora de escopo (decisões explícitas)
 - Resina, calculadora de infill, wiki/tours, comparador de materiais, catálogo amplo de impressoras (lições do Open3DCalc: simplicidade acima de cobertura).

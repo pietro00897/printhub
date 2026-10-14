@@ -48,3 +48,11 @@
 34. Fatie um STL de 2 cores no agente → "Imprimir em AD5X" com os slots 1 e 3 → a impressão começa e a peça vira "Imprimindo".
 35. Ao terminar, o banner pergunta e desconta as gramas do rolo da casa da impressora.
 36. Mover eixos fica bloqueado durante a impressão, e temperatura fora do limite é recusada pelo agente.
+
+## Fase 4 — IA de monitoramento
+
+37. Em Config → Notificações, use "Enviar teste": a notificação chega no ntfy.
+38. Durante uma impressão real, o detalhe da impressora mostra "IA: observando" com o score mudando.
+39. Simule uma falha (um emaranhado de filamento na frente da câmera). A notificação chega com a foto, e "Pausar agora" no ntfy pausa a impressora.
+40. Repita e toque em "Está tudo bem": ela não volta a avisar a cada foto.
+41. Repita sem responder, com a internet da casa desligada: em ~5 min a impressora pausa sozinha. Ao religar, o app mostra "Pausa automática".

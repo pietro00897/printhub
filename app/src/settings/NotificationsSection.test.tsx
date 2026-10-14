@@ -56,9 +56,9 @@ test('Abrir no ntfy usa ntfy://host/topic e cai para https se falhar', async () 
   await vi.waitFor(() => expect(m.openExternal).toHaveBeenLastCalledWith('https://ntfy.sh/printhub-abc'))
 })
 
-test('Enviar teste fica desabilitado sem agente com notify', async () => {
+test('Enviar teste fica desabilitado sem agente online', async () => {
   await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
-  m.agents = [agent(['slice:orca'])]
+  m.agents = [{ ...agent(['slice:orca']), paused: true }]
   render(<NotificationsSection />)
   expect(await screen.findByRole('button', { name: 'Enviar teste' })).toBeDisabled()
   expect(screen.getByText('Nenhum agente online com notificações')).toBeInTheDocument()
@@ -66,7 +66,7 @@ test('Enviar teste fica desabilitado sem agente com notify', async () => {
 
 test('Enviar teste cria o job notify', async () => {
   await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
-  m.agents = [agent(['notify'])]
+  m.agents = [agent(['slice:orca'])]
   render(<NotificationsSection />)
   await userEvent.click(await screen.findByRole('button', { name: 'Enviar teste' }))
   expect(m.insertJob).toHaveBeenCalledWith({
