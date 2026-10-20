@@ -22,6 +22,11 @@ import { createSupabaseRemote } from './sync/supabaseRemote'
 
 const remote = createSupabaseRemote(supabase)
 
+async function changePassword(password: string) {
+  const { error } = await supabase.auth.updateUser({ password })
+  if (error) throw error
+}
+
 function ShellWithSync() {
   const { status } = useSync()
   return <AppShell syncLabel={SYNC_LABELS[status]} />
@@ -61,7 +66,7 @@ export default function App() {
               <Route path="estoque" element={<StockScreen />} />
               <Route path="rolo/:id" element={<SpoolScreen />} />
               <Route path="filamentos" element={<Navigate to="/estoque?aba=catalogo" replace />} />
-              <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} />} />
+              <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} changePassword={changePassword} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

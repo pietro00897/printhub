@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
+import { normalizeSupabaseUrl } from './supabaseUrl'
 
 export const supabase = createClient(
-  import.meta.env.VITE_SUPABASE_URL ?? 'http://localhost:54321',
-  import.meta.env.VITE_SUPABASE_ANON_KEY ?? 'anon-key-ausente',
+  normalizeSupabaseUrl(import.meta.env.VITE_SUPABASE_URL),
+  import.meta.env.VITE_SUPABASE_ANON_KEY?.trim() || 'anon-key-ausente',
 )
