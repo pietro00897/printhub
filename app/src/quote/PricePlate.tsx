@@ -1,0 +1,292 @@
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { formatBRL, parseBRL } from '../domain/money'
+import type { CalcBreakdown } from '../domain/types'
+import { canAnimate, EASE_OUT, EASE_PRINT, prefersReducedMotion } from './motion'
+import { priceLayers, type LayerKey, type PriceLayer } from './priceLayers'
+
+const numFmt = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const fmt = (cents: number) => numFmt.format(Math.round(cents) / 100)
+
+const LAYER_COLORS: Record<Exclude<LayerKey, 'filament'>, string> = {
+  energy: '#56616B',
+  wear: '#6C7882',
+  labor: '#828E98',
+  failures: '#6C7882',
+  extras: '#97A2AB',
+  fees: '#C3CAD0',
+  profit: '#E0B04F',
+}
+const LOSS_COLOR = '#F2867B'
+const MIN_SHARE = 0.035
+const INK = 'text-[#EEF0EC]'
+const MUTED = 'text-[#A9B1B8]'
+const PLATE_SURFACE =
+  'border border-[#3A434C] bg-[#20262C] text-[#EEF0EC] shadow-[0_1px_2px_rgb(30_35_40/.06),0_8px_24px_-12px_rgb(30_35_40/.18)] dark:border-[#46505A] dark:bg-[#2B3238] dark:shadow-[0_1px_2px_rgb(0_0_0/.25),0_10px_30px_-14px_rgb(0_0_0/.5)]'
+
+function layerColor(l: PriceLayer, filamentColor: string): string {
+  if (l.kind === 'profit' && l.cents < 0) return LOSS_COLOR
+  return l.key === 'filament' ? filamentColor : LAYER_COLORS[l.key]
+}
+
+/** O preço sobe até o novo valor em 320 ms (ease-out quart); com movimento reduzido, troca direto. */
+function useTweenedPrice(cents: number, bigRef: RefObject<HTMLElement | null>, barRef: RefObject<HTMLElement | null>) {
+  const shown = useRef(cents)
+  const raf = useRef(0)
+  const first = useRef(true)
+  useLayoutEffect(() => {
+    const write = (v: number) => {
+      shown.current = v
+      const text = fmt(v)
+      if (bigRef.current) bigRef.current.textContent = text
+      if (barRef.current) barRef.current.textContent = `R$ ${text}`
+    }
+    const canTween = typeof requestAnimationFrame === 'function' && typeof cancelAnimationFrame === 'function'
+    if (canTween) cancelAnimationFrame(raf.current)
+    if (first.current || !canTween || shown.current === cents || prefersReducedMotion()) {
+      first.current = false
+      write(cents)
+      return
+    }
+    const from = shown.current
+    const t0 = performance.now()
+    const step = (t: number) => {
+      const k = Math.min(1, (t - t0) / 320)
+      write(Math.round(from + (cents - from) * (1 - Math.pow(1 - k, 4))))
+      if (k < 1) raf.current = requestAnimationFrame(step)
+    }
+    raf.current = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf.current)
+  }, [cents, bigRef, barRef])
+}
+
+/** Imprime as camadas de baixo para cima: a barra é revelada da esquerda para a direita e o "bico" percorre a borda. */
+function printRows(rows: HTMLElement[], baseDelay: number) {
+  if (!canAnimate()) return
+  const reduce = prefersReducedMotion()
+  rows.forEach((li, i) => {
+    if (reduce) {
+      li.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: i * 40, fill: 'backwards' })
+      return
+    }
+    const bar = li.querySelector<HTMLElement>('[data-bar]')
+    const nozzle = li.querySelector<HTMLElement>('[data-nozzle]')
+    const meta = li.querySelector<HTMLElement>('[data-meta]')
+    const track = bar?.parentElement
+    if (!bar || !nozzle || !meta || !track) return
+    const pass = 230
+    const delay = baseDelay + i * 70
+    const width = bar.getBoundingClientRect().width
+    const start = (track.getBoundingClientRect().width - width) / 2
+    bar.animate([{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: pass, delay, easing: EASE_PRINT, fill: 'backwards' })
+    nozzle.animate(
+      [
+        { transform: `translateX(${start}px)`, opacity: 1 },
+        { transform: `translateX(${start + width}px)`, opacity: 1, offset: 0.92 },
+        { transform: `translateX(${start + width}px)`, opacity: 0 },
+      ],
+      { duration: pass + 60, delay, easing: EASE_PRINT },
+    )
+    meta.animate([{ opacity: 0, transform: 'translateX(-4px)' }, { opacity: 1, transform: 'none' }], {
+      duration: 260,
+      delay: delay + pass * 0.55,
+      easing: EASE_OUT,
+      fill: 'backwards',
+    })
+  })
+}
+
+const centsToText = (c: number) => (c / 100).toFixed(2).replace('.', ',')
+
+function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents: number) => void }) {
+  const [text, setText] = useState(centsToText(cents))
+  const [seen, setSeen] = useState(cents)
+  if (seen !== cents) {
+    // Só ressincroniza quando o valor externo difere do que está digitado.
+    setSeen(cents)
+    if (parseBRL(text) !== cents) setText(centsToText(cents))
+  }
+  return (
+    <label className="mt-5 grid gap-1.5">
+      <span className={`text-[13px] font-medium ${MUTED}`}>Preço final</span>
+      <input
+        className={`min-h-[42px] w-full rounded-lg border border-[#3A434C] bg-white/5 px-3 py-2 text-xl font-semibold tabular-nums transition-[border-color,box-shadow] duration-150 outline-none [font-stretch:80%] hover:border-[#A9B1B8] focus:border-[#E0B04F] focus:ring-[3px] focus:ring-[#E0B04F]/30 dark:border-[#46505A] ${INK}`}
+        inputMode="decimal"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          const next = parseBRL(e.target.value)
+          if (next !== null) onChange(next)
+        }}
+        onBlur={() => {
+          const next = parseBRL(text)
+          if (next !== null) {
+            if (next !== cents) onChange(next)
+            setText(centsToText(next))
+          } else setText(centsToText(cents))
+        }}
+      />
+    </label>
+  )
+}
+
+export function PricePlate(props: {
+  breakdown: CalcBreakdown
+  frozen: boolean
+  overridden: boolean
+  quantity: number
+  extrasCents: number
+  filamentColor?: string
+  onFinalPrice: (cents: number) => void
+  onResetFinal: () => void
+  actions?: ReactNode
+}) {
+  const b = props.breakdown
+  const layers = priceLayers(b, { quantity: props.quantity, extrasCents: props.extrasCents })
+  const filamentColor = props.filamentColor && /^#[0-9a-f]{3,8}$/i.test(props.filamentColor) ? props.filamentColor : '#E8EBE6'
+  const max = Math.max(...layers.map((l) => Math.abs(l.cents)), 1)
+  const loss = b.profitCents < 0
+
+  const plateRef = useRef<HTMLElement>(null)
+  const stackRef = useRef<HTMLOListElement>(null)
+  const priceRef = useRef<HTMLSpanElement>(null)
+  const barPriceRef = useRef<HTMLSpanElement>(null)
+  useTweenedPrice(b.finalPriceCents, priceRef, barPriceRef)
+
+  // Ao montar imprime tudo; depois só as camadas que acabaram de aparecer (editar valores não reimprime).
+  const keysText = layers.map((l) => l.key).join()
+  const prevKeys = useRef<string[] | null>(null)
+  useLayoutEffect(() => {
+    const stack = stackRef.current
+    if (!stack) return
+    const keys = keysText.split(',')
+    const prev = prevKeys.current
+    prevKeys.current = keys
+    const rows = [...stack.children] as HTMLElement[]
+    if (prev === null) printRows(rows, 120)
+    else printRows(rows.filter((_, i) => !prev.includes(keys[i])), 0)
+  }, [keysText])
+
+  // A barra fixa do celular some enquanto a placa completa está visível.
+  const [plateVisible, setPlateVisible] = useState(false)
+  useEffect(() => {
+    const el = plateRef.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const io = new IntersectionObserver(([entry]) => setPlateVisible(entry.isIntersecting), { threshold: 0.25 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
+
+  const differs = b.finalPriceCents !== b.suggestedPriceCents
+  const positive = layers.filter((l) => l.cents > 0)
+
+  return (
+    <>
+      <section
+        ref={plateRef}
+        aria-label="Preço do orçamento"
+        className={`scroll-mt-4 rounded-2xl p-[22px] pb-5 min-[1100px]:sticky min-[1100px]:top-6 ${PLATE_SURFACE}`}
+      >
+        <p aria-hidden="true" className="flex items-baseline gap-1 text-[58px] leading-none tabular-nums [font-stretch:68%] [font-weight:720]">
+          <small className={`text-[26px] [font-weight:600] ${MUTED}`}>R$</small>
+          <span ref={priceRef} />
+        </p>
+        <p className="sr-only" aria-live="polite">{`Preço ${formatBRL(b.finalPriceCents)}`}</p>
+        <p className={`mt-2 text-sm ${MUTED}`}>
+          {loss ? (
+            <>Prejuízo de <b className="num font-[650] text-[#F2867B]">R$ {fmt(-b.profitCents)}</b> com esse preço</>
+          ) : (
+            <>Lucro de <b className="num font-[650] text-[#E0B04F]">R$ {fmt(b.profitCents)}</b>, {Math.round(b.effectiveMarginPct)}% sobre o custo</>
+          )}
+        </p>
+
+        <ol ref={stackRef} aria-label="Como o preço se forma, da base para o topo" className="mt-[22px] flex list-none flex-col-reverse p-0">
+          {layers.map((l) => {
+            const isLoss = l.kind === 'profit' && l.cents < 0
+            const share = isLoss ? MIN_SHARE : Math.max(Math.abs(l.cents) / max, MIN_SHARE)
+            const metaColor = l.kind === 'profit' ? (isLoss ? 'text-[#F2867B]' : 'text-[#E0B04F]') : null
+            return (
+              <li key={l.key} className="grid h-[26px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                <div className="relative h-full">
+                  <div
+                    data-bar=""
+                    className="absolute inset-x-0 inset-y-px origin-center rounded-[2px] transition-[transform,background-color] duration-[280ms] ease-[cubic-bezier(.16,1,.3,1)]"
+                    style={{
+                      transform: `scaleX(${share.toFixed(4)})`,
+                      backgroundColor: layerColor(l, filamentColor),
+                      boxShadow: l.key === 'filament' ? 'inset 0 0 0 1px rgb(255 255 255 / .32)' : undefined,
+                      backgroundImage: l.key === 'failures' ? 'repeating-linear-gradient(135deg, rgb(255 255 255 / .22) 0 3px, transparent 3px 7px)' : undefined,
+                    }}
+                  />
+                  <span data-nozzle="" aria-hidden="true" className="absolute -top-[3px] -bottom-[3px] left-0 w-[3px] rounded-[2px] bg-[#FFF6DE] opacity-0" />
+                </div>
+                <div data-meta="" className="flex min-w-[154px] justify-between gap-2.5 text-[13.5px]">
+                  <span className={metaColor ?? MUTED}>{l.label}</span>
+                  <span className={`tabular-nums [font-stretch:80%] ${metaColor ? `${metaColor} font-[650]` : `${INK} font-[550]`}`}>
+                    {l.cents < 0 ? '−' : ''}
+                    {fmt(Math.abs(l.cents))}
+                  </span>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+        <div
+          aria-hidden="true"
+          className="mt-[3px] h-2 rounded-[3px]"
+          style={{ background: 'radial-gradient(circle at 20% 40%, rgb(255 255 255 / .18) .6px, transparent 1.2px) 0 0 / 5px 4px, linear-gradient(#9C7428, #7D5C1E)' }}
+        />
+        <div className={`mt-1.5 flex justify-between gap-3 text-[12.5px] ${MUTED}`}>
+          <span>
+            Custo de produção <b className={`num font-medium ${INK}`} data-testid="stat-Custo">{formatBRL(b.totalCostCents)}</b>
+          </span>
+          <span className={differs ? '' : 'sr-only'}>
+            Sugerido <b className={`num font-medium ${INK}`} data-testid="stat-Preço sugerido">{formatBRL(b.suggestedPriceCents)}</b>
+          </span>
+        </div>
+
+        {props.frozen ? (
+          <p className="mt-5 flex items-baseline justify-between gap-3">
+            <span className={`text-[13px] font-medium ${MUTED}`}>Preço final</span>
+            <b className="num text-xl [font-weight:650]" data-testid="stat-Preço final">{formatBRL(b.finalPriceCents)}</b>
+          </p>
+        ) : (
+          <>
+            <PlateMoneyField cents={b.finalPriceCents} onChange={props.onFinalPrice} />
+            {props.overridden && (
+              <button type="button" className="mt-1.5 rounded py-0.5 text-[13.5px] font-semibold text-[#E0B04F] hover:underline focus-visible:outline-[#E0B04F]" onClick={props.onResetFinal}>
+                Voltar ao preço sugerido
+              </button>
+            )}
+          </>
+        )}
+
+        {props.actions && <div className="mt-5">{props.actions}</div>}
+      </section>
+
+      <div
+        role="region"
+        aria-label="Resumo do preço"
+        inert={plateVisible}
+        className={`fixed inset-x-2 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[9] flex items-center gap-3 rounded-[14px] py-2.5 pr-3 pl-3.5 transition-[opacity,transform] duration-200 ease-[cubic-bezier(.16,1,.3,1)] md:hidden ${PLATE_SURFACE} ${plateVisible ? 'pointer-events-none translate-y-3 opacity-0' : ''}`}
+      >
+        <span ref={barPriceRef} className="text-[26px] leading-none tabular-nums [font-stretch:68%] [font-weight:720]" />
+        <span aria-hidden="true" className="flex h-2 flex-1 gap-px overflow-hidden rounded-[3px]">
+          {positive.map((l) => (
+            <i
+              key={l.key}
+              className="block h-full transition-[flex-grow] duration-[280ms] ease-[cubic-bezier(.16,1,.3,1)]"
+              style={{ flexGrow: l.cents, backgroundColor: layerColor(l, filamentColor) }}
+            />
+          ))}
+        </span>
+        <button
+          type="button"
+          className="rounded px-1 py-1.5 font-semibold text-[#E0B04F] focus-visible:outline-[#E0B04F]"
+          onClick={() => plateRef.current?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })}
+        >
+          Ver detalhes
+        </button>
+      </div>
+    </>
+  )
+}

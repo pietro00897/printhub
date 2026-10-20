@@ -1,69 +1,125 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useLayoutEffect, useRef, type ComponentType } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { CalculatorIcon, DocumentIcon, FolderIcon, LayersMark, PrinterIcon, SlidersIcon, SpoolIcon } from '../ui/icons'
 import { useAiAlerts } from '../printers/useAiAlerts'
 import { usePendingDeductions } from '../printers/usePendingDeductions'
+import type { SyncStatus } from './syncContext'
 
-const LINKS: { to: string; label: string; short?: string; end: boolean }[] = [
-  { to: '/', label: 'Orçamento', end: true },
-  { to: '/orcamentos', label: 'Orçamentos', end: false },
-  { to: '/projetos', label: 'Projetos', end: false },
-  { to: '/estoque', label: 'Estoque', end: false },
-  { to: '/impressoras', label: 'Impressoras', short: 'Impress.', end: false },
-  { to: '/config', label: 'Config', end: false },
+const LINKS: { to: string; label: string; short?: string; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
+  { to: '/', label: 'Orçamento', end: true, Icon: CalculatorIcon },
+  { to: '/orcamentos', label: 'Orçamentos', end: false, Icon: DocumentIcon },
+  { to: '/projetos', label: 'Projetos', end: false, Icon: FolderIcon },
+  { to: '/estoque', label: 'Estoque', end: false, Icon: SpoolIcon },
+  { to: '/impressoras', label: 'Impressoras', short: 'Impress.', end: false, Icon: PrinterIcon },
+  { to: '/config', label: 'Config', end: false, Icon: SlidersIcon },
 ]
 
-export function AppShell({ syncLabel }: { syncLabel?: string }) {
+const DOT: Record<SyncStatus, string> = {
+  idle: 'bg-[#2f7d4f] dark:bg-[#7bc79a]',
+  syncing: 'animate-pulse bg-orange-600 dark:bg-orange-300',
+  error: 'bg-[#b42318] dark:bg-[#f2867b]',
+  offline: 'bg-zinc-400',
+}
+
+// O "bico" dourado desliza até o item ativo: vertical no trilho, horizontal na barra inferior.
+function useNozzle(path: string) {
+  const listRef = useRef<HTMLUListElement>(null)
+  const nozzleRef = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const place = () => {
+      const list = listRef.current
+      const nozzle = nozzleRef.current
+      if (!list || !nozzle) return
+      const active = list.querySelector<HTMLElement>('[aria-current="page"]')
+      if (!active) {
+        nozzle.style.opacity = '0'
+        return
+      }
+      const lr = list.getBoundingClientRect()
+      const ar = active.getBoundingClientRect()
+      const mobile = !(window.matchMedia?.('(min-width: 768px)').matches ?? true)
+      nozzle.style.transform = mobile
+        ? `translate(${ar.left - lr.left + ar.width / 2 - 11}px, 0)`
+        : `translate(0, ${ar.top - lr.top + ar.height / 2 - 10}px)`
+      nozzle.style.opacity = '1'
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [path])
+  return { listRef, nozzleRef }
+}
+
+export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: string; syncStatus?: SyncStatus }) {
   const { open } = useAiAlerts()
   const alerts = open.length
   const pending = usePendingDeductions().length + alerts
+  const { pathname } = useLocation()
+  const { listRef, nozzleRef } = useNozzle(pathname)
+  // A tela de orçamento tem a placa de preço ao lado do formulário e precisa de mais largura.
+  const wide = pathname === '/' || pathname.startsWith('/orcamento/')
   return (
     <div className="min-h-dvh bg-zinc-50 text-zinc-900 md:flex dark:bg-zinc-950 dark:text-zinc-100">
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-10 flex border-t border-zinc-200 bg-white md:static md:w-52 md:flex-col md:border-t-0 md:border-r md:p-3 dark:border-zinc-800 dark:bg-zinc-900"
+        className="fixed inset-x-0 bottom-0 z-10 flex bg-[#20262c] pb-[env(safe-area-inset-bottom)] text-[#e8ebe6] md:sticky md:inset-x-auto md:top-0 md:h-dvh md:w-54 md:shrink-0 md:flex-col md:px-3 md:pt-5 md:pb-4 dark:bg-[#191d22]"
       >
-        {LINKS.map((l) => (
-          <NavLink
-            key={l.to}
-            to={l.to}
-            end={l.end}
-            aria-label={l.short ? l.label : undefined}
-            className={({ isActive }) =>
-              `flex-1 px-1 py-3 text-center text-xs whitespace-nowrap sm:text-sm md:flex-none md:rounded-lg md:px-2 md:text-left md:text-sm ${isActive ? 'font-semibold text-orange-600' : ''}`
-            }
-          >
-            {l.short ? (
-              <>
-                <span className="md:hidden">{l.short}</span>
-                <span className="hidden md:inline">{l.label}</span>
-              </>
-            ) : (
-              l.label
-            )}
-            {l.to === '/impressoras' && pending > 0 && (
-              <span
-                aria-label={alerts > 0 ? `${pending} item(ns) pendente(s) nas impressoras` : `${pending} impressão(ões) para dar baixa`}
-                className="ml-1 inline-block min-w-4 rounded-full bg-orange-600 px-1 text-center text-[10px] leading-4 font-semibold text-white"
+        <div className="hidden items-center gap-2.5 px-2.5 pb-[22px] text-lg font-bold tracking-tight [font-stretch:118%] md:flex">
+          <LayersMark />
+          PrintHub
+        </div>
+        <ul ref={listRef} className="relative grid w-full list-none grid-flow-col auto-cols-fr gap-0 p-0 md:grid-flow-row md:gap-0.5">
+          <span
+            ref={nozzleRef}
+            aria-hidden="true"
+            style={{ opacity: 0 }}
+            className="pointer-events-none absolute top-0 left-0 h-[3px] w-[22px] rounded-sm bg-orange-300 transition-transform duration-[320ms] ease-[cubic-bezier(.16,1,.3,1)] md:h-5 md:w-1"
+          />
+          {LINKS.map((l) => (
+            <li key={l.to} className="relative">
+              <NavLink
+                to={l.to}
+                end={l.end}
+                aria-label={l.short ? l.label : undefined}
+                className={({ isActive }) =>
+                  `flex flex-col items-center justify-center gap-[3px] px-0.5 pt-[9px] pb-2 text-[11px] whitespace-nowrap transition-colors hover:text-[#e8ebe6] md:flex-row md:justify-start md:gap-3 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-[#e8ebe6] md:bg-white/6' : 'text-[#a9b1b8]'}`
+                }
               >
-                {pending}
-              </span>
-            )}
-          </NavLink>
-        ))}
+                <l.Icon />
+                {l.short ? (
+                  <>
+                    <span className="md:hidden">{l.short}</span>
+                    <span className="hidden md:inline">{l.label}</span>
+                  </>
+                ) : (
+                  l.label
+                )}
+                {l.to === '/impressoras' && pending > 0 && (
+                  <span
+                    aria-label={alerts > 0 ? `${pending} item(ns) pendente(s) nas impressoras` : `${pending} impressão(ões) para dar baixa`}
+                    className="absolute top-1 left-1/2 ml-3 min-w-[18px] rounded-full bg-orange-300 px-[5px] text-center text-[11px] leading-[18px] font-bold text-zinc-950 md:static md:ml-auto"
+                  >
+                    {pending}
+                  </span>
+                )}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
         {syncLabel && (
-          <span role="status" className="hidden text-xs text-zinc-500 md:mt-auto md:block">
+          <span role="status" className="mt-auto hidden items-center gap-2 p-2.5 text-[13px] text-[#a9b1b8] md:flex">
+            <span aria-hidden="true" className={`size-2 rounded-full transition-colors ${DOT[syncStatus]}`} />
             {syncLabel}
           </span>
         )}
       </nav>
-      {syncLabel && (
-        <span
-          role="status"
-          className="fixed top-2 right-2 z-10 rounded-full bg-white/90 px-2 py-0.5 text-xs text-zinc-600 shadow md:hidden dark:bg-zinc-900/90 dark:text-zinc-300"
-        >
-          {syncLabel}
-        </span>
-      )}
-      <main className="mx-auto w-full max-w-3xl p-4 pb-24 md:pb-4">
+      <main className={`mx-auto w-full ${wide ? 'max-w-[1200px]' : 'max-w-3xl'} min-w-0 px-4 pt-[18px] pb-24 md:flex-1 md:px-10 md:py-8`}>
+        {syncLabel && (
+          <p role="status" className="mb-3 flex items-center gap-1.5 text-[13px] text-zinc-500 md:hidden">
+            <span aria-hidden="true" className={`size-[7px] rounded-full transition-colors ${DOT[syncStatus]}`} />
+            {syncLabel}
+          </p>
+        )}
         <Outlet />
       </main>
     </div>

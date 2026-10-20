@@ -39,7 +39,7 @@ beforeEach(async () => {
 
 test('sem orçamentos mostra o aviso de lista vazia', async () => {
   renderScreen()
-  expect(await screen.findByText('Nenhum orçamento ainda.')).toBeInTheDocument()
+  expect(await screen.findByText('Nenhum orçamento ainda. Faça o primeiro na aba Orçamento.')).toBeInTheDocument()
 })
 
 test('lista do mais novo para o mais antigo e filtra pela busca', async () => {

@@ -12,6 +12,8 @@ import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { PrinterControls } from './PrinterControls'
 import { agentPrinter, printerCapabilities } from './printersClient'
+import { ChevronLeftIcon } from '../ui/icons'
+import { EmptyState, SectionTitle, errorCls, h1Cls, listCls, rowCls } from '../ui/layout'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { useAiAlerts } from './useAiAlerts'
 import { usePrintHistory } from './usePrintHistory'
@@ -46,7 +48,7 @@ export function PrinterDetail() {
     return (
       <div className="space-y-2">
         <p>Impressora não encontrada.</p>
-        <Link to="/impressoras" className="text-orange-600 underline">Voltar</Link>
+        <Link to="/impressoras" className="text-orange-700 dark:text-orange-300 underline">Voltar</Link>
       </div>
     )
   }
@@ -56,25 +58,25 @@ export function PrinterDetail() {
   const caps = printerCapabilities(agents, id)
 
   return (
-    <div className="space-y-4">
-      <Link to="/impressoras" className="text-sm text-orange-600 underline">← Impressoras</Link>
+    <div className="space-y-5">
+      <Link to="/impressoras" className="text-sm text-orange-700 dark:text-orange-300 underline inline-flex items-center gap-1"><ChevronLeftIcon size={16} />Impressoras</Link>
       <header className="space-y-1">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="truncate text-xl font-bold">{printer.name}</h1>
-          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>
+          <h1 className={`min-w-0 truncate ${h1Cls}`}>{printer.name}</h1>
+          <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>
         </div>
         <AiBadge state={status?.aiState} score={status?.aiScore ?? null} />
         {status ? (
           <>
             {status.fileName && <div className="truncate text-sm">{status.fileName}</div>}
             {(state === 'printing' || state === 'paused') && (
-              <div className="text-sm text-zinc-500">{Math.round(status.progress * 100)}% · Restam {formatRemaining(status.remainingS)}</div>
+              <div className="num text-sm text-zinc-500">{Math.round(status.progress * 100)}% · Restam {formatRemaining(status.remainingS)}</div>
             )}
-            <div className="flex flex-wrap gap-x-4 text-sm text-zinc-600 dark:text-zinc-300">
+            <div className="num flex flex-wrap gap-x-4 text-sm text-zinc-700 dark:text-zinc-300">
               <span>Bico {formatTemp(status.nozzle, status.nozzleTarget)}</span>
               <span>Mesa {formatTemp(status.bed, status.bedTarget)}</span>
             </div>
-            {status.message && state === 'error' && <p className="text-sm text-red-600">{status.message}</p>}
+            {status.message && state === 'error' && <p className={errorCls}>{status.message}</p>}
             <div className="text-xs text-zinc-500">{formatAgo(status.updatedAt, now)}</div>
           </>
         ) : (
@@ -101,13 +103,13 @@ export function PrinterDetail() {
       <AiAlertHistory alerts={alerts} now={now} />
 
       <section aria-label="Histórico" className="space-y-2">
-        <h2 className="font-semibold">Histórico</h2>
-        {history.length === 0 && <p className="text-sm text-zinc-500">Nenhuma impressão registrada.</p>}
-        <ul className="space-y-1">
+        <SectionTitle>Histórico</SectionTitle>
+        {history.length === 0 && <EmptyState>Nenhuma impressão registrada.</EmptyState>}
+        <ul className={history.length === 0 ? 'hidden' : listCls}>
           {history.map((h) => (
-            <li key={h.id} className="flex flex-wrap justify-between gap-x-3 rounded-lg bg-white p-2 text-sm shadow-sm dark:bg-zinc-900">
+            <li key={h.id} className={`${rowCls} flex flex-wrap justify-between gap-x-3 py-2 text-sm`}>
               <span className="min-w-0 truncate">{h.fileName}</span>
-              <span className="text-zinc-500">
+              <span className="num text-zinc-500">
                 {RESULT_LABELS[h.result]} · {formatDuration(h.startedAt, h.finishedAt)}
                 {h.grams && h.grams.length > 0 ? ` · ${Math.round(h.grams.reduce((a, g) => a + g.grams, 0))} g` : ''}
               </span>

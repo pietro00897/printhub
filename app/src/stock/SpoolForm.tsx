@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Filament, Location, Spool } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { surfaceCls } from '../ui/layout'
 import { createSpools } from './stockService'
 
 const DEFAULT_TARE_G = 200
@@ -36,7 +37,7 @@ export function SpoolForm({
   return (
     <form
       aria-label="Novo rolo"
-      className="grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900"
+      className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
         if (!valid || busy) return

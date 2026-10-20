@@ -78,13 +78,13 @@ function HistoryDeductForm({ entry, locationId, onDone, onBack }: { entry: Print
   return (
     <form
       aria-label="Descontar do estoque"
-      className="space-y-3 rounded-lg border border-orange-300 bg-white p-3 dark:border-orange-700 dark:bg-zinc-900"
+      className="space-y-3 rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900"
       onSubmit={(e) => {
         e.preventDefault()
         if (!busy) void submit()
       }}
     >
-      <h3 className="font-semibold">Descontar do estoque: {entry.fileName}</h3>
+      <h3 className="font-[650]">Descontar do estoque: {entry.fileName}</h3>
       {rows.map((r, i) => {
         const options = r.filamentId ? stock.views.filter((v) => v.spool.status === 'active' && v.spool.filamentId === r.filamentId) : []
         const n = rows.length > 1 ? ` ${i + 1}` : ''
@@ -115,7 +115,7 @@ function HistoryDeductForm({ entry, locationId, onDone, onBack }: { entry: Print
           </fieldset>
         )
       })}
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
       <div className="flex gap-2">
         <button className={buttonCls} disabled={busy}>Descontar</button>
         <button type="button" className={secondaryButtonCls} disabled={busy} onClick={onBack}>Voltar</button>
@@ -176,12 +176,12 @@ export function FinishedPrintsBanner() {
 
   return (
     <section aria-label="Impressões terminadas" className="space-y-2">
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
       {pending.map((h) => {
         const g = totalGrams(h)
         const isOpen = open?.id === h.id
         return (
-          <div key={h.id} className="space-y-2 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+          <div key={h.id} className={`space-y-2 text-sm ${isOpen ? "" : "rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900"}`}>
             <p>
               {nameOf(h.printerId)} terminou {h.fileName} — descontar {g > 0 ? `${Math.round(g)} g ` : ''}do estoque?
             </p>

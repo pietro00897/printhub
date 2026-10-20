@@ -12,8 +12,13 @@ export function parseDurationToHours(text: string): number | undefined {
 export function parseHoursInput(text: string): number | undefined {
   const t = text.trim().toLowerCase().replace(',', '.')
   if (!t) return undefined
-  const hm = /^(\d+)\s*h\s*(\d{1,2})?\s*m?$/.exec(t)
-  if (hm) return Number(hm[1]) + (hm[2] ? Number(hm[2]) / 60 : 0)
+  const hm = /^(\d+)\s*(?:h|horas?)\s*(?:(\d{1,2})\s*(?:m|min|minutos?)?)?$/.exec(t)
+  if (hm) {
+    const min = hm[2] ? Number(hm[2]) : 0
+    return min < 60 ? Number(hm[1]) + min / 60 : undefined
+  }
+  const onlyMin = /^(\d+)\s*(?:m|min|minutos?)$/.exec(t)
+  if (onlyMin) return Number(onlyMin[1]) / 60
   const colon = /^(\d+):(\d{1,2})$/.exec(t)
   if (colon) return Number(colon[1]) + Number(colon[2]) / 60
   const n = Number(t)

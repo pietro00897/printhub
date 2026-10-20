@@ -29,7 +29,7 @@ async function changePassword(password: string) {
 
 function ShellWithSync() {
   const { status } = useSync()
-  return <AppShell syncLabel={SYNC_LABELS[status]} />
+  return <AppShell syncLabel={SYNC_LABELS[status]} syncStatus={status} />
 }
 
 export default function App() {

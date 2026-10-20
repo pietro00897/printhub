@@ -61,8 +61,8 @@ export function AiAlertBanner({
   const countdown = leftS > 0 ? `Pausa automática em ${Math.ceil(leftS / 60)} min` : 'Pausando automaticamente…'
 
   return (
-    <section aria-label="Alerta da IA" className="space-y-2 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-      <h2 className="font-semibold">Possível falha na impressão</h2>
+    <section aria-label="Alerta da IA" className="space-y-2 rounded-xl border border-red-600 bg-red-100 p-4 text-sm text-red-900 dark:border-red-400 dark:bg-red-950 dark:text-red-200">
+      <h2 className="font-[650]">Possível falha na impressão</h2>
       <AlertPhoto path={alert.snapshotPath} alt="Foto do alerta" className="aspect-video w-full rounded-lg" />
       <p>{formatAgo(alert.createdAt, now).replace('há ', 'Detectado há ')} · score {fmtScore(alert.score)}</p>
       {open && autoPauseMin > 0 && <p>{countdown}</p>}

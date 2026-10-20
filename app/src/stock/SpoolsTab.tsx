@@ -5,6 +5,8 @@ import { getDeviceLocation } from '../db/deviceLocation'
 import type { Filament, SpoolStatus } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { buttonCls, inputCls } from '../ui/fields'
+import { PlusIcon } from '../ui/icons'
+import { Chip, EmptyState, Swatch, WeightBar, h2Cls, listCls, rowCls, surfaceCls } from '../ui/layout'
 import { formatG, formatKg } from './format'
 import { SpoolActions } from './SpoolActions'
 import { SpoolForm } from './SpoolForm'
@@ -60,10 +62,13 @@ export function SpoolsTab() {
   const stocked = filaments.filter((f) => byFilament.has(f.id))
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <p className="font-medium">{countLabel(activeViews.length)} · {formatKg(activeTotal)}</p>
-        <button type="button" className={buttonCls} onClick={() => setAdding(true)}>Novo rolo</button>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="num font-medium">{countLabel(activeViews.length)} · {formatKg(activeTotal)}</p>
+        <button type="button" className={buttonCls} onClick={() => setAdding(true)}>
+          <PlusIcon />
+          Novo rolo
+        </button>
       </div>
       {adding && (
         <SpoolForm
@@ -85,42 +90,38 @@ export function SpoolsTab() {
           {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
-      {views.length === 0 && <p className="text-zinc-500">Nenhum rolo cadastrado. Toque em Novo rolo.</p>}
-      {views.length > 0 && shown.length === 0 && <p className="text-zinc-500">Nenhum rolo encontrado com esses filtros.</p>}
+      {views.length === 0 && <EmptyState>Nenhum rolo cadastrado. Toque em Novo rolo.</EmptyState>}
+      {views.length > 0 && shown.length === 0 && <EmptyState>Nenhum rolo encontrado com esses filtros.</EmptyState>}
       {groups.map(({ location, items }) => (
-        <section key={location.id} aria-label={location.name} className="space-y-2">
-          <h2 className="text-sm font-semibold text-zinc-600 dark:text-zinc-300">
-            {location.name} · {countLabel(items.length)} · {formatKg(items.reduce((s, v) => s + v.remainingG, 0))}
+        <section key={location.id} aria-label={location.name} className="space-y-2 pt-2">
+          <h2 className={h2Cls}>
+            {location.name} <span className="num font-normal text-zinc-500">· {countLabel(items.length)} · {formatKg(items.reduce((s, v) => s + v.remainingG, 0))}</span>
           </h2>
-          <ul className="space-y-2">
+          <ul className={listCls}>
             {items.map((v) => {
               const f = filamentById.get(v.spool.filamentId)
               const pct = Math.round(v.pct * 100)
+              const low = v.spool.status === 'active' && isLowStock(v.remainingG, settings)
+              const color = f?.colorHex ?? '#999999'
               return (
-                <li key={v.spool.id} className="rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
-                  <div className="flex items-center gap-3">
-                    <span aria-hidden className="h-5 w-5 shrink-0 rounded-full border border-zinc-300" style={{ background: f?.colorHex ?? '#999999' }} />
-                    <Link to={`/rolo/${v.spool.id}`} className="flex-1">
+                <li key={v.spool.id} className={rowCls}>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <Swatch color={color} />
+                    <Link
+                      to={`/rolo/${v.spool.id}`}
+                      className="-my-1 min-w-0 flex-1 rounded-lg py-1 transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05]"
+                    >
                       <span className="font-medium">{v.spool.code}</span>
-                      {dups.has(v.spool.code) && <span className="ml-2 rounded bg-amber-100 px-1.5 text-xs text-amber-800">código repetido</span>}
+                      {dups.has(v.spool.code) && <span className="ml-2 align-middle"><Chip tone="warn">código repetido</Chip></span>}
                       <span className="ml-2">{f ? filamentLabel(f) : 'Filamento removido'}</span>
                     </Link>
-                    <span className="whitespace-nowrap">{formatG(v.remainingG)}</span>
-                    {v.spool.status === 'active' && isLowStock(v.remainingG, settings) && (
-                      <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-800">estoque baixo</span>
-                    )}
+                    {low && <Chip tone="bad">estoque baixo</Chip>}
+                    <span className="num whitespace-nowrap font-medium">{formatG(v.remainingG)}</span>
                   </div>
-                  <div
-                    role="progressbar"
-                    aria-label={`Restante ${v.spool.code}`}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pct}
-                    className="mt-2 h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700"
-                  >
-                    <div className="h-full bg-orange-500" style={{ width: `${pct}%` }} />
+                  <div className="mt-2">
+                    <WeightBar pct={pct} color={color} low={low} label={`Restante ${v.spool.code}`} />
                   </div>
-                  {v.spool.status === 'active' && <div className="mt-2"><SpoolActions view={v} locations={locations} /></div>}
+                  {v.spool.status === 'active' && <div className="mt-3"><SpoolActions view={v} locations={locations} /></div>}
                 </li>
               )
             })}
@@ -128,23 +129,25 @@ export function SpoolsTab() {
         </section>
       ))}
       {stocked.length > 0 && (
-        <details className="rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
-          <summary className="cursor-pointer text-sm text-zinc-500">Total por filamento</summary>
-          <ul className="mt-2 space-y-1">
+        <details className={`p-4 ${surfaceCls}`}>
+          <summary className="cursor-pointer font-semibold">Total por filamento</summary>
+          <ul className="mt-3 space-y-2">
             {stocked.map((f) => {
               const total = byFilament.get(f.id) ?? 0
               return (
                 <li key={f.id} className="flex items-center gap-3">
-                  <span aria-hidden className="h-4 w-4 shrink-0 rounded-full border border-zinc-300" style={{ background: f.colorHex }} />
+                  <Swatch color={f.colorHex} size={16} />
                   <span className="flex-1">{filamentLabel(f)}</span>
-                  <span>{formatG(total)}</span>
-                  {isLowStock(total, settings) && <span className="rounded bg-amber-100 px-1.5 text-xs text-amber-800">estoque baixo</span>}
+                  <span className="num">{formatG(total)}</span>
+                  {isLowStock(total, settings) && <Chip tone="bad">estoque baixo</Chip>}
                 </li>
               )
             })}
           </ul>
         </details>
       )}
+
+
     </div>
   )
 }

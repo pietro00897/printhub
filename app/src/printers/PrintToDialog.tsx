@@ -98,13 +98,13 @@ export function PrintToDialog(props: {
 
   const sent = jobId !== null
   return (
-    <div role="dialog" aria-label="Imprimir em…" className="space-y-3 rounded-lg border border-orange-300 bg-white p-3 dark:border-orange-700 dark:bg-zinc-900">
-      <h3 className="font-semibold">Imprimir em…</h3>
+    <div role="dialog" aria-label="Imprimir em…" className="space-y-3 rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900">
+      <h3 className="font-[650]">Imprimir em…</h3>
       <p className="truncate text-sm text-zinc-500">{fileName}</p>
       {profiles === undefined ? (
         <p>Carregando…</p>
       ) : eligible.length === 0 ? (
-        <p role="status" className="text-sm text-amber-700">Nenhuma impressora online e livre com envio de arquivos.</p>
+        <p role="status" className="text-sm text-amber-900 dark:text-amber-200">Nenhuma impressora online e livre com envio de arquivos.</p>
       ) : (
         <>
           <label className="block space-y-1">
@@ -130,11 +130,11 @@ export function PrintToDialog(props: {
             ))}
         </>
       )}
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
       {sent && (!job || job.status === 'queued' || job.status === 'running') && <p role="status" className="text-sm text-zinc-500">Enviando para a impressora…</p>}
-      {job?.status === 'done' && <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">Impressão iniciada.</p>}
+      {job?.status === 'done' && <p role="status" className="text-sm text-green-800 dark:text-green-300">Impressão iniciada.</p>}
       {(job?.status === 'failed' || job?.status === 'cancelled') && (
-        <p role="alert" className="text-sm text-red-600">Falhou{job.error ? `: ${job.error}` : ''}</p>
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">Falhou{job.error ? `: ${job.error}` : ''}</p>
       )}
       <div className="flex gap-2">
         {!sent && <button type="button" className={buttonCls} disabled={!selected || busy} onClick={() => void confirm()}>Imprimir</button>}
