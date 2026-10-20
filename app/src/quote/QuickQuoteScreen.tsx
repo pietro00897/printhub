@@ -14,6 +14,7 @@ import { mergeResult, newMarketSearch, searchMarket } from '../market/marketClie
 import { projectFromQuote } from '../project/record'
 import { MarketPanel } from './MarketPanel'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
+import { flashSavedOnNextMount } from './motion'
 import { QuoteActions } from './QuoteActions'
 import { openPdf, saveQuote, shareOnWhatsApp } from './quoteService'
 import { duplicateQuote } from './record'
@@ -42,7 +43,10 @@ export function QuickQuoteScreen() {
 
   const after = (q: Quote) => {
     void requestSync()
-    if (q.id !== id) navigate(`/orcamento/${q.id}`, { replace: true })
+    if (q.id !== id) {
+      flashSavedOnNextMount()
+      navigate(`/orcamento/${q.id}`, { replace: true })
+    }
   }
 
   const projectAction = (q: Quote | undefined, persist: () => Promise<Quote>) => {
@@ -64,39 +68,45 @@ export function QuickQuoteScreen() {
       key={existing ? `${existing.id}:${existing.status}` : 'new'}
       ctx={ctx}
       initial={existing}
-      footer={({ form, breakdown, frozen }) => {
+      onDuplicate={async () => {
+        if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
+      }}
+      footer={({ form, breakdown }) => {
+        if (!breakdown) return null
+        return (
+          <MarketPanel
+            defaultKeywords={form.description}
+            priceCents={breakdown.finalPriceCents}
+            online={online}
+            search={(k) => searchMarket(k, (name, options) => supabase.functions.invoke(name, { body: options.body as Record<string, unknown> }), online)}
+            agents={agents}
+            onResults={(k, r) => {
+              const search = newMarketSearch(k, r, existing?.id ?? draftId)
+              lastSearch.current = { id: search.id, saved: repo.marketSearches.save(search) }
+            }}
+            onSourceResult={(_k, result) => {
+              const last = lastSearch.current
+              if (!last) return
+              void last.saved.then(() => repo.marketSearches.update(last.id, (cur) => ({ ...cur, results: mergeResult(cur.results, result) })))
+            }}
+          />
+        )
+      }}
+      actions={({ form, breakdown, frozen }) => {
         if (!breakdown) return null
         const persist = () => (frozen && existing ? Promise.resolve(existing) : saveQuote({ ...form, id: form.id ?? draftId }, ctx, breakdown, existing))
         return (
-          <>
-            <MarketPanel
-              defaultKeywords={form.description}
-              priceCents={breakdown.finalPriceCents}
-              online={online}
-              search={(k) => searchMarket(k, (name, options) => supabase.functions.invoke(name, { body: options.body as Record<string, unknown> }), online)}
-              agents={agents}
-              onResults={(k, r) => {
-                const search = newMarketSearch(k, r, existing?.id ?? draftId)
-                lastSearch.current = { id: search.id, saved: repo.marketSearches.save(search) }
-              }}
-              onSourceResult={(_k, result) => {
-                const last = lastSearch.current
-                if (!last) return
-                void last.saved.then(() => repo.marketSearches.update(last.id, (cur) => ({ ...cur, results: mergeResult(cur.results, result) })))
-              }}
-            />
-            <QuoteActions
-              online={online}
-              frozen={frozen}
-              onSave={async () => after(await persist())}
-              onWhatsApp={async () => after(await shareOnWhatsApp(await persist(), ctx.settings, userId, online))}
-              onPdf={async () => after(await openPdf(await persist(), ctx.settings, userId))}
-              project={projectAction(existing, persist)}
-              onDuplicate={async () => {
-                if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
-              }}
-            />
-          </>
+          <QuoteActions
+            online={online}
+            frozen={frozen}
+            onSave={async () => after(await persist())}
+            onWhatsApp={async () => after(await shareOnWhatsApp(await persist(), ctx.settings, userId, online))}
+            onPdf={async () => after(await openPdf(await persist(), ctx.settings, userId))}
+            project={projectAction(existing, persist)}
+            onDuplicate={async () => {
+              if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
+            }}
+          />
         )
       }}
     />

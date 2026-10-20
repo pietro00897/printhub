@@ -18,26 +18,26 @@ test('sem rolos não mostra nada de estoque', async () => {
   render(<MaterialsEditor materials={[{ filamentId: fil, grams: 50 }]} filaments={SEED_FILAMENTS} onChange={noop} />)
   await screen.findByLabelText('Gramas 1')
   await new Promise((r) => setTimeout(r, 30))
-  expect(screen.queryByText(/em estoque/)).toBeNull()
+  expect(screen.getByText('Sem rolo no estoque')).toBeInTheDocument()
 })
 
 test('mostra o estoque do filamento sem aviso quando basta', async () => {
   await createSpools({ filamentId: fil, locationId: 'seed-location-casa-a', initialNetG: 640, tareG: 200 })
   render(<MaterialsEditor materials={[{ filamentId: fil, grams: 100 }]} filaments={SEED_FILAMENTS} quantity={2} onChange={noop} />)
-  expect(await screen.findByText(/em estoque: 640 g/)).toBeInTheDocument()
-  expect(screen.queryByText('estoque insuficiente')).toBeNull()
+  expect(await screen.findByText(/640 g no estoque/)).toBeInTheDocument()
+  expect(screen.queryByText(/não dá para esta peça/)).toBeNull()
 })
 
 test('avisa quando gramas x quantidade passam do estoque', async () => {
   await createSpools({ filamentId: fil, locationId: 'seed-location-casa-a', initialNetG: 640, tareG: 200 })
   render(<MaterialsEditor materials={[{ filamentId: fil, grams: 400 }]} filaments={SEED_FILAMENTS} quantity={2} onChange={noop} />)
-  expect(await screen.findByText('estoque insuficiente')).toBeInTheDocument()
+  expect(await screen.findByText(/não dá para esta peça/)).toBeInTheDocument()
 })
 
-test('filamento com rolos, mas nenhum ativo, mostra 0 g e estoque insuficiente', async () => {
+test('filamento com rolos, mas nenhum ativo, mostra 0 g e que não dá para a peça', async () => {
   const [s] = await createSpools({ filamentId: fil, locationId: 'seed-location-casa-a', initialNetG: 640, tareG: 200 })
   await setSpoolStatus(s.id, 'empty')
   render(<MaterialsEditor materials={[{ filamentId: fil, grams: 10 }]} filaments={SEED_FILAMENTS} onChange={noop} />)
-  expect(await screen.findByText(/em estoque: 0 g/)).toBeInTheDocument()
-  expect(screen.getByText('estoque insuficiente')).toBeInTheDocument()
+  expect(await screen.findByText(/0 g no estoque/)).toBeInTheDocument()
+  expect(screen.getByText(/não dá para esta peça/)).toBeInTheDocument()
 })

@@ -5,6 +5,8 @@ import { formatBRL } from '../domain/money'
 import { PART_STATUS_LABELS, type FileRef, type Part, type PartStatus, type Project, type ProjectBreakdown } from '../domain/types'
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { PlusIcon } from '../ui/icons'
+import { EmptyState, SectionTitle, listCls, noticeCls, rowCls } from '../ui/layout'
 import { partDeductions, revertPart } from '../stock/stockService'
 import { formatG } from '../stock/format'
 import { DeductDialog } from './DeductDialog'
@@ -46,9 +48,9 @@ export function PartsList(props: {
   const patch = (id: string, p: Partial<Part>) => setParts((all) => all.map((x) => (x.id === id ? { ...x, ...p } : x)))
 
   return (
-    <section aria-label="Peças" className="space-y-2">
-      <div className="flex items-center justify-between">
-        <h2 className="font-semibold">Peças</h2>
+    <section aria-label="Peças" className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <SectionTitle>Peças</SectionTitle>
         <button
           type="button"
           className={secondaryButtonCls}
@@ -58,14 +60,16 @@ export function PartsList(props: {
             setEditing(part.id)
           }}
         >
+          <PlusIcon />
           Adicionar peça
         </button>
       </div>
-      <ul className="space-y-2">
+      {parts.length === 0 && <EmptyState>Nenhuma peça ainda. Use Adicionar peça para começar.</EmptyState>}
+      <ul className={parts.length === 0 ? 'hidden' : listCls}>
         {parts.map((part) => {
           if (editing === part.id) {
             return (
-              <li key={part.id}>
+              <li key={part.id} className="[&>form]:rounded-none [&>form]:border-0">
                 <PartForm
                   part={part}
                   ctx={ctx}
@@ -85,14 +89,14 @@ export function PartsList(props: {
           const cost = props.breakdown?.parts.find((x) => x.partId === part.id)?.costCents
           const printer = ctx.printers.find((p) => p.id === part.printerId)
           return (
-            <li key={part.id} className="space-y-2 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
+            <li key={part.id} className={`${rowCls} space-y-2`}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="font-medium">{part.name}</span>
                 <span className="text-sm text-zinc-500">{printer?.name ?? 'Sem impressora'}</span>
-                <span className="text-sm">{formatHours(part.printHours)}</span>
-                <span className="text-sm">{partGrams(part)} g</span>
-                <span className="text-sm">×{part.quantity}{part.reprints > 0 ? ` (+${part.reprints})` : ''}</span>
-                {cost !== undefined && <span className="ml-auto font-semibold">{formatBRL(cost)}</span>}
+                <span className="num text-sm">{formatHours(part.printHours)}</span>
+                <span className="num text-sm">{partGrams(part)} g</span>
+                <span className="num text-sm">×{part.quantity}{part.reprints > 0 ? ` (+${part.reprints})` : ''}</span>
+                {cost !== undefined && <span className="num ml-auto text-lg font-semibold">{formatBRL(cost)}</span>}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select
@@ -158,7 +162,7 @@ export function PartsList(props: {
         })}
       </ul>
       {reverting && (
-        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+        <div role="status" className={`flex flex-wrap items-center gap-2 ${noticeCls}`}>
           <span>Estornar o desconto do estoque ({formatG(reverting.grams)})?</span>
           <button
             type="button"
