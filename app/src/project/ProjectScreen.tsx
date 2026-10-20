@@ -8,6 +8,7 @@ import { PROJECT_STATUS_LABELS, FROZEN_PROJECT_STATUSES, type Project, type Proj
 import { removeProjectFiles } from '../files/fileStore'
 import { useQuoteContext } from '../quote/useQuoteContext'
 import { Field, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { PageHeader, errorCls, noticeCls } from '../ui/layout'
 import { FilesGallery, type PartUpload } from './FilesGallery'
 import { PartsList } from './PartsList'
 import { ProjectSummary } from './ProjectSummary'
@@ -62,10 +63,10 @@ export function ProjectScreen() {
   const breakdown = projectBreakdown(project, ctx)
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-xl font-bold">{project.name || 'Sem nome'}</h1>
+    <div className="space-y-5">
+      <PageHeader title={project.name || 'Sem nome'} />
 
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
         <BlurText key={`name-${project.id}`} label="Nome" value={project.name} onCommit={(name) => void save((cur) => ({ ...cur, name }))} />
         <BlurText key={`customer-${project.id}`} label="Cliente" value={project.customer} onCommit={(customer) => void save((cur) => ({ ...cur, customer }))} />
         <Field label="Status">
@@ -94,11 +95,11 @@ export function ProjectScreen() {
       </div>
 
       {freezeError && (
-        <p role="alert" className="text-sm text-red-600">Não foi possível congelar: confira o canal de venda e a comissão em Config.</p>
+        <p role="alert" className={errorCls}>Não foi possível congelar: confira o canal de venda e a comissão em Config.</p>
       )}
 
       {frozen && (
-        <div role="status" className="rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+        <div role="status" className={noticeCls}>
           Projeto {PROJECT_STATUS_LABELS[project.status].toLowerCase()}: valores congelados. Mude o status para editar.
         </div>
       )}
@@ -119,7 +120,7 @@ export function ProjectScreen() {
 
       <FilesGallery project={project} deviceId={deviceId} disabled={frozen} ctx={ctx} partUpload={partUpload} onChange={save} />
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-zinc-300 pt-5 dark:border-zinc-700">
         {project.quoteId && (
           <Link to={`/orcamento/${project.quoteId}`} className={secondaryButtonCls}>Abrir orçamento de origem</Link>
         )}

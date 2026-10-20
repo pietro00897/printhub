@@ -2,14 +2,16 @@ import { useState, type ReactNode } from 'react'
 import { parseBRL } from '../domain/money'
 
 export const inputCls =
-  'w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base dark:border-zinc-700 dark:bg-zinc-900'
-export const buttonCls = 'rounded-lg bg-orange-600 px-4 py-2 font-medium text-white disabled:opacity-40'
-export const secondaryButtonCls = 'rounded-lg border border-zinc-300 px-4 py-2 disabled:opacity-40 dark:border-zinc-700'
+  'min-h-[42px] w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-zinc-500/70 hover:border-zinc-400 focus:border-orange-600 focus:ring-[3px] focus:ring-orange-300/30 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:focus:border-orange-300'
+export const buttonCls =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-orange-300 px-4 py-2 font-semibold text-zinc-950 transition-[background-color,transform] duration-150 hover:bg-[#e8be62] active:translate-y-px disabled:opacity-40'
+export const secondaryButtonCls =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-zinc-300 px-4 py-2 font-semibold transition-[background-color,border-color,transform] duration-150 hover:border-zinc-400 hover:bg-zinc-900/5 active:translate-y-px disabled:opacity-40 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:bg-white/5'
 
 export function Field({ label, highlight, children }: { label: string; highlight?: boolean; children: ReactNode }) {
   return (
     <label className={`block space-y-1 ${highlight ? 'rounded-lg p-1 ring-2 ring-amber-400' : ''}`}>
-      <span className="text-sm text-zinc-500">{label}</span>
+      <span className="text-[13px] font-medium text-zinc-500">{label}</span>
       {children}
     </label>
   )

@@ -23,5 +23,5 @@ test('STL na peça abre o painel de fatiamento sem alterar a peça', async () =>
   render(<PartForm part={newPart(ctx)} ctx={ctx} onSave={() => {}} onCancel={() => {}} onAttachOutput={async () => {}} />)
   await userEvent.upload(screen.getByLabelText('Arquivo fatiado'), new File(['solid'], 'peca.stl'))
   expect(await screen.findByRole('button', { name: 'Fatiar' })).toBeEnabled()
-  expect(screen.getByLabelText('Tempo de impressão')).toHaveValue('')
+  expect(screen.getByLabelText(/Tempo de impressão/)).toHaveValue('')
 })

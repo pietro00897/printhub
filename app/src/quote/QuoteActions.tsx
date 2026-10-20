@@ -1,17 +1,48 @@
-import { useState } from 'react'
-import { buttonCls, secondaryButtonCls } from '../ui/fields'
+import { useEffect, useRef, useState } from 'react'
+import { FileIcon, WhatsAppIcon } from '../ui/icons'
+import { buttonCls } from '../ui/fields'
+import { canAnimate, EASE_OUT, flashUntil, prefersReducedMotion } from './motion'
 
 type Handler = () => Promise<void>
+
+const SAVED_MS = 1800
+
+// As ações moram dentro da placa grafite de preço, então os botões são escuros nos dois temas.
+const secondaryCls =
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-[#46505A] px-3.5 py-2.5 font-semibold text-[#EEF0EC] transition-[background-color,border-color,transform] duration-150 hover:border-[#A9B1B8] hover:bg-white/6 focus-visible:outline-[#E0B04F] active:translate-y-px disabled:opacity-45'
+
+function SavedCheck() {
+  const path = useRef<SVGPathElement>(null)
+  useEffect(() => {
+    if (!canAnimate() || prefersReducedMotion()) return
+    path.current?.animate([{ strokeDashoffset: 20 }, { strokeDashoffset: 0 }], { duration: 350, easing: EASE_OUT, fill: 'backwards' })
+  }, [])
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path ref={path} d="m5 12.5 4.5 4.5L19 7.5" strokeDasharray="20" />
+    </svg>
+  )
+}
 
 export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: Handler; onWhatsApp: Handler; onPdf: Handler; onDuplicate: Handler; project?: { label: string; onClick: Handler } }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(() => Date.now() < flashUntil())
 
-  const run = (fn: Handler) => async () => {
+  useEffect(() => {
+    if (!saved) return
+    const remaining = flashUntil() - Date.now()
+    const wait = remaining > 0 ? remaining : SAVED_MS
+    const timer = setTimeout(() => setSaved(false), wait)
+    return () => clearTimeout(timer)
+  }, [saved])
+
+  const run = (fn: Handler, afterOk?: () => void) => async () => {
     setBusy(true)
     setError(null)
     try {
       await fn()
+      afterOk?.()
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Algo deu errado.')
     } finally {
@@ -21,22 +52,42 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonCls} disabled={busy} onClick={run(props.onWhatsApp)}>Enviar WhatsApp</button>
-        <button type="button" className={secondaryButtonCls} disabled={busy || !props.online} onClick={run(props.onPdf)}>PDF</button>
+      <div className="grid grid-cols-2 gap-2.5">
+        <button type="button" className={`${buttonCls} col-span-2`} disabled={busy} onClick={run(props.onWhatsApp)}>
+          <WhatsAppIcon />
+          Enviar WhatsApp
+        </button>
+        <button type="button" className={secondaryCls} disabled={busy || !props.online} onClick={run(props.onPdf)}>
+          <FileIcon size={17} />
+          PDF
+        </button>
         {props.frozen ? (
-          <button type="button" className={secondaryButtonCls} disabled={busy} onClick={run(props.onDuplicate)}>Duplicar</button>
+          <button type="button" className={secondaryCls} disabled={busy} onClick={run(props.onDuplicate)}>Duplicar</button>
         ) : (
-          <button type="button" className={secondaryButtonCls} disabled={busy} onClick={run(props.onSave)}>Salvar</button>
+          <button
+            type="button"
+            className={`${secondaryCls} ${saved ? 'border-[#2F7D4F] text-[#9FDDB7]' : ''}`}
+            disabled={busy}
+            onClick={run(props.onSave, () => setSaved(true))}
+          >
+            {saved ? (
+              <>
+                <SavedCheck />
+                Salvo
+              </>
+            ) : (
+              'Salvar'
+            )}
+          </button>
         )}
         {props.project && (
-          <button type="button" className={secondaryButtonCls} disabled={busy} onClick={run(props.project.onClick)}>{props.project.label}</button>
+          <button type="button" className={`${secondaryCls} col-span-2`} disabled={busy} onClick={run(props.project.onClick)}>{props.project.label}</button>
         )}
       </div>
       {!props.online && (
-        <p className="text-xs text-zinc-500">Offline: o WhatsApp vai só com o texto. PDF e link ficam para quando houver internet.</p>
+        <p className="text-xs text-[#A9B1B8]">Offline: o WhatsApp vai só com o texto. PDF e link ficam para quando houver internet.</p>
       )}
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-[#F2867B]">{error}</p>}
     </div>
   )
 }

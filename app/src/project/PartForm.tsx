@@ -7,7 +7,9 @@ import { PARSE_WARNING_LABELS } from '../parser/types'
 import type { QuoteContext } from '../quote/form'
 import { MaterialsEditor } from '../quote/MaterialsEditor'
 import { ConnectedSlicePanel } from '../slice/SlicePanel'
+import { DurationInput } from '../ui/DurationInput'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { errorCls, noticeCls, surfaceCls } from '../ui/layout'
 import { partFromParsed } from './record'
 
 export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectId }: {
@@ -58,14 +60,14 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
   return (
     <form
       aria-label="Peça"
-      className="space-y-3 rounded-xl bg-white p-4 shadow-sm dark:bg-zinc-900"
+      className={`space-y-4 p-4 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
         if (hoursInvalid) return
         onSave({ ...draft, printHours: parseHoursInput(hoursText) ?? 0 })
       }}
     >
-      <label className="block cursor-pointer rounded-xl border-2 border-dashed border-zinc-300 p-3 text-center text-sm dark:border-zinc-700">
+      <label className="block cursor-pointer rounded-xl border-[1.5px] border-dashed border-zinc-400 p-3 text-center text-sm text-zinc-500 transition-colors duration-150 hover:border-orange-600 hover:bg-orange-600/5 focus-within:border-orange-600 dark:border-zinc-600 dark:hover:border-orange-300">
         Preencher com arquivo fatiado (.gcode, .3mf, .gx) ou .stl para fatiar
         <input
           type="file"
@@ -79,9 +81,9 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
           }}
         />
       </label>
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className={errorCls}>{error}</p>}
       {warnings.length > 0 && (
-        <ul className="text-sm text-amber-700">
+        <ul className={noticeCls}>
           {warnings.map((w) => <li key={w}>{PARSE_WARNING_LABELS[w] ?? w}</li>)}
         </ul>
       )}
@@ -95,15 +97,14 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
           printContext={projectId ? { projectId, partId: part.id } : undefined}
         />
       )}
-      <div className="grid gap-3 md:grid-cols-2">
+      <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
         <TextInput label="Nome da peça" value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
         <Field label="Impressora">
           <select className={inputCls} value={draft.printerId} onChange={(e) => setDraft({ ...draft, printerId: e.target.value })}>
             {ctx.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
-        <TextInput label="Tempo de impressão" placeholder="4h20" value={hoursText} onChange={setHoursText} />
-        {hoursInvalid && <p role="alert" className="text-sm text-red-600 md:col-span-2">Tempo inválido. Ex.: 2h30</p>}
+        <DurationInput value={hoursText} onChange={setHoursText} />
         <NumberInput label="Quantidade" value={draft.quantity} onChange={(n) => setDraft({ ...draft, quantity: Math.round(n) })} />
         <NumberInput label="Reimpressões" value={draft.reprints} onChange={(n) => setDraft({ ...draft, reprints: Math.max(0, Math.round(n)) })} />
       </div>

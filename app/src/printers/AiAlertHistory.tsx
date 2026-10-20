@@ -1,3 +1,4 @@
+import { EmptyState, SectionTitle, listCls, rowCls } from '../ui/layout'
 import type { AiAlert, AiAlertStatus } from '../domain/types'
 import { AlertPhoto } from './AiAlertBanner'
 import { formatAgo } from './format'
@@ -15,11 +16,11 @@ const BY_LABELS = { app: 'no app', ntfy: 'pelo ntfy', agent: 'pelo agente' } as 
 export function AiAlertHistory({ alerts, now }: { alerts: AiAlert[]; now: number }) {
   return (
     <section aria-label="Alertas da IA" className="space-y-2">
-      <h2 className="font-semibold">Alertas da IA</h2>
-      {alerts.length === 0 && <p className="text-sm text-zinc-500">Nenhum alerta.</p>}
-      <ul className="space-y-1">
+      <SectionTitle>Alertas da IA</SectionTitle>
+      {alerts.length === 0 && <EmptyState>Nenhum alerta.</EmptyState>}
+      <ul className={alerts.length === 0 ? 'hidden' : listCls}>
         {alerts.map((a) => (
-          <li key={a.id} className="flex items-center gap-3 rounded-lg bg-white p-2 text-sm shadow-sm dark:bg-zinc-900">
+          <li key={a.id} className={`${rowCls} flex items-center gap-3 py-2 text-sm`}>
             <AlertPhoto path={a.snapshotPath} alt="Miniatura do alerta" className="h-12 w-16 shrink-0 rounded" />
             <div className="min-w-0">
               <div>

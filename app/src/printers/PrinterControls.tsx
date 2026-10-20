@@ -5,6 +5,7 @@ import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { effectiveState } from './effectiveState'
 import { sendCommand } from './printersClient'
 import { useNow } from './useNow'
+import { SectionTitle } from '../ui/layout'
 
 export const MAX_NOZZLE = 300
 export const MAX_BED = 120
@@ -24,9 +25,9 @@ function JobState({ jobId, label }: { jobId: string; label: string }) {
   if (!job || job.status === 'queued' || job.status === 'running') {
     return <p role="status" className="text-sm text-zinc-500">{label}: enviando…</p>
   }
-  if (job.status === 'done') return <p role="status" className="text-sm text-emerald-700 dark:text-emerald-400">{label}: feito</p>
+  if (job.status === 'done') return <p role="status" className="text-sm text-green-800 dark:text-green-300">{label}: feito</p>
   return (
-    <p role="alert" className="text-sm text-red-600">
+    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
       {label}: falhou{job.error ? ` (${job.error})` : job.status === 'cancelled' ? ' (cancelado)' : ''}
     </p>
   )
@@ -84,7 +85,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
 
   return (
     <section aria-label="Controles" className="space-y-3">
-      <h2 className="font-semibold">Controles</h2>
+      <SectionTitle>Controles</SectionTitle>
 
       {has('pause') && (
         <div className="flex flex-wrap gap-2">
@@ -124,7 +125,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
               </div>
             )
           })}
-          {tempError && <p role="alert" className="text-sm text-red-600">{tempError}</p>}
+          {tempError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{tempError}</p>}
         </div>
       )}
 
@@ -142,10 +143,10 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
       )}
 
       {(has('jog') || has('home')) && (
-        <details className="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+        <details className="border-t border-zinc-300 pt-3 dark:border-zinc-700">
           <summary className="cursor-pointer font-medium">Mover eixos</summary>
           <div className="mt-3 space-y-3">
-            <p className="text-sm text-amber-700 dark:text-amber-400">Confira que a mesa está livre.</p>
+            <p className="text-sm text-amber-900 dark:text-amber-200">Confira que a mesa está livre.</p>
             {motionLocked && (
               <p className="text-sm text-zinc-500">
                 {state === 'offline' ? 'Impressora sem resposta.' : 'Indisponível durante a impressão.'}
@@ -208,7 +209,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
       )}
 
       {pending && (
-        <div role="alertdialog" aria-label="Confirmar comando" className="space-y-2 rounded-lg border border-orange-300 bg-white p-3 dark:border-orange-700 dark:bg-zinc-900">
+        <div role="alertdialog" aria-label="Confirmar comando" className="space-y-2 rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900">
           <p>{pending.message}</p>
           <div className="flex gap-2">
             <button
@@ -227,7 +228,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
         </div>
       )}
 
-      {sendError && <p role="alert" className="text-sm text-red-600">{sendError}</p>}
+      {sendError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{sendError}</p>}
       {last && <JobState key={last.jobId} jobId={last.jobId} label={last.label} />}
     </section>
   )

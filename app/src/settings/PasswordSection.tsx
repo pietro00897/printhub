@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Field, buttonCls, inputCls } from '../ui/fields'
+import { SectionTitle } from '../ui/layout'
 
 export function PasswordSection({ changePassword }: { changePassword: (password: string) => Promise<void> }) {
   const [password, setPassword] = useState('')
@@ -11,8 +12,8 @@ export function PasswordSection({ changePassword }: { changePassword: (password:
   const canSave = password.length >= 8 && password === confirm && !busy
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-bold">Trocar senha</h2>
+    <section className="space-y-4 border-t border-zinc-300 pt-8 dark:border-zinc-700">
+      <SectionTitle>Trocar senha</SectionTitle>
       <form
         className="space-y-3"
         onSubmit={async (e) => {
@@ -38,9 +39,9 @@ export function PasswordSection({ changePassword }: { changePassword: (password:
         <Field label="Repita a nova senha">
           <input type="password" autoComplete="new-password" className={inputCls} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
         </Field>
-        {tooShort && <p className="text-sm text-amber-600">Use pelo menos 8 caracteres.</p>}
-        {mismatch && <p className="text-sm text-amber-600">As senhas não conferem.</p>}
-        {msg && <p role="status" className={`text-sm ${msg.ok ? 'text-green-600' : 'text-red-600'}`}>{msg.text}</p>}
+        {tooShort && <p className="text-sm text-amber-900 dark:text-amber-200">Use pelo menos 8 caracteres.</p>}
+        {mismatch && <p className="text-sm text-amber-900 dark:text-amber-200">As senhas não conferem.</p>}
+        {msg && <p role="status" className={`text-sm ${msg.ok ? 'text-green-800 dark:text-green-300' : 'text-red-700 dark:text-red-400'}`}>{msg.text}</p>}
         <button className={buttonCls} disabled={!canSave}>Trocar senha</button>
       </form>
     </section>

@@ -3,6 +3,7 @@ import { repos } from '../db/repo'
 import { db } from '../db/db'
 import type { Location } from '../domain/types'
 import { Field, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { dialogCls, noticeCls } from '../ui/layout'
 import { formatG } from './format'
 import { netFromGross, spoolRemaining, type SpoolView } from './stock'
 import { consumeSpool, moveSpool, setSpoolStatus, weighSpool } from './stockService'
@@ -25,7 +26,7 @@ function WeighDialog({ view, onDone }: { view: SpoolView; onDone: () => void }) 
   return (
     <form
       aria-label="Pesar"
-      className="grid gap-3 rounded-lg border border-zinc-200 p-3 sm:grid-cols-2 dark:border-zinc-700"
+      className={`grid gap-x-4 gap-y-3 p-4 sm:grid-cols-2 ${dialogCls}`}
       onSubmit={(e) => {
         e.preventDefault()
         if (grossG === null || tareG === null || grossG < 0 || tareG < 0) return
@@ -58,7 +59,7 @@ function ConsumeDialog({ view, onDone }: { view: SpoolView; onDone: () => void }
   return (
     <form
       aria-label="Consumir"
-      className="grid gap-3 rounded-lg border border-zinc-200 p-3 sm:grid-cols-2 dark:border-zinc-700"
+      className={`grid gap-x-4 gap-y-3 p-4 sm:grid-cols-2 ${dialogCls}`}
       onSubmit={(e) => {
         e.preventDefault()
         if (g === null || g <= 0) return
@@ -84,7 +85,7 @@ function MoveDialog({ view, locations, onDone }: { view: SpoolView; locations: L
   const isTransit = (l: Location) => l.id === 'seed-location-transito' || l.name === 'Em trânsito'
   const ordered = [...places.filter(isTransit), ...places.filter((l) => !isTransit(l))]
   return (
-    <div role="group" aria-label="Mover para" className="flex flex-wrap gap-2 rounded-lg border border-zinc-200 p-3 dark:border-zinc-700">
+    <div role="group" aria-label="Mover para" className={`flex flex-wrap gap-2 p-3 ${dialogCls}`}>
       {ordered.map((l) => (
         <button
           key={l.id}
@@ -125,7 +126,7 @@ export function SpoolActions({ view, locations }: { view: SpoolView; locations: 
       {dialog === 'consume' && <ConsumeDialog view={view} onDone={() => void finish(true)()} />}
       {dialog === 'move' && <MoveDialog view={view} locations={locations} onDone={() => void finish(false)()} />}
       {emptyPrompt && (
-        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <div role="alert" className={`flex flex-wrap items-center gap-2 ${noticeCls}`}>
           <span>Rolo acabou?</span>
           <button
             type="button"

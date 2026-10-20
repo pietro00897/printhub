@@ -14,7 +14,7 @@ const norm = (s: string | null) => (s ?? '').replace(/\s/g, ' ')
 test('preço é recalculado ao digitar', async () => {
   render(<QuickQuoteEditor ctx={ctx} />)
   await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
-  await userEvent.type(screen.getByLabelText('Tempo de impressão'), '5h')
+  await userEvent.type(screen.getByLabelText(/^Tempo de impressão/), '5h')
   // AD5X: 1000 + 54 + 550 = 1604 × 1,1 = 1764,4 + 200 = 1964,4 × 1,6 = 3143,04
   expect(norm(screen.getByTestId('stat-Preço sugerido').textContent)).toBe('R$ 31,43')
   expect(screen.queryByRole('alert')).toBeNull()
@@ -69,12 +69,12 @@ test('arquivo sem metadados mostra o aviso de tempo não encontrado', async () =
 test('focar e sair do preço final não fixa o preço', async () => {
   render(<QuickQuoteEditor ctx={ctx} />)
   await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
-  await userEvent.type(screen.getByLabelText('Tempo de impressão'), '5h')
+  await userEvent.type(screen.getByLabelText(/^Tempo de impressão/), '5h')
   await userEvent.click(screen.getByLabelText('Preço final'))
   await userEvent.tab()
   await userEvent.type(screen.getByLabelText('Gramas 1'), '0')
   const suggested = norm(screen.getByTestId('stat-Preço sugerido').textContent)
   expect(suggested).not.toBe('R$ 31,43')
   expect((screen.getByLabelText('Preço final') as HTMLInputElement).value).toBe(suggested.replace('R$ ', ''))
-  expect(screen.queryByRole('button', { name: 'Usar preço sugerido' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Voltar ao preço sugerido' })).toBeNull()
 })

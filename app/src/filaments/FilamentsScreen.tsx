@@ -5,6 +5,8 @@ import { newId } from '../domain/ids'
 import { formatBRL, pricePerKgCents } from '../domain/money'
 import type { Filament } from '../domain/types'
 import { filamentLabel } from '../quote/form'
+import { PlusIcon } from '../ui/icons'
+import { EmptyState, PageHeader, Swatch, listCls, rowCls, surfaceCls } from '../ui/layout'
 import { Field, MoneyInput, NumberInput, TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
 
 const blank = (): Filament => ({
@@ -17,7 +19,7 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
   return (
     <form
       aria-label="Filamento"
-      className="grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900"
+      className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
         void onSave(f)
@@ -27,7 +29,7 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
       <TextInput label="Tipo" value={f.type} onChange={(type) => setF({ ...f, type })} />
       <TextInput label="Cor" value={f.colorName} onChange={(colorName) => setF({ ...f, colorName })} />
       <Field label="Cor (amostra)">
-        <input type="color" className="h-10 w-full" value={f.colorHex} onChange={(e) => setF({ ...f, colorHex: e.target.value })} />
+        <input type="color" className="h-[42px] w-full cursor-pointer rounded-lg border border-zinc-300 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900" value={f.colorHex} onChange={(e) => setF({ ...f, colorHex: e.target.value })} />
       </Field>
       <MoneyInput label="Preço pago" cents={f.pricePaidCents} onChange={(pricePaidCents) => setF({ ...f, pricePaidCents })} />
       <NumberInput label="Peso do rolo (g)" value={f.spoolWeightG} onChange={(spoolWeightG) => setF({ ...f, spoolWeightG })} />
@@ -44,13 +46,17 @@ export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {
   const [editing, setEditing] = useState<Filament | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const archived = filaments.filter((f) => f.archived)
+  const active = filaments.filter((f) => !f.archived)
+  const newButton = (
+    <button type="button" className={buttonCls} onClick={() => setEditing(blank())}>
+      <PlusIcon />
+      Novo filamento
+    </button>
+  )
 
   return (
-    <div className="space-y-3">
-      <div className={`flex items-center ${embedded ? 'justify-end' : 'justify-between'}`}>
-        {!embedded && <h1 className="text-xl font-bold">Filamentos</h1>}
-        <button type="button" className={buttonCls} onClick={() => setEditing(blank())}>Novo filamento</button>
-      </div>
+    <div className="space-y-4">
+      {embedded ? <div className="flex justify-end">{newButton}</div> : <PageHeader title="Filamentos" action={newButton} />}
       {editing && (
         <FilamentForm
           key={editing.id}
@@ -62,42 +68,45 @@ export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {
           }}
         />
       )}
-      <ul className="space-y-2">
-        {filaments.filter((f) => !f.archived).map((f) => (
-          <li key={f.id} className="flex items-center gap-3 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
-            <span aria-hidden className="h-5 w-5 shrink-0 rounded-full border border-zinc-300" style={{ background: f.colorHex }} />
-            <span className="flex-1">
-              {filamentLabel(f)} · {formatBRL(pricePerKgCents(f.pricePaidCents, f.spoolWeightG))}/kg
-            </span>
-            <button type="button" className={secondaryButtonCls} onClick={() => setEditing(f)}>Editar</button>
-            {confirming === f.id ? (
-              <>
-                <button
-                  type="button"
-                  className={buttonCls}
-                  onClick={() => {
-                    setConfirming(null)
-                    void repo.filaments.save({ ...f, archived: true })
-                  }}
-                >
-                  Confirmar
-                </button>
-                <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(null)}>Cancelar</button>
-              </>
-            ) : (
-              <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(f.id)}>Arquivar</button>
-            )}
-          </li>
-        ))}
-      </ul>
+      {active.length === 0 && !editing && <EmptyState>Nenhum filamento no catálogo. Use Novo filamento para cadastrar o primeiro.</EmptyState>}
+      {active.length > 0 && (
+        <ul className={listCls}>
+          {active.map((f) => (
+            <li key={f.id} className={`${rowCls} flex flex-wrap items-center gap-x-3 gap-y-2`}>
+              <Swatch color={f.colorHex} />
+              <span className="min-w-0 flex-1">
+                {filamentLabel(f)} · <span className="num">{formatBRL(pricePerKgCents(f.pricePaidCents, f.spoolWeightG))}/kg</span>
+              </span>
+              <button type="button" className={secondaryButtonCls} onClick={() => setEditing(f)}>Editar</button>
+              {confirming === f.id ? (
+                <>
+                  <button
+                    type="button"
+                    className={buttonCls}
+                    onClick={() => {
+                      setConfirming(null)
+                      void repo.filaments.save({ ...f, archived: true })
+                    }}
+                  >
+                    Confirmar
+                  </button>
+                  <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(null)}>Cancelar</button>
+                </>
+              ) : (
+                <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(f.id)}>Arquivar</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
       {archived.length > 0 && (
-        <details className="rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900">
-          <summary className="cursor-pointer text-sm text-zinc-500">Arquivados ({archived.length})</summary>
-          <ul className="mt-2 space-y-2">
+        <details className={`p-4 ${surfaceCls}`}>
+          <summary className="cursor-pointer font-semibold">Arquivados ({archived.length})</summary>
+          <ul className="mt-3 space-y-2">
             {archived.map((f) => (
-              <li key={f.id} className="flex items-center gap-3">
-                <span aria-hidden className="h-5 w-5 shrink-0 rounded-full border border-zinc-300" style={{ background: f.colorHex }} />
-                <span className="flex-1 text-zinc-500">{filamentLabel(f)}</span>
+              <li key={f.id} className="flex flex-wrap items-center gap-3">
+                <Swatch color={f.colorHex} />
+                <span className="min-w-0 flex-1 text-zinc-500">{filamentLabel(f)}</span>
                 <button type="button" className={secondaryButtonCls} onClick={() => void repo.filaments.save({ ...f, archived: false })}>Restaurar</button>
               </li>
             ))}
