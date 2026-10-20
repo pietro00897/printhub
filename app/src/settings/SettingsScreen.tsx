@@ -9,6 +9,7 @@ import { presetOptions, printerSlicer } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
 import { AgentsSection } from './AgentsSection'
 import { LocationsSection } from './LocationsSection'
+import { PasswordSection } from './PasswordSection'
 import { NotificationsSection } from './NotificationsSection'
 
 const card = 'grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900'
@@ -123,7 +124,7 @@ function ChannelRow({ channel }: { channel: SalesChannel }) {
   )
 }
 
-export function SettingsScreen({ onLogout }: { onLogout?: () => void }) {
+export function SettingsScreen({ onLogout, changePassword }: { onLogout?: () => void; changePassword?: (password: string) => Promise<void> }) {
   const settings = useLiveQuery(() => repo.settings.get(SETTINGS_ID), [])
   const printers = useLiveQuery(() => repo.printers.list(), []) ?? []
   const channels = useLiveQuery(() => repo.channels.list(), []) ?? []
@@ -168,6 +169,8 @@ export function SettingsScreen({ onLogout }: { onLogout?: () => void }) {
           Adicionar canal
         </button>
       </section>
+
+      {changePassword && <PasswordSection changePassword={changePassword} />}
 
       {onLogout && (
         <button type="button" className={secondaryButtonCls} onClick={onLogout}>Sair</button>
