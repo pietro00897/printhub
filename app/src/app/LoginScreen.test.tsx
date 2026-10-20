@@ -13,7 +13,19 @@ test('envia e-mail e senha', async () => {
 })
 
 test('mostra erro quando o login falha', async () => {
-  render(<LoginScreen signIn={vi.fn().mockRejectedValue(new Error('x'))} />)
+  render(<LoginScreen signIn={vi.fn().mockRejectedValue(Object.assign(new Error('Invalid login credentials'), { code: 'invalid_credentials' }))} />)
   await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('E-mail ou senha incorretos')
+})
+
+test('explica e-mail não confirmado', async () => {
+  render(<LoginScreen signIn={vi.fn().mockRejectedValue(Object.assign(new Error('Email not confirmed'), { code: 'email_not_confirmed' }))} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('E-mail ainda não confirmado')
+})
+
+test('explica falha de rede', async () => {
+  render(<LoginScreen signIn={vi.fn().mockRejectedValue(new TypeError('Failed to fetch'))} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o servidor')
 })

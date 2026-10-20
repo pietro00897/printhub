@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Field, TextInput, buttonCls, inputCls } from '../ui/fields'
+import { loginErrorMessage } from './loginError'
 
 export function LoginScreen({ signIn }: { signIn: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState('')
@@ -18,8 +19,8 @@ export function LoginScreen({ signIn }: { signIn: (email: string, password: stri
           setError(null)
           try {
             await signIn(email.trim(), password)
-          } catch {
-            setError('E-mail ou senha incorretos, ou sem internet.')
+          } catch (err) {
+            setError(loginErrorMessage(err))
           } finally {
             setBusy(false)
           }
