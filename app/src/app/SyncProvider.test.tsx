@@ -81,3 +81,16 @@ test('depois do sync limpa blobs órfãos', async () => {
   await act(async () => { state.releases[0]() })
   await vi.waitFor(async () => expect(await db.localFiles.get('orfao')).toBeUndefined())
 })
+
+test('registro pendente gravado em qualquer tela dispara o sync sem esperar o intervalo', async () => {
+  const { db } = await import('../db/db')
+  render(<SyncProvider remote={remote} pushDelayMs={0}><Probe /></SyncProvider>)
+  await act(async () => { state.releases[0]() })
+  expect(state.calls).toBe(1)
+  await act(async () => {
+    await db.locations.put({ id: 'loc-pendente', name: 'Casa C', order: 9, archived: false, updatedAt: '2026-10-20T00:00:00.000Z', deleted: false, dirty: 1 })
+  })
+  await vi.waitFor(() => expect(state.calls).toBe(2))
+  await act(async () => { state.releases[1]() })
+  await db.locations.delete('loc-pendente')
+})
