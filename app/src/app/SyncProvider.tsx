@@ -1,13 +1,15 @@
+import { liveQuery } from 'dexie'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { db } from '../db/db'
 import { getDeviceId } from '../db/device'
 import { gcLocalFiles } from '../files/fileStore'
+import { hasDirty } from '../sync/hasDirty'
 import { syncOnce } from '../sync/syncEngine'
 import type { RemoteStore } from '../sync/types'
 import { SyncContext, type SyncStatus } from './syncContext'
 import { useOnline } from './useOnline'
 
-export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote: RemoteStore; intervalMs?: number; children: ReactNode }) {
+export function SyncProvider({ remote, intervalMs = 60_000, pushDelayMs = 1000, children }: { remote: RemoteStore; intervalMs?: number; pushDelayMs?: number; children: ReactNode }) {
   const online = useOnline()
   const [status, setStatus] = useState<SyncStatus>('idle')
   const running = useRef(false)
@@ -43,6 +45,23 @@ export function SyncProvider({ remote, intervalMs = 60_000, children }: { remote
   useEffect(() => {
     if (online) void requestSync()
   }, [online, requestSync])
+
+  // Qualquer gravação local (de qualquer tela) sobe logo, sem esperar o intervalo.
+  // O atraso junta gravações em sequência (ex.: rolo + evento de cadastro) num sync só.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const sub = liveQuery(() => hasDirty(db)).subscribe({
+      next: (dirty) => {
+        clearTimeout(timer)
+        if (dirty) timer = setTimeout(() => void requestSync(), pushDelayMs)
+      },
+      error: (e) => console.error('Falha ao observar alterações locais', e),
+    })
+    return () => {
+      clearTimeout(timer)
+      sub.unsubscribe()
+    }
+  }, [requestSync, pushDelayMs])
 
   useEffect(() => {
     const timer = setInterval(() => void requestSync(), intervalMs)
