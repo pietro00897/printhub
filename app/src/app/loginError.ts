@@ -9,6 +9,9 @@ export function loginErrorMessage(err: unknown): string {
   if (code === 'invalid_credentials' || msg.includes('invalid login credentials')) {
     return 'E-mail ou senha incorretos.'
   }
+  if (msg.includes('invalid path')) {
+    return 'URL do Supabase errada. No app/.env.local use só https://SEU-PROJETO.supabase.co, sem nada depois.'
+  }
   if (msg.includes('invalid api key') || msg.includes('no api key') || e?.status === 401) {
     return 'Chave do Supabase inválida. Confira VITE_SUPABASE_ANON_KEY no app/.env.local.'
   }
