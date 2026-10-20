@@ -10,6 +10,7 @@ import { PrintToDialog } from '../printers/PrintToDialog'
 import { exportFile } from '../platform/exportFile'
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, secondaryButtonCls } from '../ui/fields'
+import { Chip, EmptyState, SectionTitle, errorCls, noticeCls, surfaceCls } from '../ui/layout'
 import { partFromParsed } from './record'
 
 // three/fiber só carregam quando o visualizador abre
@@ -124,9 +125,9 @@ export function FilesGallery(props: {
   const labelCls = `${secondaryButtonCls} cursor-pointer ${disabled ? 'pointer-events-none opacity-40' : ''}`
 
   return (
-    <section aria-label="Arquivos" className="space-y-2">
+    <section aria-label="Arquivos" className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Arquivos e fotos</h2>
+        <SectionTitle>Arquivos e fotos</SectionTitle>
         <div className="flex gap-2">
           <label className={labelCls}>
             Anexar arquivo
@@ -139,10 +140,10 @@ export function FilesGallery(props: {
         </div>
       </div>
 
-      {errors.map((m) => <p key={m} role="alert" className="text-sm text-red-600">{m}</p>)}
+      {errors.map((m) => <p key={m} role="alert" className={errorCls}>{m}</p>)}
 
       {offer && (
-        <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-100 p-3 text-sm text-amber-900">
+        <div role="status" className={`flex flex-wrap items-center gap-2 ${noticeCls}`}>
           <span>Preencher a peça com este arquivo?</span>
           <button type="button" className={buttonCls} onClick={() => void fillPart()}>Sim</button>
           <button type="button" className={secondaryButtonCls} onClick={() => setOffer(null)}>Não</button>
@@ -150,7 +151,7 @@ export function FilesGallery(props: {
       )}
 
       {project.files.length === 0 ? (
-        <p className="text-sm text-zinc-500">Nenhum arquivo anexado.</p>
+        <EmptyState>Nenhum arquivo anexado. Use Anexar arquivo ou Tirar foto.</EmptyState>
       ) : (
         <ul className="grid grid-cols-2 gap-2 md:grid-cols-4">
           {project.files.map((file) => {
@@ -162,14 +163,14 @@ export function FilesGallery(props: {
               ? <img src={file.thumbDataUrl} alt={file.name} className="h-24 w-full rounded object-cover" />
               : <div className="flex h-24 w-full items-center justify-center rounded bg-zinc-100 text-lg font-bold text-zinc-500 dark:bg-zinc-800">{KIND_LABELS[file.kind]}</div>
             return (
-              <li key={file.id} className={`space-y-1 rounded-lg bg-white p-2 shadow-sm dark:bg-zinc-900 ${local ? '' : 'opacity-60'}`}>
+              <li key={file.id} className={`space-y-1 p-2 ${surfaceCls} ${local ? '' : 'opacity-60'}`}>
                 {canOpen ? (
                   <button type="button" className="block w-full" aria-label={`Abrir ${file.name}`} onClick={() => void open(file)}>{face}</button>
                 ) : face}
                 <p className="truncate text-sm font-medium">{file.name}</p>
                 <p className="text-xs text-zinc-500">{formatSize(file.sizeBytes)}{part ? ` · ${part.name}` : ''}</p>
-                {!local && <span className="inline-block rounded bg-zinc-200 px-2 py-0.5 text-xs dark:bg-zinc-700">Em outro aparelho</span>}
-                {missing && <p className="text-xs text-red-600">Arquivo não encontrado neste aparelho</p>}
+                {!local && <Chip>Em outro aparelho</Chip>}
+                {missing && <p className="text-xs text-red-700 dark:text-red-400">Arquivo não encontrado neste aparelho</p>}
                 <div className="flex flex-wrap gap-1">
                   {canOpen && (
                     <button

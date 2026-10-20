@@ -24,5 +24,5 @@ function aiBadgeLabel(state: AiState | undefined, score: number | null): string 
 export function AiBadge({ state, score }: { state: AiState | undefined; score: number | null }) {
   const off = !state || state === 'off'
   const color = off || state === 'warming' ? OFF : state === 'error' ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300' : state === 'alert' ? scoreColor(Math.max(score ?? 0, 0.6)) : scoreColor(score ?? 0)
-  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${color}`}>{aiBadgeLabel(state, score)}</span>
+  return <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${color}`}>{aiBadgeLabel(state, score)}</span>
 }

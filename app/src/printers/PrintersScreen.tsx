@@ -9,6 +9,7 @@ import { agentPrinter, snapshotUrl } from './printersClient'
 import { FinishedPrintsBanner } from './FinishedPrintsBanner'
 import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
+import { Chip, EmptyState, PageHeader, errorCls, surfaceCls } from '../ui/layout'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { useAiAlerts } from './useAiAlerts'
 import { usePrinterStatus } from './usePrinterStatus'
@@ -52,24 +53,28 @@ function PrinterCard({ printer, status, agents, now, locationName, alert }: { pr
   const dim = state === 'offline'
   if (!status && !listed) {
     return (
-      <li className="space-y-1 rounded-lg bg-white p-3 opacity-60 shadow-sm dark:bg-zinc-900" data-testid="printer-card">
-        <div className="truncate font-medium">{printer.name}</div>
+      <li className={`space-y-1 p-4 ${surfaceCls}`} data-testid="printer-card">
+        <div className="truncate font-[650]">{printer.name}</div>
         <p className="text-sm text-zinc-500">Sem agente configurado</p>
+        <p className="text-sm text-zinc-500">
+          Instale o agente para ver o estado.{' '}
+          <Link to="/config" className="font-semibold text-orange-700 underline underline-offset-2 dark:text-orange-300">Ver agentes em Config</Link>
+        </p>
       </li>
     )
   }
   const pct = status ? Math.round(status.progress * 100) : 0
   const anyOnline = agents.some((a) => !a.paused && isOnline(a, now) && (a.printers ?? []).some((p) => p.printerId === printer.id))
   return (
-    <li className={`space-y-2 rounded-lg bg-white p-3 shadow-sm dark:bg-zinc-900 ${dim ? 'opacity-60' : ''} ${alert ? 'border-2 border-red-500' : ''}`} data-testid="printer-card">
+    <li className={`space-y-2 p-4 ${surfaceCls} ${dim ? 'opacity-60' : ''} ${alert ? 'border-red-500 dark:border-red-500' : ''}`} data-testid="printer-card">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <Link to={`/impressora/${printer.id}`} className="block truncate font-medium underline-offset-2 hover:underline">{printer.name}</Link>
+          <Link to={`/impressora/${printer.id}`} className="block truncate font-[650] underline-offset-2 hover:underline">{printer.name}</Link>
           {locationName && <div className="truncate text-xs text-zinc-500">{locationName}</div>}
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>
+        <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${STATE_COLORS[state]}`}>{STATE_LABELS[state]}</span>
       </div>
-      {alert && <span className="inline-block rounded-full bg-red-600 px-2 py-0.5 text-xs font-medium text-white">Possível falha</span>}
+      {alert && <Chip tone="bad">Possível falha</Chip>}
       {!status && <p className="text-sm text-zinc-500">{anyOnline ? 'Aguardando status…' : 'Agente offline'}</p>}
       {status && (
         <>
@@ -83,21 +88,21 @@ function PrinterCard({ printer, status, agents, now, locationName, alert }: { pr
                 aria-valuenow={pct}
                 aria-valuemin={0}
                 aria-valuemax={100}
-                className="h-2 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
+                className="h-1.5 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700"
               >
-                <div className="h-full bg-orange-600" style={{ width: `${pct}%` }} />
+                <div className="h-full rounded-full bg-orange-600 dark:bg-orange-300" style={{ width: `${pct}%` }} />
               </div>
-              <div className="flex justify-between text-sm text-zinc-500">
+              <div className="num flex justify-between text-sm text-zinc-500">
                 <span>{pct}%</span>
                 <span>Restam {formatRemaining(status.remainingS)}</span>
               </div>
             </div>
           )}
-          <div className="flex flex-wrap gap-x-4 text-sm text-zinc-600 dark:text-zinc-300">
+          <div className="num flex flex-wrap gap-x-4 text-sm text-zinc-700 dark:text-zinc-300">
             <span>Bico {formatTemp(status.nozzle, status.nozzleTarget)}</span>
             <span>Mesa {formatTemp(status.bed, status.bedTarget)}</span>
           </div>
-          {status.message && state === 'error' && <p className="text-sm text-red-600">{status.message}</p>}
+          {status.message && state === 'error' && <p className={errorCls}>{status.message}</p>}
           <div className="text-xs text-zinc-500">{formatAgo(status.updatedAt, now)}</div>
         </>
       )}
@@ -124,12 +129,12 @@ export function PrintersScreen() {
   )
 
   return (
-    <div className="space-y-3">
-      <h1 className="text-xl font-bold">Impressoras</h1>
+    <div className="space-y-4">
+      <PageHeader title="Impressoras" />
       <FinishedPrintsBanner />
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      {printers.length === 0 && <p className="text-zinc-500">Nenhuma impressora cadastrada.</p>}
-      <ul className="space-y-2">
+      {error && <p role="alert" className={errorCls}>{error}</p>}
+      {printers.length === 0 && <EmptyState>Nenhuma impressora cadastrada.</EmptyState>}
+      <ul className="grid gap-3 md:grid-cols-2">
         {sorted.map((p) => (
           <PrinterCard key={p.id} printer={p} status={statuses.get(p.id)} agents={agents} now={now} locationName={locationName(p)} alert={openAlerts.some((a) => a.printerId === p.id)} />
         ))}

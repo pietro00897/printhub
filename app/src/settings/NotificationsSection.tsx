@@ -8,6 +8,7 @@ import { SETTINGS_ID } from '../db/seeds'
 import { openExternal } from '../platform/openExternal'
 import { DEFAULT_NTFY_SERVER, generateTopic } from './ntfyTopic'
 import { TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
+import { SectionTitle } from '../ui/layout'
 
 const stripServer = (server: string) => server.trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '')
 
@@ -55,9 +56,9 @@ export function NotificationsSection() {
   }
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-bold">Notificações</h2>
-      <div className="grid gap-3 rounded-xl bg-white p-4 shadow-sm dark:bg-zinc-900">
+    <section className="space-y-4">
+      <SectionTitle>Notificações</SectionTitle>
+      <div className="grid gap-3">
         {!topic ? (
           <>
             <p className="text-sm text-zinc-500">Os alertas da IA chegam pelo app ntfy. Gere um tópico privado para começar.</p>
@@ -96,9 +97,9 @@ export function NotificationsSection() {
                 <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(true)}>Gerar novo</button>
               )}
             </div>
-            {!canNotify && <p className="text-xs text-zinc-500">Nenhum agente online com notificações</p>}
-            {confirming && <p className="text-xs text-amber-700">O tópico atual deixa de funcionar: você precisará assinar o novo no ntfy.</p>}
-            {message && <p role={message.error ? 'alert' : 'status'} className={`text-sm ${message.error ? 'text-red-700' : 'text-green-700'}`}>{message.text}</p>}
+            {!canNotify && <p className="text-[12.5px] text-zinc-500">Nenhum agente online com notificações</p>}
+            {confirming && <p className="text-[12.5px] text-amber-900 dark:text-amber-200">O tópico atual deixa de funcionar: você precisará assinar o novo no ntfy.</p>}
+            {message && <p role={message.error ? 'alert' : 'status'} className={`text-sm ${message.error ? 'text-red-700 dark:text-red-400' : 'text-green-800 dark:text-green-300'}`}>{message.text}</p>}
           </>
         )}
       </div>

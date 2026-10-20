@@ -1,10 +1,94 @@
 @import "tailwindcss";
+@import "@fontsource-variable/archivo/wdth.css";
+
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+
+  /* zinc vira grafite (Placa PEI) */
+  --color-zinc-50: #eef0ec;
+  --color-zinc-100: #e3e6e1;
+  --color-zinc-200: #d6dad4;
+  --color-zinc-300: #c9cec8;
+  --color-zinc-400: #a9b0aa;
+  --color-zinc-500: var(--muted);
+  --color-zinc-600: #4d555d;
+  --color-zinc-700: #3d464f;
+  --color-zinc-800: #343c44;
+  --color-zinc-900: #2b3238;
+  --color-zinc-950: #22282e;
+
+  --color-white: #fafbf8;
+
+  /* orange vira dourado PEI */
+  --color-orange-50: #fbf5e6;
+  --color-orange-100: #f5e7c2;
+  --color-orange-200: #edd596;
+  --color-orange-300: #e0b04f;
+  --color-orange-400: #d3a040;
+  --color-orange-500: #c4932f;
+  --color-orange-600: #b8862b;
+  --color-orange-700: #85601a;
+  --color-orange-800: #6e4e12;
+  --color-orange-900: #543c0f;
+  --color-orange-950: #33240a;
+}
+
+@utility num {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 74%;
+}
 
 @layer base {
   :root {
     color-scheme: light dark;
+    --muted: #59616a;
+    --pei: #b8862b;
+    --line-strong: #a9b0aa;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --muted: #a3abb3;
+      --line-strong: #56606a;
+    }
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
   }
   body {
     @apply bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.45;
+    caret-color: var(--pei);
+    scrollbar-color: var(--line-strong) transparent;
+  }
+  @media (min-width: 768px) {
+    body {
+      font-size: 15px;
+    }
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+  ::selection {
+    background: rgb(224 176 79 / 0.38);
+    color: inherit;
+  }
+  :focus-visible {
+    outline: 2px solid #b8862b;
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

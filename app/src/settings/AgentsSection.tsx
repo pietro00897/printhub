@@ -5,6 +5,7 @@ import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
 import type { Agent } from '../domain/types'
 import { secondaryButtonCls } from '../ui/fields'
+import { Chip, SectionTitle, errorCls, surfaceCls } from '../ui/layout'
 
 function lastSeenText(agent: Agent, now: number): string {
   if (!agent.lastSeen) return 'nunca visto'
@@ -37,17 +38,17 @@ function AgentCard({ agent, locationName, now, onChanged }: { agent: Agent; loca
     }
   }
   return (
-    <li aria-label={`Agente ${agent.name}`} className="space-y-2 rounded-xl bg-white p-4 shadow-sm dark:bg-zinc-900">
+    <li aria-label={`Agente ${agent.name}`} className={`space-y-2 p-4 ${surfaceCls}`}>
       <div className="flex flex-wrap items-center gap-2">
         <strong>{agent.name}</strong>
         {locationName && <span className="text-sm text-zinc-500">{locationName}</span>}
-        <span className={`rounded-full px-2 text-xs ${online ? 'bg-green-100 text-green-800' : 'bg-zinc-200 text-zinc-700'}`}>{online ? 'Online' : 'Offline'}</span>
-        {agent.paused && <span className="rounded-full bg-amber-100 px-2 text-xs text-amber-800">Pausado</span>}
+        <Chip tone={online ? 'ok' : 'neutral'}>{online ? 'Online' : 'Offline'}</Chip>
+        {agent.paused && <Chip tone="warn">Pausado</Chip>}
       </div>
-      <p className="text-xs text-zinc-500">{lastSeenText(agent, now)} · v{agent.version || '?'} · {agent.platform}</p>
-      <p className="text-xs text-zinc-500">Capacidades: {agent.capabilities.length ? agent.capabilities.join(', ') : 'nenhuma'}</p>
-      <p className="text-xs text-zinc-500">{presetsText(agent)}</p>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <p className="text-[12.5px] text-zinc-500">{lastSeenText(agent, now)} · v{agent.version || '?'} · {agent.platform}</p>
+      <p className="text-[12.5px] text-zinc-500">Capacidades: {agent.capabilities.length ? agent.capabilities.join(', ') : 'nenhuma'}</p>
+      <p className="text-[12.5px] text-zinc-500">{presetsText(agent)}</p>
+      {error && <p role="alert" className={errorCls}>{error}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="button" className={secondaryButtonCls} onClick={() => void run(() => setPaused(agent.id, !agent.paused))}>
           {agent.paused ? 'Retomar' : 'Pausar'}
@@ -76,14 +77,14 @@ export function AgentsSection() {
   const locationName = (id: string | null) => (id ? (locations.find((l) => l.id === id)?.name ?? null) : null)
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-bold">Agentes</h2>
+    <section className="space-y-4">
+      <SectionTitle>Agentes</SectionTitle>
       {!online ? (
         <p className="text-sm text-zinc-500">Os agentes precisam de internet para aparecer aqui.</p>
       ) : loading ? (
         <p className="text-sm text-zinc-500">Carregando agentes…</p>
       ) : error ? (
-        <p role="alert" className="text-sm text-red-700">Não consegui carregar os agentes: {error}</p>
+        <p role="alert" className={errorCls}>Não consegui carregar os agentes: {error}</p>
       ) : agents.length === 0 ? (
         <p className="text-sm text-zinc-500">Nenhum agente instalado. Veja agent/README.md.</p>
       ) : (

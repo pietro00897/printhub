@@ -1,0 +1,121 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-10-20T12:00:00Z",
+  "title": "Design System: PrintHub",
+  "extensions": {
+    "colorMeta": {
+      "chapa-crua": { "role": "neutral", "displayName": "Chapa Crua", "canonical": "#eef0ec", "tonalRamp": ["#2b3238", "#4d555d", "#a9b0aa", "#c9cec8", "#d6dad4", "#e3e6e1", "#eef0ec", "#fafbf8"] },
+      "grafite-900": { "role": "neutral", "displayName": "Grafite", "canonical": "#2b3238", "tonalRamp": ["#22282e", "#2b3238", "#343c44", "#3d464f", "#4d555d", "#a9b0aa", "#c9cec8", "#e3e6e1"] },
+      "pei": { "role": "primary", "displayName": "Dourado PEI", "canonical": "#b8862b", "tonalRamp": ["#33240a", "#543c0f", "#6e4e12", "#85601a", "#b8862b", "#e0b04f", "#edd596", "#fbf5e6"] },
+      "pei-claro": { "role": "primary", "displayName": "Dourado Filamento", "canonical": "#e0b04f", "tonalRamp": ["#33240a", "#543c0f", "#85601a", "#b8862b", "#d3a040", "#e0b04f", "#f5e7c2", "#fbf5e6"] },
+      "trilho": { "role": "neutral", "displayName": "Trilho Grafite", "canonical": "#20262c", "tonalRamp": ["#191d22", "#20262c", "#2b3238", "#3a434c", "#46505a", "#56616b", "#828e98", "#c3cad0"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Preço da placa, condensado (wdth 68), 720." },
+      "headline": { "displayName": "Título de tela", "purpose": "h1, expandido (wdth 112), 680." },
+      "title": { "displayName": "Título de seção", "purpose": "h2, wdth 108, 650." },
+      "body": { "displayName": "Corpo", "purpose": "Texto e campos, 16px no celular e 15px no desktop." },
+      "label": { "displayName": "Rótulo", "purpose": "Rótulo de campo, 13px, cor mudo." },
+      "numeric": { "displayName": "Número", "purpose": "Utility num: tabular, wdth 74." }
+    },
+    "shadows": [
+      { "name": "placa-clara", "value": "0 1px 2px rgb(30 35 40 / .06), 0 8px 24px -12px rgb(30 35 40 / .18)", "purpose": "Única elevação: placa de preço, resumo e barra fixa, tema claro." },
+      { "name": "placa-escura", "value": "0 1px 2px rgb(0 0 0 / .25), 0 10px 30px -14px rgb(0 0 0 / .5)", "purpose": "Mesma elevação no tema escuro." },
+      { "name": "anel-foco", "value": "0 0 0 3px rgb(224 176 79 / .30)", "purpose": "Anel de foco dos campos." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(.16,1,.3,1)", "purpose": "Bico do trilho (320ms), larguras das camadas (280ms), entrada do valor." },
+      { "name": "ease-print", "value": "cubic-bezier(.45,0,.2,1)", "purpose": "Passada de impressão de cada camada (230ms, 70ms entre camadas)." },
+      { "name": "price-tween", "value": "320ms ease-out quartic", "purpose": "Preço sobe até o novo valor; troca direta com movimento reduzido." },
+      { "name": "reduced-motion", "value": "fade 200ms", "purpose": "Substitui impressão e tween." }
+    ],
+    "breakpoints": [
+      { "name": "md", "value": "768px" },
+      { "name": "plate-sticky", "value": "1100px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Botão primário",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Ação principal em dourado filamento.",
+      "html": "<button class=\"ds-btn-primary\">Salvar orçamento</button>",
+      "css": ".ds-btn-primary { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:8px 16px; border:0; border-radius:10px; background:#e0b04f; color:#22282e; font-weight:600; font-family:inherit; cursor:pointer; transition:background-color .15s, transform .15s; } .ds-btn-primary:hover { background:#e8be62; } .ds-btn-primary:active { transform:translateY(1px); } .ds-btn-primary:focus-visible { outline:2px solid #b8862b; outline-offset:2px; }"
+    },
+    {
+      "name": "Botão secundário",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Ação alternativa com borda fina.",
+      "html": "<button class=\"ds-btn-secondary\">Gerar PDF</button>",
+      "css": ".ds-btn-secondary { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; padding:8px 16px; border:1px solid #c9cec8; border-radius:10px; background:transparent; color:#2b3238; font-weight:600; font-family:inherit; cursor:pointer; transition:background-color .15s, border-color .15s; } .ds-btn-secondary:hover { border-color:#a9b0aa; background:rgb(43 50 56 / .05); } .ds-btn-secondary:focus-visible { outline:2px solid #b8862b; outline-offset:2px; }"
+    },
+    {
+      "name": "Campo de texto",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Rótulo acima, borda fina, foco dourado.",
+      "html": "<label class=\"ds-field\"><span>Peso (g)</span><input class=\"ds-input\" value=\"128\"></label>",
+      "css": ".ds-field { display:block; } .ds-field span { display:block; margin-bottom:4px; font-size:13px; font-weight:500; color:#59616a; } .ds-input { box-sizing:border-box; width:100%; min-height:42px; padding:8px 12px; border:1px solid #c9cec8; border-radius:8px; background:#fafbf8; color:#2b3238; font:inherit; font-size:16px; outline:none; transition:border-color .15s, box-shadow .15s; } .ds-input:hover { border-color:#a9b0aa; } .ds-input:focus-visible { border-color:#b8862b; box-shadow:0 0 0 3px rgb(224 176 79 / .3); }"
+    },
+    {
+      "name": "Trilho de navegação",
+      "kind": "nav",
+      "refersTo": "nav-rail",
+      "description": "Trilho grafite com o bico dourado no item ativo.",
+      "html": "<nav class=\"ds-rail\"><div class=\"ds-rail-brand\">PrintHub</div><ul><li class=\"ds-rail-item ds-active\"><span class=\"ds-nozzle\"></span>Orçamento</li><li class=\"ds-rail-item\">Projetos</li><li class=\"ds-rail-item\">Estoque</li></ul></nav>",
+      "css": ".ds-rail { width:216px; padding:20px 12px; background:#20262c; color:#e8ebe6; font-family:inherit; } .ds-rail-brand { padding:0 10px 22px; font-size:18px; font-weight:700; letter-spacing:-.01em; font-stretch:118%; } .ds-rail ul { list-style:none; margin:0; padding:0; } .ds-rail-item { position:relative; padding:9px 10px 9px 14px; border-radius:8px; font-size:14.5px; color:#a9b1b8; cursor:pointer; } .ds-rail-item:hover { background:rgb(255 255 255 / .05); color:#e8ebe6; } .ds-active { background:rgb(255 255 255 / .06); color:#e8ebe6; font-weight:600; } .ds-nozzle { position:absolute; left:-12px; top:50%; width:4px; height:20px; margin-top:-10px; border-radius:2px; background:#e0b04f; }"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Estado em pílula, tom dourado.",
+      "html": "<span class=\"ds-chip\">Enviado</span>",
+      "css": ".ds-chip { display:inline-flex; align-items:center; padding:2px 8px; border-radius:9999px; background:#f5e7c2; color:#6e4e12; font-size:12px; font-weight:600; white-space:nowrap; }"
+    },
+    {
+      "name": "Placa de preço",
+      "kind": "custom",
+      "refersTo": "price-plate",
+      "description": "Preço e a pilha de camadas impressas de baixo para cima.",
+      "html": "<section class=\"ds-plate\"><p class=\"ds-price\"><small>R$</small>48,90</p><p class=\"ds-sub\">Lucro de <b>R$ 14,20</b>, 41% sobre o custo</p><ol class=\"ds-stack\"><li><i style=\"width:100%;background:#e0b04f\"></i><span>Lucro</span><em>14,20</em></li><li><i style=\"width:20%;background:#97a2ab\"></i><span>Taxas do canal</span><em>3,40</em></li><li><i style=\"width:45%;background:#828e98\"></i><span>Mão de obra</span><em>7,50</em></li><li><i style=\"width:80%;background:#d9534f\"></i><span>Filamento</span><em>12,40</em></li></ol><div class=\"ds-bed\"></div></section>",
+      "css": ".ds-plate { width:320px; padding:22px; border:1px solid #3a434c; border-radius:16px; background:#20262c; color:#eef0ec; font-family:inherit; box-shadow:0 1px 2px rgb(30 35 40 / .06), 0 8px 24px -12px rgb(30 35 40 / .18); } .ds-price { display:flex; align-items:baseline; gap:4px; margin:0; font-size:58px; line-height:1; font-weight:720; font-stretch:68%; font-variant-numeric:tabular-nums; } .ds-price small { font-size:26px; font-weight:600; color:#a9b1b8; } .ds-sub { margin:8px 0 0; font-size:14px; color:#a9b1b8; } .ds-sub b { color:#e0b04f; font-weight:650; } .ds-stack { display:flex; flex-direction:column; list-style:none; margin:22px 0 0; padding:0; } .ds-stack li { display:grid; grid-template-columns:1fr auto auto; align-items:center; gap:12px; height:26px; } .ds-stack i { display:block; height:24px; border-radius:2px; justify-self:center; } .ds-stack span { font-size:13.5px; color:#a9b1b8; } .ds-stack em { font-style:normal; font-size:13.5px; font-weight:550; font-stretch:80%; font-variant-numeric:tabular-nums; } .ds-bed { height:8px; margin-top:3px; border-radius:3px; background:linear-gradient(#9c7428,#7d5c1e); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "A Placa PEI",
+    "overview": "A interface é a chapa de impressão: fundo cru e fosco (#eef0ec), grafite nas superfícies que carregam a decisão (trilho de navegação e painel de preço) e dourado PEI como o filamento que está sendo depositado. A ideia central é que o preço é impresso camada por camada, de baixo para cima: cada parte do custo vira uma barra depositada até o preço final. As cores reais dos filamentos aparecem como dado, nunca como decoração.\n\nO resto do app é produto padrão e quieto: inputs, selects e botões nativos, listas em superfície única com divisórias finas, sem sombra. O movimento-assinatura fica concentrado no painel de preço e no \"bico\" dourado do trilho; fora deles a interface não anima por enfeite. Densidade média, pensada para o celular da oficina e para o PC, em pt-BR.",
+    "keyCharacteristics": [
+      "Dois temas (claro e escuro) pelo prefers-color-scheme; o painel grafite é escuro nos dois e usa cores fixas.",
+      "Dourado PEI raro: ação principal, foco, camada de lucro, bico do trilho.",
+      "Archivo variável com eixo de largura como único recurso de hierarquia tipográfica.",
+      "Plano em repouso: separação por borda fina e tom, sombra só na placa de preço.",
+      "Números sempre tabulares e condensados."
+    ],
+    "rules": [
+      { "name": "The Real Filament Rule", "body": "A cor de uma bobina nunca é aproximada: a camada de filamento e a amostra redonda usam a cor cadastrada, com contorno inset para não sumir contra o fundo.", "section": "colors" },
+      { "name": "The One Gold Rule", "body": "Dourado marca ação principal, foco, lucro e o bico. Não colore títulos, ícones comuns nem fundos de seção.", "section": "colors" },
+      { "name": "The Width-As-Rank Rule", "body": "Hierarquia por largura e peso do mesmo Archivo: títulos 108-112, números 68-80, texto 100. Não introduzir segunda família.", "section": "typography" },
+      { "name": "The Tabular Money Rule", "body": "Todo número que se compara com outro usa num (ou tabular-nums com wdth 68-80).", "section": "typography" },
+      { "name": "The Flat Ground Rule", "body": "Chapa, listas, formulários e diálogos são planos; só a placa grafite sobe, porque é o objeto central.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do usar os tokens remapeados (zinc-*, orange-*, white) e --muted para texto secundário; cor nova só com motivo de dado (cor de filamento).",
+      "Do usar num em todo valor monetário, hora e quantidade.",
+      "Do reservar o grafite escuro (#20262c) a trilho e painéis de preço/resumo; manter suas cores internas fixas nos dois temas.",
+      "Do manter o foco visível: outline de 2px em #b8862b e, em campos, anel dourado de 3px.",
+      "Do respeitar movimento reduzido: sem tween nem impressão de camada, apenas fade curto.",
+      "Do dar alvos de toque de pelo menos 44px."
+    ],
+    "donts": [
+      "Don't usar o dourado em decoração, títulos ou fundos de seção.",
+      "Don't pôr sombra em cards, listas ou formulários; só a placa de preço.",
+      "Don't apresentar o preço como número grande com três métricas e um acento: ele sempre vem acompanhado das camadas que o formam.",
+      "Don't aproximar a cor de um filamento por uma cor da paleta.",
+      "Don't adicionar segunda família tipográfica nem negrito pesado para hierarquia; use a largura do Archivo.",
+      "Don't animar fora da placa de preço e do bico sem necessidade funcional."
+    ]
+  }
+}

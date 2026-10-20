@@ -7,6 +7,8 @@ import type { Location } from '../domain/types'
 import { usableLocationId } from '../stock/stock'
 import { swapLocationOrder } from '../stock/stockService'
 import { TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { ArrowDownIcon, ArrowUpIcon } from '../ui/icons'
+import { SectionTitle, listCls, noticeCls, rowCls } from '../ui/layout'
 
 function NameInput({ location }: { location: Location }) {
   const [name, setName] = useState(location.name)
@@ -58,10 +60,10 @@ export function LocationsSection() {
   }
 
   return (
-    <section className="space-y-3">
-      <h2 className="text-lg font-bold">Locais</h2>
+    <section className="space-y-4">
+      <SectionTitle>Locais</SectionTitle>
       <label className="block space-y-1">
-        <span className="text-sm text-zinc-500">Este aparelho fica em</span>
+        <span className="text-[13px] font-medium text-zinc-500">Este aparelho fica em</span>
         <select
           className={inputCls}
           value={usableLocationId(locations, deviceId) ?? ''}
@@ -71,13 +73,13 @@ export function LocationsSection() {
           {visible.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       </label>
-      {blocked && <p role="alert" className="text-sm text-amber-700">{blocked}</p>}
-      <ul className="space-y-2">
+      {blocked && <p role="alert" className={noticeCls}>{blocked}</p>}
+      <ul className={listCls}>
         {visible.map((l, i) => (
-          <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white p-3 shadow-sm dark:bg-zinc-900">
+          <li key={l.id} className={`${rowCls} flex items-center gap-2 py-2`}>
             <div className="flex-1"><NameInput location={l} /></div>
-            <button type="button" className={secondaryButtonCls} aria-label={`Subir ${l.name}`} disabled={i === 0} onClick={() => void swap(l, visible[i - 1])}>↑</button>
-            <button type="button" className={secondaryButtonCls} aria-label={`Descer ${l.name}`} disabled={i === visible.length - 1} onClick={() => void swap(l, visible[i + 1])}>↓</button>
+            <button type="button" className={secondaryButtonCls} aria-label={`Subir ${l.name}`} disabled={i === 0} onClick={() => void swap(l, visible[i - 1])}><ArrowUpIcon size={16} /></button>
+            <button type="button" className={secondaryButtonCls} aria-label={`Descer ${l.name}`} disabled={i === visible.length - 1} onClick={() => void swap(l, visible[i + 1])}><ArrowDownIcon size={16} /></button>
             <button type="button" className={secondaryButtonCls} aria-label={`Arquivar ${l.name}`} onClick={() => void archive(l)}>Arquivar</button>
           </li>
         ))}
@@ -88,10 +90,10 @@ export function LocationsSection() {
       </div>
       {archived.length > 0 && (
         <details>
-          <summary className="cursor-pointer text-sm text-zinc-500">Arquivados ({archived.length})</summary>
-          <ul className="mt-2 space-y-2">
+          <summary className="cursor-pointer font-semibold">Arquivados ({archived.length})</summary>
+          <ul className={`mt-3 ${listCls}`}>
             {archived.map((l) => (
-              <li key={l.id} className="flex items-center justify-between rounded-xl bg-white p-3 shadow-sm dark:bg-zinc-900">
+              <li key={l.id} className={`${rowCls} flex items-center justify-between py-2`}>
                 <span>{l.name}</span>
                 <button type="button" className={secondaryButtonCls} aria-label={`Restaurar ${l.name}`} onClick={() => void repo.locations.update(l.id, (x) => ({ ...x, archived: false }))}>Restaurar</button>
               </li>

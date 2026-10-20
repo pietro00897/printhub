@@ -5,6 +5,8 @@ import { repo } from '../db/repo'
 import type { Filament, Location, Spool, SpoolEvent, SpoolEventKind } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { Swatch, WeightBar, h1Cls, listCls, rowCls, surfaceCls, SectionTitle } from '../ui/layout'
+import { ChevronLeftIcon } from '../ui/icons'
 import { formatG } from './format'
 import { SpoolActions } from './SpoolActions'
 import { buildSpoolViews } from './stock'
@@ -39,7 +41,7 @@ function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament
   return (
     <form
       aria-label="Dados do rolo"
-      className="grid gap-3 rounded-xl bg-white p-4 shadow-sm md:grid-cols-2 dark:bg-zinc-900"
+      className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
         const { initialNetG, ...rest } = dirty
@@ -90,7 +92,7 @@ export function SpoolScreen() {
     return (
       <div className="space-y-3">
         <p>Rolo não encontrado.</p>
-        <Link to="/estoque" className="text-orange-600 underline">Voltar ao estoque</Link>
+        <Link to="/estoque" className="text-orange-700 dark:text-orange-300 underline">Voltar ao estoque</Link>
       </div>
     )
   }
@@ -101,31 +103,34 @@ export function SpoolScreen() {
   const history = [...events].sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || b.updatedAt.localeCompare(a.updatedAt))
 
   return (
-    <div className="space-y-4">
-      <Link to="/estoque" className="text-sm text-orange-600 underline">← Estoque</Link>
-      <header className="flex items-center gap-3">
-        <span aria-hidden className="h-8 w-8 shrink-0 rounded-full border border-zinc-300" style={{ background: filament?.colorHex ?? '#999999' }} />
-        <div>
-          <h1 className="text-xl font-bold">{spool.code} · {filament ? filamentLabel(filament) : 'Filamento removido'}</h1>
+    <div className="space-y-5">
+      <Link to="/estoque" className="text-sm text-orange-700 dark:text-orange-300 underline inline-flex items-center gap-1"><ChevronLeftIcon size={16} />Estoque</Link>
+      <header className="flex items-start gap-3 pt-1">
+        <div className="pt-1"><Swatch color={filament?.colorHex ?? '#999999'} size={32} /></div>
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <h1 className={h1Cls}>{spool.code} · {filament ? filamentLabel(filament) : 'Filamento removido'}</h1>
           <p className="text-zinc-500">
-            {locationName(spool.locationId)} · {formatG(view.remainingG)} de {formatG(spool.initialNetG)}
+            {locationName(spool.locationId)} · <span className="num">{formatG(view.remainingG)} de {formatG(spool.initialNetG)}</span>
             {spool.status === 'empty' && ' · vazio'}
             {spool.status === 'archived' && ' · arquivado'}
           </p>
+          <div className="max-w-xs">
+            <WeightBar pct={Math.round(view.pct * 100)} color={filament?.colorHex ?? '#999999'} label={`Restante ${spool.code}`} />
+          </div>
         </div>
       </header>
       <SpoolActions view={view} locations={locations} />
       <SpoolEditForm key={spool.id} spool={spool} filaments={filaments} />
       <section aria-label="Histórico" className="space-y-2">
-        <h2 className="font-semibold">Histórico</h2>
-        <ul className="space-y-1">
+        <SectionTitle>Histórico</SectionTitle>
+        <ul className={listCls}>
           {history.map((e) => (
-            <li key={e.id} className="flex flex-wrap items-baseline gap-x-3 rounded-lg bg-white p-2 text-sm shadow-sm dark:bg-zinc-900">
-              <span className="text-zinc-500">{new Date(e.at).toLocaleString('pt-BR')}</span>
+            <li key={e.id} className={`${rowCls} flex flex-wrap items-baseline gap-x-3 py-2 text-sm`}>
+              <span className="num text-zinc-500">{new Date(e.at).toLocaleString('pt-BR')}</span>
               <span className="font-medium">{KIND_LABELS[e.kind]}</span>
-              <span>{eventValue(e, locationName)}</span>
+              <span className="num">{eventValue(e, locationName)}</span>
               {e.note && <span className="text-zinc-500">{e.note}</span>}
-              {e.projectId && <Link to={`/projeto/${e.projectId}`} className="text-orange-600 underline">projeto</Link>}
+              {e.projectId && <Link to={`/projeto/${e.projectId}`} className="text-orange-700 dark:text-orange-300 underline">projeto</Link>}
             </li>
           ))}
         </ul>

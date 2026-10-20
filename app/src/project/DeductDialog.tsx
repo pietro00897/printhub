@@ -4,6 +4,7 @@ import { getDeviceLocation } from '../db/deviceLocation'
 import type { Part } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { dialogCls } from '../ui/layout'
 import { formatG } from '../stock/format'
 import { suggestAllocations, usableLocationId } from '../stock/stock'
 import { deductForPart, type DeductForPartOptions } from '../stock/stockService'
@@ -32,7 +33,7 @@ export function DeductDialog({ projectId, part, onClose, deduct }: { projectId: 
   return (
     <form
       aria-label="Descontar do estoque"
-      className="space-y-3 rounded-lg border border-orange-300 bg-white p-3 dark:border-orange-700 dark:bg-zinc-900"
+      className={`space-y-3 p-4 ${dialogCls}`}
       onSubmit={(e) => {
         e.preventDefault()
         if (busy) return
@@ -44,7 +45,7 @@ export function DeductDialog({ projectId, part, onClose, deduct }: { projectId: 
         saving.then(onClose, () => setBusy(false))
       }}
     >
-      <h3 className="font-semibold">Descontar do estoque: {part.name}</h3>
+      <h3 className="font-[650]">Descontar do estoque: {part.name}</h3>
       {defaults.map((a, i) => {
         const options = stock.views.filter((v) => v.spool.status === 'active' && v.spool.filamentId === a.filamentId)
         return (

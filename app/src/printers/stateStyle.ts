@@ -10,10 +10,10 @@ export const STATE_LABELS: Record<PrinterState, string> = {
 }
 
 export const STATE_COLORS: Record<PrinterState, string> = {
-  offline: 'bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400',
-  idle: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300',
-  printing: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300',
-  paused: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
-  finished: 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300',
+  offline: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
+  idle: 'bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
+  printing: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-200',
+  paused: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
+  finished: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300',
   error: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
 }
