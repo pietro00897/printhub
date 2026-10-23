@@ -69,8 +69,13 @@ export function generateQuotePdf(d: PdfData): Blob {
   // Grade de dados
   const rows: [string, string][] = []
   if (d.customer) rows.push(['Cliente', d.customer])
-  rows.push(['Descrição', d.description || 'Peça impressa em 3D'])
-  rows.push(['Quantidade', String(d.quantity)])
+  const multi = d.items.length > 1
+  if (multi) {
+    if (d.description) rows.push(['Pedido', d.description])
+  } else {
+    rows.push(['Descrição', d.description || d.items[0]?.name || 'Peça impressa em 3D'])
+    rows.push(['Quantidade', String(d.items[0]?.quantity ?? 1)])
+  }
 
   let y = 82
   doc.setDrawColor(FILETE)
@@ -89,6 +94,44 @@ export function generateQuotePdf(d: PdfData): Blob {
     doc.text(wrapped, MX + 40, base)
     y += h + 3
     doc.line(MX, y, W - MX, y)
+  }
+
+  // Tabela de itens (2 ou mais)
+  if (multi) {
+    const money = (c: number) => formatBRL(c).replace(/ /g, ' ')
+    const qtyX = 118
+    const unitX = 150
+    const subX = W - MX
+    ink(CINZA)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(10)
+    doc.text('Item', MX, y + 8)
+    doc.text('Qtd.', qtyX, y + 8, { align: 'right' })
+    doc.text('Unitário', unitX, y + 8, { align: 'right' })
+    doc.text('Subtotal', subX, y + 8, { align: 'right' })
+    y += 11
+    doc.line(MX, y, W - MX, y)
+    for (const it of d.items) {
+      const wrapped = doc.splitTextToSize(it.name, 82) as string[]
+      const h = 4 + 5.2 * wrapped.length
+      if (y + h > 232) {
+        doc.addPage()
+        y = 20
+        doc.setDrawColor(FILETE)
+        doc.line(MX, y, W - MX, y)
+      }
+      const base = y + 7
+      ink(GRAFITE)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(11)
+      doc.text(wrapped, MX, base)
+      doc.text(String(it.quantity), qtyX, base, { align: 'right' })
+      doc.text(money(it.unitPriceCents), unitX, base, { align: 'right' })
+      doc.setFont('helvetica', 'bold')
+      doc.text(money(it.subtotalCents), subX, base, { align: 'right' })
+      y += h + 3
+      doc.line(MX, y, W - MX, y)
+    }
   }
 
   // Total em destaque
