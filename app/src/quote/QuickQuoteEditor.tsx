@@ -11,6 +11,7 @@ import { DurationInput } from '../ui/DurationInput'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
 import { AlertIcon, ChevronRightIcon, UploadIcon } from '../ui/icons'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, formFromQuote, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
+import { itemDisplayName } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
 import { PricePlate } from './PricePlate'
 
@@ -98,6 +99,12 @@ export function QuickQuoteEditor({
   const state: EditorState = { form, breakdown, calc, frozen }
   const footerNode = footer?.(state)
   const filamentColor = ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex
+
+  const plateItems = form.items.map((it, i) => ({
+    name: itemDisplayName(it, i, form.description),
+    quantity: it.quantity,
+    subtotalCents: initial?.snapshot?.items?.[i]?.subtotalCents ?? (breakdown && 'items' in breakdown ? breakdown.items[i]?.subtotalCents : 0) ?? 0,
+  }))
 
   const title = initial ? initial.description.trim() || 'Orçamento sem descrição' : 'Novo orçamento'
   const statusLine = initial ? STATUS_LABELS[initial.status] : 'Rascunho, ainda não salvo'
@@ -247,6 +254,7 @@ export function QuickQuoteEditor({
             frozen={frozen}
             overridden={item.unitPriceCents !== null}
             quantity={frozen && !('items' in breakdown) ? item.quantity : 1}
+            items={plateItems}
             extrasCents={form.packagingCents + form.shippingCents}
             filamentColor={filamentColor}
             onFinalPrice={(cents) => updateItem({ unitPriceCents: Math.round(cents / item.quantity) })}

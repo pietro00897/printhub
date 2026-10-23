@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import type { CalcBreakdown } from '../domain/types'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { priceLayers } from './priceLayers'
 
 const base: CalcBreakdown = {
@@ -46,4 +47,19 @@ test('prejuízo vira camada negativa marcada, sem entrar na pilha', () => {
   const lucro = layers.find((l) => l.kind === 'profit')!
   expect(lucro.label).toBe('Prejuízo')
   expect(lucro.cents).toBe(-228)
+})
+
+test('breakdown de itens (totais do pedido) usa quantity 1 e soma o total final', () => {
+  const printer = { powerW: 150, purchaseCents: 200000, lifeHours: 5000, maintenanceCentsPerHour: 50 }
+  const machine = (grams: number, hours: number) => ({ materials: [{ grams, pricePerKgCents: 10000 }], printHours: hours, printer, energyCentsPerKwh: 90 })
+  const b = calculateQuoteItems({
+    items: [
+      { id: 'a', quantity: 2, laborHours: 0, machine: machine(20, 1), unitPriceCents: null },
+      { id: 'b', quantity: 1, laborHours: 0, machine: machine(120, 3), unitPriceCents: null },
+    ],
+    packagingCents: 200, shippingCents: 0, channel: { commissionPct: 14, fixedFeeCents: 675 },
+    laborCentsPerHour: 2500, failureRatePct: 10, marginPct: 60,
+  })
+  const layers = priceLayers(b, { quantity: 1, extrasCents: 200 })
+  expect(layers.reduce((s, l) => s + (l.cents > 0 ? l.cents : 0), 0)).toBe(b.finalPriceCents)
 })
