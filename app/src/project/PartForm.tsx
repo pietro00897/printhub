@@ -28,6 +28,7 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
   const [sliceFile, setSliceFile] = useState<File | null>(null)
   const slicePrinter = ctx.printers.find((p) => p.id === draft.printerId) ?? ctx.printers[0]
   const hoursInvalid = hoursText.trim() !== '' && parseHoursInput(hoursText) === undefined
+  const invalid = !draft.name.trim() || draft.quantity < 1 || hoursInvalid
 
   function applyParsed(parsed: ParsedSlice) {
     setDraft((d) => partFromParsed(d, parsed, ctx))
@@ -109,9 +110,10 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
         <NumberInput label="Reimpressões" value={draft.reprints} onChange={(n) => setDraft({ ...draft, reprints: Math.max(0, Math.round(n)) })} />
       </div>
       <MaterialsEditor materials={draft.materials} filaments={ctx.filaments} quantity={draft.quantity + draft.reprints} onChange={(materials) => setDraft({ ...draft, materials })} />
-      <div className="flex gap-2">
-        <button className={buttonCls} disabled={!draft.name.trim() || draft.quantity < 1 || hoursInvalid} title="Informe o nome e uma quantidade maior que zero">Salvar</button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button className={buttonCls} disabled={invalid} aria-describedby={invalid ? 'part-save-hint' : undefined}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
+        {invalid && <p id="part-save-hint" className="text-sm text-zinc-500">Informe o nome e uma quantidade maior que zero.</p>}
       </div>
     </form>
   )

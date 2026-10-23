@@ -70,3 +70,16 @@ test('local padrão válido é usado', async () => {
   render(<SpoolForm filaments={filaments} locations={locations} spools={[]} defaultLocationId={locations[1].id} onDone={() => {}} />)
   expect(screen.getByLabelText('Local')).toHaveValue(locations[1].id)
 })
+
+test('a dica só aparece com quantidade inválida e não vira nome do botão', async () => {
+  await setup()
+  const save = screen.getByRole('button', { name: 'Salvar' })
+  expect(save).toBeEnabled()
+  expect(save).not.toHaveAttribute('title')
+  expect(save).toHaveAccessibleDescription('')
+  await userEvent.clear(screen.getByLabelText('Quantidade'))
+  await userEvent.type(screen.getByLabelText('Quantidade'), '51')
+  expect(save).toBeDisabled()
+  expect(screen.getByText('Escolha o filamento, o local e uma quantidade de 1 a 50.')).toBeVisible()
+  expect(save).toHaveAccessibleDescription('Escolha o filamento, o local e uma quantidade de 1 a 50.')
+})

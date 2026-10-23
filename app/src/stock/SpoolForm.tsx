@@ -70,9 +70,10 @@ export function SpoolForm({
       <NumberInput key={`tare-${filamentId}`} label="Tara (g)" value={tare} onChange={setTareG} />
       <NumberInput label="Quantidade" value={quantity} onChange={setQuantity} />
       <TextInput label="Notas" value={notes} onChange={setNotes} />
-      <div className="flex gap-2 md:col-span-2">
-        <button className={buttonCls} disabled={!valid || busy} title="Escolha o filamento, o local e uma quantidade de 1 a 50">Salvar</button>
+      <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+        <button className={buttonCls} disabled={!valid || busy} aria-describedby={valid ? undefined : 'spool-save-hint'}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={onDone}>Cancelar</button>
+        {!valid && <p id="spool-save-hint" className="text-sm text-zinc-500">Escolha o filamento, o local e uma quantidade de 1 a 50.</p>}
       </div>
     </form>
   )
