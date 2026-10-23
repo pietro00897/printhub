@@ -6,7 +6,7 @@ import { repo } from '../db/repo'
 import { FROZEN_PROJECT_STATUSES, PROJECT_STATUS_LABELS, type ProjectStatus } from '../domain/types'
 import { progress, newProject } from '../project/record'
 import { useQuoteContext } from '../quote/useQuoteContext'
-import { buttonCls, inputCls } from '../ui/fields'
+import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { PlusIcon } from '../ui/icons'
 import { Chip, EmptyState, PageHeader, listCls, rowLinkCls } from '../ui/layout'
 import type { Tone } from '../ui/tones'
@@ -31,6 +31,8 @@ export function ProjectsScreen({ today = localToday() }: { today?: string }) {
   const { requestSync } = useSync()
 
   if (!ctx || !projects) return <p>Carregando…</p>
+
+  const visible = filterProjects(projects, term, status)
 
   return (
     <div className="space-y-4">
@@ -60,9 +62,24 @@ export function ProjectsScreen({ today = localToday() }: { today?: string }) {
         </select>
       </div>
       {projects.length === 0 && <EmptyState>Nenhum projeto ainda. Crie um ou promova um orçamento aprovado.</EmptyState>}
-      {projects.length > 0 && (
+      {projects.length > 0 && visible.length === 0 && (
+        <EmptyState
+          action={
+            <button
+              type="button"
+              className={secondaryButtonCls}
+              onClick={() => { setStatus('all'); setTerm('') }}
+            >
+              Ver todos
+            </button>
+          }
+        >
+          {term.trim() ? 'Nenhum projeto encontrado.' : status === 'open' ? 'Nenhum projeto em aberto.' : 'Nenhum projeto com esse status.'}
+        </EmptyState>
+      )}
+      {visible.length > 0 && (
         <ul className={listCls}>
-          {filterProjects(projects, term, status).map((p) => {
+          {visible.map((p) => {
             const { printed, total } = progress(p)
             const overdue = !!p.dueDate && p.dueDate < today && !FROZEN_PROJECT_STATUSES.includes(p.status)
             return (

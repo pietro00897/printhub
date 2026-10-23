@@ -236,3 +236,16 @@ test('Manter não estorna', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Manter' }))
   expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume' && !e.deleted)).toHaveLength(1)
 })
+
+test('o aviso de estorno aparece dentro do item da peça afetada', async () => {
+  await seedSpool()
+  await renderProject()
+  const status = await screen.findByLabelText('Status de Vaso')
+  await userEvent.selectOptions(status, 'Impressa')
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await waitFor(async () => expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(1))
+  await userEvent.selectOptions(status, 'A imprimir')
+  const item = status.closest('li') as HTMLElement
+  expect(await within(item).findByText(/Estornar o desconto do estoque \(40 g\)/)).toBeInTheDocument()
+  expect(within(item).getByRole('button', { name: 'Estornar' })).toBeInTheDocument()
+})

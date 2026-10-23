@@ -43,3 +43,14 @@ test('tempo inválido mostra erro e desabilita Salvar', async () => {
   expect(screen.queryByText('Não entendi. Use 4h20, 37min ou 1:22.')).not.toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
 })
+
+test('a dica de validação só aparece, visível e descrevendo o botão, quando o formulário é inválido', async () => {
+  render(<PartForm part={newPart(ctx)} ctx={ctx} onSave={() => {}} onCancel={() => {}} />)
+  const save = screen.getByRole('button', { name: 'Salvar' })
+  expect(save).not.toHaveAttribute('title')
+  expect(save).toHaveAccessibleDescription('')
+  await userEvent.clear(screen.getByLabelText('Nome da peça'))
+  expect(save).toBeDisabled()
+  expect(screen.getByText('Informe o nome e uma quantidade maior que zero.')).toBeVisible()
+  expect(save).toHaveAccessibleDescription('Informe o nome e uma quantidade maior que zero.')
+})

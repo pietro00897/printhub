@@ -16,6 +16,7 @@ const blank = (): Filament => ({
 
 function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f: Filament) => Promise<void>; onCancel: () => void }) {
   const [f, setF] = useState(value)
+  const invalid = !f.brand.trim() || f.spoolWeightG <= 0
   return (
     <form
       aria-label="Filamento"
@@ -33,9 +34,10 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
       </Field>
       <MoneyInput label="Preço pago" cents={f.pricePaidCents} onChange={(pricePaidCents) => setF({ ...f, pricePaidCents })} />
       <NumberInput label="Peso do rolo (g)" value={f.spoolWeightG} onChange={(spoolWeightG) => setF({ ...f, spoolWeightG })} />
-      <div className="flex gap-2 md:col-span-2">
-        <button className={buttonCls} disabled={!f.brand.trim() || f.spoolWeightG <= 0} title="Informe a marca e um peso de rolo maior que zero">Salvar</button>
+      <div className="flex flex-wrap items-center gap-2 md:col-span-2">
+        <button className={buttonCls} disabled={invalid} aria-describedby={invalid ? 'filament-save-hint' : undefined}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
+        {invalid && <p id="filament-save-hint" className="text-sm text-zinc-500">Informe a marca e um peso de rolo maior que zero.</p>}
       </div>
     </form>
   )

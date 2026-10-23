@@ -70,3 +70,17 @@ test('Salvar fica desabilitado com peso do rolo zero', async () => {
   await userEvent.type(screen.getByLabelText('Peso do rolo (g)'), '0')
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
 })
+
+test('a dica do formulário só aparece quando inválido e não vira nome do botão', async () => {
+  render(<FilamentsScreen />)
+  await userEvent.click(screen.getByRole('button', { name: 'Novo filamento' }))
+  const save = screen.getByRole('button', { name: 'Salvar' })
+  expect(save).toBeDisabled()
+  expect(save).not.toHaveAttribute('title')
+  expect(screen.getByText('Informe a marca e um peso de rolo maior que zero.')).toBeVisible()
+  expect(save).toHaveAccessibleDescription('Informe a marca e um peso de rolo maior que zero.')
+  await userEvent.type(screen.getByLabelText('Marca'), 'Voolt')
+  expect(save).toBeEnabled()
+  expect(screen.queryByText(/Informe a marca/)).toBeNull()
+  expect(save).toHaveAccessibleDescription('')
+})
