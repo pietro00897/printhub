@@ -187,3 +187,20 @@ test('rascunho com snapshot antigo mostra os subtotais ao vivo, não os do snaps
   render(<QuickQuoteEditor ctx={ctx} initial={quote} />)
   expect(subtotals().every((s) => s < 999)).toBe(true)
 })
+
+test('adicionar item semeia o nome do primeiro item com a descrição', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.type(screen.getByLabelText('Descrição'), 'Vaso')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  expect(screen.getAllByRole('textbox', { name: 'Nome do item' })[0]).toHaveValue('Vaso')
+  expect(screen.getByRole('heading', { level: 3, name: 'Vaso' })).toBeInTheDocument()
+})
+
+test('remover o item de um arquivo pendente descarta o fatiamento', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  await userEvent.upload(screen.getByLabelText('Arquivo fatiado de Item 2'), new File(['x'], 'peca.stl'))
+  expect(await screen.findByRole('region', { name: 'Fatiar no agente' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Remover Item 2' }))
+  expect(screen.queryByRole('region', { name: 'Fatiar no agente' })).toBeNull()
+})
