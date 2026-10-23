@@ -64,6 +64,22 @@ function keepsPdf(existing: Quote, form: QuoteForm, breakdown: QuoteItemsBreakdo
   )
 }
 
+/**
+ * Campos da peça única, espelhados do item 1 e do total do pedido. Existem só para versões antigas do app
+ * (que ainda leem esses campos ao sincronizar); `normalizeQuote` prefere sempre `items`.
+ */
+function legacyMirror(items: QuoteItem[], orderFinalCents: number | null): Pick<Quote, 'quantity' | 'printerId' | 'printHours' | 'laborHours' | 'materials' | 'finalPriceCents'> {
+  const first = items[0]
+  return {
+    quantity: first.quantity,
+    printerId: first.printerId,
+    printHours: first.printHours,
+    laborHours: first.laborHours,
+    materials: first.materials,
+    finalPriceCents: items.length >= 2 ? orderFinalCents : first.unitPriceCents != null ? first.unitPriceCents * first.quantity : null,
+  }
+}
+
 export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown, existing?: Quote, now = nowIso()): Quote {
   const items: QuoteItem[] = form.items.map((it) => ({
     id: it.id,
@@ -90,6 +106,7 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
     shippingCents: form.shippingCents,
     overrides: form.overrides,
     items,
+    ...legacyMirror(items, breakdown.finalPriceCents),
     snapshot: makeSnapshot(form, ctx, breakdown),
   }
 }
@@ -106,12 +123,12 @@ export function duplicateQuote(q: Quote, now = nowIso()): Quote {
     items: s.items?.map((x) => ({ ...x, itemId: remap(x.itemId) })),
     breakdown: hasItems(s.breakdown) ? { ...s.breakdown, items: s.breakdown.items.map((x) => ({ ...x, itemId: remap(x.itemId) })) } : s.breakdown,
   }
-  // Os campos antigos (quantity, printerId...) já estão dentro dos itens normalizados: não vão para a cópia.
-  const { quantity, printerId, printHours, laborHours, materials, finalPriceCents, ...rest } = n
-  void [quantity, printerId, printHours, laborHours, materials, finalPriceCents]
+  // Os campos antigos são refeitos a partir dos itens da cópia (espelho para apps antigos).
+  const items = n.items.map((it) => ({ ...it, id: remap(it.id) }))
   return {
-    ...rest,
-    items: n.items.map((it) => ({ ...it, id: remap(it.id) })),
+    ...n,
+    items,
+    ...legacyMirror(items, s?.breakdown.finalPriceCents ?? null),
     snapshot,
     id: newId(),
     status: 'draft',

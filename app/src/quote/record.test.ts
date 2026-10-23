@@ -3,6 +3,7 @@ import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { Quote } from '../domain/types'
 import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext, type QuoteForm } from './form'
+import { normalizeQuote } from './items'
 import { buildQuoteRecord, duplicateQuote } from './record'
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
@@ -27,13 +28,39 @@ test('novo orçamento nasce rascunho com snapshot e token', () => {
   expect(q.snapshot?.marginPct).toBe(SEED_SETTINGS.marginPct)
 })
 
-test('buildQuoteRecord grava items e snapshot.items, sem campos antigos', () => {
+test('buildQuoteRecord grava items, snapshot.items e os campos antigos espelhados (apps antigos)', () => {
   const rec = buildQuoteRecord(form2Items, ctx, breakdown2Items)
   expect(rec.items).toHaveLength(2)
   expect(rec.items![1]).toMatchObject({ id: item2.id, name: 'Tampa', quantity: 3, printHours: 1.5, unitPriceCents: null })
   expect(rec.snapshot!.items!.map((x) => x.subtotalCents)).toEqual(breakdown2Items.items.map((x) => x.subtotalCents))
   expect(rec.snapshot!.items!.map((x) => x.name)).toEqual(['Corpo', 'Tampa'])
-  for (const k of ['quantity', 'printerId', 'printHours', 'laborHours', 'materials', 'finalPriceCents']) expect(k in rec).toBe(false)
+  expect(rec.quantity).toBe(item1.quantity)
+  expect(rec.printerId).toBe(item1.printerId)
+  expect(rec.printHours).toBe(2)
+  expect(rec.laborHours).toBe(item1.laborHours)
+  expect(rec.materials).toEqual(item1.materials)
+  expect(rec.finalPriceCents).toBe(breakdown2Items.finalPriceCents)
+})
+
+test('1 item: finalPriceCents espelhado é unitário editado x quantidade, ou null', () => {
+  expect(buildQuoteRecord(form, ctx, breakdown).finalPriceCents).toBeNull()
+  const edited: QuoteForm = { ...form, items: [{ ...item1, quantity: 2, unitPriceCents: 5000 }] }
+  expect(buildQuoteRecord(edited, ctx, calc(edited)).finalPriceCents).toBe(10000)
+})
+
+test('normalizeQuote prefere items aos campos espelhados', () => {
+  const rec = buildQuoteRecord(form2Items, ctx, breakdown2Items)
+  const n = normalizeQuote(rec)
+  expect(n.items).toEqual(rec.items)
+  expect(n.items).toHaveLength(2)
+})
+
+test('duplicateQuote mantém espelhos consistentes', () => {
+  const copy = duplicateQuote(buildQuoteRecord(form2Items, ctx, breakdown2Items))
+  expect(copy.quantity).toBe(copy.items![0].quantity)
+  expect(copy.printerId).toBe(copy.items![0].printerId)
+  expect(copy.materials).toEqual(copy.items![0].materials)
+  expect(copy.finalPriceCents).toBe(breakdown2Items.finalPriceCents)
 })
 
 test('regravar sem mudar o que vai no PDF mantém id, token, data de criação e o PDF', () => {
