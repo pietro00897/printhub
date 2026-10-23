@@ -4,12 +4,28 @@ import type { CostSettings, Quote, QuoteItemsBreakdown } from '../domain/types'
 import { openExternal } from '../platform/openExternal'
 import { generateQuotePdf } from '../share/pdf'
 import { uploadQuotePdf } from '../share/upload'
-import { buildWhatsAppText, whatsappUrl } from '../share/whatsapp'
+import { buildWhatsAppText, type ShareItem, whatsappUrl } from '../share/whatsapp'
 import type { QuoteContext, QuoteForm } from './form'
-import { normalizeQuote, quoteTitle } from './items'
+import { itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { buildQuoteRecord } from './record'
 
 const totalOf = (q: Quote) => q.snapshot?.breakdown.finalPriceCents ?? 0
+
+function shareItems(q: Quote): ShareItem[] {
+  const snap = q.snapshot?.items
+  if (snap && snap.length) {
+    const multi = snap.length > 1
+    return snap.map((it, i) => ({
+      name: multi ? itemDisplayName(it, i) : it.name,
+      quantity: it.quantity,
+      unitPriceCents: it.unitPriceCents,
+      subtotalCents: it.subtotalCents,
+    }))
+  }
+  const item = normalizeQuote(q).items[0]
+  const total = totalOf(q)
+  return [{ name: item.name, quantity: item.quantity, unitPriceCents: Math.round(total / item.quantity), subtotalCents: total }]
+}
 
 export function saveQuote(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown, existing?: Quote): Promise<Quote> {
   return repo.quotes.save(buildQuoteRecord(form, ctx, breakdown, existing))
@@ -22,7 +38,7 @@ export async function ensurePdf(q: Quote, settings: CostSettings, userId: string
     headerContact: settings.headerContact,
     customer: q.customer,
     description: quoteTitle(normalizeQuote(q)),
-    quantity: normalizeQuote(q).items[0].quantity,
+    items: shareItems(q),
     finalPriceCents: totalOf(q),
     validityDays: settings.quoteValidityDays,
     createdAt: q.createdAt,
@@ -46,7 +62,7 @@ export async function shareOnWhatsApp(q: Quote, settings: CostSettings, userId: 
         headerName: settings.headerName,
         customer: quote.customer,
         description: quoteTitle(normalizeQuote(quote)),
-        quantity: normalizeQuote(quote).items[0].quantity,
+        items: shareItems(quote),
         finalPriceCents: totalOf(quote),
         validityDays: settings.quoteValidityDays,
         pdfUrl: quote.pdfUrl,
