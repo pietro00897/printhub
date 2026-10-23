@@ -152,7 +152,11 @@ function parsePrinters(raw: unknown): PrinterConfig[] {
         checkCode: requireString(entry, 'checkCode', `${f}.checkCode`),
       }
     }
-    if (entry.driver === 'flashforge-readonly') return { printerId, driver: 'flashforge-readonly', host }
+    if (entry.driver === 'flashforge-readonly') {
+      // só o nome ou IP: sem esquema, porta nem caminho (o driver usa as portas 8899 e 8080)
+      if (!/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(host)) fail(`${f}.host`, 'deve ser só o nome ou o IP da impressora, sem http://, porta nem caminho')
+      return { printerId, driver: 'flashforge-readonly', host }
+    }
     if (entry.driver !== 'moonraker') fail(`${f}.driver`, 'deve ser "moonraker", "flashforge" ou "flashforge-readonly"')
     let camera = { snapshotUrl: null as string | null, streamUrl: null as string | null }
     if (entry.camera !== undefined && entry.camera !== null) {
