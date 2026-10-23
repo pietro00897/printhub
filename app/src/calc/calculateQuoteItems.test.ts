@@ -19,6 +19,15 @@ describe('calculateQuoteItems', () => {
     expect(r.items[0].subtotalCents).toBe(old.finalPriceCents)
   })
 
+  test('1 item com quantidade 3 e sem preço editado', () => {
+    const r = calculateQuoteItems({ ...base, items: [{ id: 'a', quantity: 3, laborHours: 0, machine: machine(85, 4), unitPriceCents: null }] })
+    const old = calculateQuote({ ...machine(85, 4), laborHours: 0, quantity: 3, packagingCents: 200, shippingCents: 0, channel: base.channel, laborCentsPerHour: 2500, failureRatePct: 10, marginPct: 60 })
+    const [it] = r.items
+    expect(it.unitPriceCents).toBe(Math.round(old.suggestedPriceCents / 3))
+    expect(it.subtotalCents).toBe(it.unitPriceCents * 3)
+    expect(Math.abs(r.finalPriceCents - old.finalPriceCents)).toBeLessThanOrEqual(2)
+  })
+
   test('soma dos subtotais é o total e a divisão é proporcional ao custo', () => {
     const r = calculateQuoteItems({ ...base, items: [
       { id: 'a', quantity: 4, laborHours: 0, machine: machine(20, 1), unitPriceCents: null },

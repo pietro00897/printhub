@@ -204,3 +204,13 @@ test('remover o item de um arquivo pendente descarta o fatiamento', async () => 
   await userEvent.click(screen.getByRole('button', { name: 'Remover Item 2' }))
   expect(screen.queryByRole('region', { name: 'Fatiar no agente' })).toBeNull()
 })
+
+test('título de orçamento com vários itens e sem descrição resume os itens', () => {
+  const mk = (id: string, name: string) => ({ id, name, printerId: SEED_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
+  const quote: Quote = {
+    id: 'q3', customer: 'Cae', description: '', channelId: SEED_CHANNELS[0].id, packagingCents: 0, shippingCents: 0,
+    overrides: {}, items: [mk('i1', 'Pé'), mk('i2', 'Tampa')], status: 'draft', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false, snapshot: null,
+  }
+  render(<QuickQuoteEditor ctx={ctx} initial={quote} />)
+  expect(screen.getByText('Pé e mais 1 item')).toBeInTheDocument()
+})

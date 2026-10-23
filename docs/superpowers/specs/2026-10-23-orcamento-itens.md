@@ -42,6 +42,7 @@ export interface QuoteItem {
   - `unitPriceCents` = `finalPriceCents / quantity`, quando houver preço final editado.
 
   Todo código que lê orçamentos usa essa função. Não há migração no banco: o registro é JSON em `records.data`.
+- **Espelho para apps antigos:** além de `items`, o registro novo também grava `quantity`, `printerId`, `printHours`, `laborHours` e `materials` com os valores do item 1, e `finalPriceCents` com o total do pedido (2+ itens) ou preço unitário editado × quantidade (1 item; `null` se não editado). Esses campos existem só para que versões antigas do app, que ainda leem a peça única ao sincronizar, não quebrem e mostrem o total certo. `normalizeQuote` sempre prefere `items` quando existem.
 - A mão de obra passa a ser **por item, por unidade**, como é hoje no orçamento de 1 item. Assim os orçamentos antigos dão exatamente o mesmo valor.
 
 `QuoteSnapshot` ganha `items: { itemId, name, printerName, quantity, materials, costCents, unitPriceCents, subtotalCents }[]`.

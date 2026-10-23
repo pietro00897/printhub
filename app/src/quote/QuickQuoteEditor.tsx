@@ -11,7 +11,7 @@ import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls
 import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ItemEditor } from './ItemEditor'
-import { itemDisplayName } from './items'
+import { itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
 import { PricePlate } from './PricePlate'
 
@@ -153,7 +153,7 @@ export function QuickQuoteEditor({
     subtotalCents: itemBreakdowns[i]?.subtotalCents ?? (multi ? 0 : (breakdown?.finalPriceCents ?? 0)),
   }))
 
-  const title = initial ? initial.description.trim() || 'Orçamento sem descrição' : 'Novo orçamento'
+  const title = initial ? quoteTitle(normalizeQuote(initial)) || 'Orçamento sem descrição' : 'Novo orçamento'
   const statusLine = initial ? STATUS_LABELS[initial.status] : 'Rascunho, ainda não salvo'
 
   return (
