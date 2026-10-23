@@ -1,0 +1,24 @@
+import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { expect, test, vi } from 'vitest'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { emptyItem, type QuoteContext } from './form'
+import { ItemEditor } from './ItemEditor'
+
+const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+
+test('com vários itens mostra Unitário, Subtotal e remove pelo botão', async () => {
+  const onRemove = vi.fn()
+  const item = { ...emptyItem(ctx), name: 'Vaso' }
+  render(
+    <ItemEditor
+      item={item} index={0} ctx={ctx} single={false} frozen={false} missing={[]} onChange={() => {}} onRemove={onRemove}
+      breakdown={{ itemId: item.id, costCents: 1000, suggestedUnitCents: 2000, unitPriceCents: 2000, subtotalCents: 2000 }}
+    />,
+  )
+  expect(screen.getByRole('heading', { level: 3, name: 'Vaso' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Unitário')).toHaveValue('20,00')
+  expect(screen.getByText('Subtotal')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Remover Vaso' }))
+  expect(onRemove).toHaveBeenCalledOnce()
+})
