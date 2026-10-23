@@ -11,3 +11,9 @@ test('filtra por cliente ou descrição e ordena do mais novo', () => {
   expect(filterQuotes(list, 'vaso').map((x) => x.id)).toEqual(['3', '1'])
   expect(filterQuotes(list, 'BRU').map((x) => x.id)).toEqual(['2'])
 })
+
+test('encontra pelo nome de qualquer item', () => {
+  const item = (name: string) => ({ id: name, name, printerId: '', printHours: 0, laborHours: 0, quantity: 1, materials: [], unitPriceCents: null })
+  const multi = { ...q('9', 'Dani', '', '2026-10-05'), items: [item('Pé'), item('Tampa')] } as Quote
+  expect(filterQuotes([multi, q('1', 'Ana', 'Vaso', '2026-10-01')], 'tampa').map((x) => x.id)).toEqual(['9'])
+})

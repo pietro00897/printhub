@@ -6,7 +6,7 @@ import { pricePerKgCents } from '../domain/money'
 import { FROZEN_PROJECT_STATUSES } from '../domain/types'
 import type { Part, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
-import { normalizeQuote } from '../quote/items'
+import { itemDisplayName, normalizeQuote, quoteTitle } from '../quote/items'
 import { applyParsedSlice, emptyForm, emptyItem, filamentLabel, type QuoteContext } from '../quote/form'
 
 const NO_PRINTER = { powerW: 0, purchaseCents: 0, lifeHours: 0, maintenanceCentsPerHour: 0 }
@@ -50,37 +50,35 @@ export function newProject(ctx: QuoteContext, now = nowIso()): Project {
 }
 
 export function projectFromQuote(q: Quote, now = nowIso()): Project {
-  const item = normalizeQuote(q).items[0]
+  const nq = normalizeQuote(q)
   return {
     id: newId(),
     createdAt: now,
     updatedAt: now,
     deleted: false,
-    name: q.description || 'Projeto',
+    name: quoteTitle(nq) || 'Projeto',
     customer: q.customer,
     quoteId: q.id,
     status: 'approved',
     channelId: q.channelId,
-    laborHours: item.laborHours * item.quantity, // orçamento: por unidade; projeto: total
+    laborHours: nq.items.reduce((sum, item) => sum + item.laborHours * item.quantity, 0), // orçamento: por unidade; projeto: total
     packagingCents: q.packagingCents,
     shippingCents: q.shippingCents,
     overrides: q.overrides,
     finalPriceCents: q.finalPriceCents ?? q.snapshot?.breakdown.finalPriceCents ?? null,
     dueDate: null,
     notes: '',
-    parts: [
-      {
-        id: newId(),
-        name: q.description || 'Peça 1',
-        printerId: item.printerId,
-        printHours: item.printHours,
-        quantity: item.quantity,
-        reprints: 0,
-        materials: item.materials,
-        status: 'todo',
-        fileIds: [],
-      },
-    ],
+    parts: nq.items.map((item, i) => ({
+      id: newId(),
+      name: itemDisplayName(item, i, q.description),
+      printerId: item.printerId,
+      printHours: item.printHours,
+      quantity: item.quantity,
+      reprints: 0,
+      materials: item.materials,
+      status: 'todo' as const,
+      fileIds: [],
+    })),
     files: [],
     snapshot: null,
   }

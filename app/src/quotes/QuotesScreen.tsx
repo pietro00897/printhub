@@ -5,6 +5,7 @@ import { repo } from '../db/repo'
 import { formatBRL } from '../domain/money'
 import { STATUS_LABELS, type QuoteStatus } from '../domain/types'
 import { filterQuotes } from './filterQuotes'
+import { normalizeQuote, quoteTitle } from '../quote/items'
 import { duplicateQuote } from '../quote/record'
 import { inputCls, secondaryButtonCls } from '../ui/fields'
 import { EmptyState, PageHeader, listCls, rowCls } from '../ui/layout'
@@ -31,14 +32,14 @@ export function QuotesScreen() {
                 to={`/orcamento/${q.id}`}
                 className="-mx-2 min-w-0 flex-1 rounded-lg px-2 py-1 transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05]"
               >
-                <div className="truncate font-medium">{q.description || 'Sem descrição'}</div>
+                <div className="truncate font-medium">{quoteTitle(normalizeQuote(q)) || 'Sem descrição'}</div>
                 <div className="text-sm text-zinc-500">
                   {q.customer || '—'} · {new Date(q.createdAt).toLocaleDateString('pt-BR')} ·{' '}
                   <span className="num">{q.snapshot ? formatBRL(q.snapshot.breakdown.finalPriceCents) : '—'}</span>
                 </div>
               </Link>
               <select
-                aria-label={`Status de ${q.description || q.id}`}
+                aria-label={`Status de ${quoteTitle(normalizeQuote(q)) || q.id}`}
                 className={`min-h-8 cursor-pointer rounded-full border-0 px-3 py-1 text-xs font-semibold ${toneCls[STATUS_TONE[q.status]]}`}
                 value={q.status}
                 onChange={(e) => void repo.quotes.save({ ...q, status: e.target.value as QuoteStatus })}
