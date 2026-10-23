@@ -26,6 +26,8 @@ export interface OpenAlertInput {
   score: number
   jpeg: Buffer
   autoPauseMin: number
+  /** false quando a impressora não pausa (driver sem a capability `pause`): o ntfy não oferece "Pausar agora". Padrão: true. */
+  canPause?: boolean
 }
 
 export interface Alerts {
@@ -116,7 +118,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
           message: parts.join(' · '),
           priority: 'urgent',
           image: small ?? undefined,
-          actions: registered ? [action('Pausar agora', 'pause'), action('Está tudo bem', 'ignore')] : undefined,
+          actions: registered ? [...(i.canPause === false ? [] : [action('Pausar agora', 'pause')]), action('Está tudo bem', 'ignore')] : undefined,
         }),
       )
       return { id }
