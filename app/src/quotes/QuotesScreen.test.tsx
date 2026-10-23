@@ -69,3 +69,10 @@ test('duplicar cria um rascunho novo e abre ele', async () => {
   expect(copyId).not.toBe(q.id)
   expect((await repo.quotes.get(copyId))?.status).toBe('draft')
 })
+
+test('orçamento sem descrição e com 2 itens mostra o título pelos itens', async () => {
+  const form = { ...emptyForm(ctx), description: '', items: [1, 2].map((n) => ({ ...emptyItem(ctx), name: n === 1 ? 'Pé' : 'Tampa', hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] })) }
+  await repo.quotes.save(buildQuoteRecord(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!), undefined, '2026-10-01T10:00:00.000Z'))
+  renderScreen()
+  expect(await screen.findByText('Pé e mais 1 item')).toBeInTheDocument()
+})

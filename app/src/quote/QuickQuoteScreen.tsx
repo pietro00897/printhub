@@ -12,6 +12,7 @@ import { newId } from '../domain/ids'
 import type { Quote } from '../domain/types'
 import { mergeResult, newMarketSearch, searchMarket } from '../market/marketClient'
 import { projectFromQuote } from '../project/record'
+import { quoteTitle } from './items'
 import { MarketPanel } from './MarketPanel'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
 import { flashSavedOnNextMount } from './motion'
@@ -75,7 +76,7 @@ export function QuickQuoteScreen() {
         if (!breakdown) return null
         return (
           <MarketPanel
-            defaultKeywords={form.description}
+            defaultKeywords={quoteTitle(form)}
             priceCents={breakdown.finalPriceCents}
             online={online}
             search={(k) => searchMarket(k, (name, options) => supabase.functions.invoke(name, { body: options.body as Record<string, unknown> }), online)}
