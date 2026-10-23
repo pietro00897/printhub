@@ -6,7 +6,7 @@ import { pricePerKgCents } from '../domain/money'
 import { FROZEN_PROJECT_STATUSES } from '../domain/types'
 import type { Part, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
-import { itemDisplayName, normalizeQuote, quoteTitle } from '../quote/items'
+import { normalizeQuote, quoteTitle } from '../quote/items'
 import { applyParsedSlice, emptyForm, emptyItem, filamentLabel, type QuoteContext } from '../quote/form'
 
 const NO_PRINTER = { powerW: 0, purchaseCents: 0, lifeHours: 0, maintenanceCentsPerHour: 0 }
@@ -70,7 +70,7 @@ export function projectFromQuote(q: Quote, now = nowIso()): Project {
     notes: '',
     parts: nq.items.map((item, i) => ({
       id: newId(),
-      name: itemDisplayName(item, i, q.description),
+      name: item.name || q.description || `Peça ${i + 1}`,
       printerId: item.printerId,
       printHours: item.printHours,
       quantity: item.quantity,
