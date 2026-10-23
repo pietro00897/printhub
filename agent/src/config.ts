@@ -50,7 +50,14 @@ export interface FlashforgePrinterConfig {
   checkCode: string
 }
 
-export type PrinterConfig = MoonrakerPrinterConfig | FlashforgePrinterConfig
+/** AD5X sem modo LAN: só leitura (status pela 8899 e câmera pela 8080), sem credenciais. */
+export interface FlashforgeReadonlyPrinterConfig {
+  printerId: string
+  driver: 'flashforge-readonly'
+  host: string
+}
+
+export type PrinterConfig = MoonrakerPrinterConfig | FlashforgePrinterConfig | FlashforgeReadonlyPrinterConfig
 
 export interface ConfigFs {
   readFile(path: string): Promise<string>
@@ -145,7 +152,8 @@ function parsePrinters(raw: unknown): PrinterConfig[] {
         checkCode: requireString(entry, 'checkCode', `${f}.checkCode`),
       }
     }
-    if (entry.driver !== 'moonraker') fail(`${f}.driver`, 'deve ser "moonraker" ou "flashforge"')
+    if (entry.driver === 'flashforge-readonly') return { printerId, driver: 'flashforge-readonly', host }
+    if (entry.driver !== 'moonraker') fail(`${f}.driver`, 'deve ser "moonraker", "flashforge" ou "flashforge-readonly"')
     let camera = { snapshotUrl: null as string | null, streamUrl: null as string | null }
     if (entry.camera !== undefined && entry.camera !== null) {
       if (!isObject(entry.camera)) fail(`${f}.camera`, 'deve ser um objeto')

@@ -82,6 +82,12 @@ describe('loadConfig', () => {
       expect(cfg.printers[1]).toEqual({ printerId: 'p2', driver: 'flashforge', host: '192.168.0.50', serialNumber: 'SN', checkCode: 'CC' })
     })
 
+    it('aceita flashforge-readonly só com printerId e host', async () => {
+      const cfg = await load([{ printerId: 'p3', driver: 'flashforge-readonly', host: '192.168.15.31' }])
+      expect(cfg.printers[0]).toEqual({ printerId: 'p3', driver: 'flashforge-readonly', host: '192.168.15.31' })
+      await expect(load([{ printerId: 'p3', driver: 'flashforge-readonly' }])).rejects.toThrow('"printers[0].host" é obrigatório')
+    })
+
     it('lightGcode null desliga a luz', async () => {
       const cfg = await load([{ printerId: 'p1', driver: 'moonraker', host: 'h', lightGcode: null }])
       expect((cfg.printers[0] as { lightGcode: unknown }).lightGcode).toBeNull()
