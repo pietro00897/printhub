@@ -78,3 +78,112 @@ test('focar e sair do preço final não fixa o preço', async () => {
   expect((screen.getByLabelText('Preço final') as HTMLInputElement).value).toBe(suggested.replace('R$ ', ''))
   expect(screen.queryByRole('button', { name: 'Voltar ao preço sugerido' })).toBeNull()
 })
+
+async function fillItem(index: number, hours: string, grams: string) {
+  await userEvent.type(screen.getAllByLabelText(/^Tempo de impressão/)[index], hours)
+  await userEvent.type(screen.getAllByLabelText('Gramas 1')[index], grams)
+}
+const money = (s: string) => Number(s.replace(/[^\d,]/g, '').replace(',', '.'))
+const subtotals = () => screen.getAllByText(/^Subtotal$/).map((el) => money(el.nextElementSibling!.textContent ?? ''))
+
+test('adicionar item mostra dois blocos com nome e o total soma os subtotais', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  expect(screen.queryByRole('textbox', { name: 'Nome do item' })).toBeNull()
+  await fillItem(0, '5h', '100')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  expect(screen.getAllByRole('textbox', { name: 'Nome do item' })).toHaveLength(2)
+  expect(screen.getAllByRole('textbox', { name: 'Nome do item' })[1]).toHaveFocus()
+  expect(screen.getByRole('heading', { level: 2, name: 'Itens' })).toBeInTheDocument()
+  await fillItem(1, '2h', '40')
+  const subs = subtotals()
+  const total = money(screen.getByTestId('stat-Preço sugerido').textContent ?? '')
+  expect(subs).toHaveLength(2)
+  expect(subs[0] + subs[1]).toBeCloseTo(total, 1)
+  expect(screen.queryByTestId('stat-Preço final')).toBeNull()
+})
+
+test('editar o unitário de um item muda o total', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await fillItem(0, '5h', '100')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  await fillItem(1, '2h', '40')
+  const unit = screen.getAllByLabelText('Unitário')[1]
+  await userEvent.clear(unit)
+  await userEvent.type(unit, '50,00')
+  await userEvent.tab()
+  expect(subtotals()[1]).toBe(50)
+  expect(screen.getByRole('button', { name: 'Voltar ao preço sugerido' })).toBeInTheDocument()
+})
+
+test('remover item volta ao modo de 1 item', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Remover Item 2' }))
+  expect(screen.queryByRole('textbox', { name: 'Nome do item' })).toBeNull()
+  expect(screen.getByLabelText('Preço final')).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 2, name: 'A peça' })).toBeInTheDocument()
+})
+
+test('com 1 item a tela é a de hoje', () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  expect(screen.queryByRole('textbox', { name: 'Nome do item' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Remover Item/ })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Adicionar item' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Preço final')).toBeInTheDocument()
+  expect(screen.getByLabelText('Horas de mão de obra')).toBeInTheDocument()
+})
+
+test('avisos identificam o item quando há vários', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await fillItem(0, '5h', '100')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  await userEvent.type(screen.getAllByRole('textbox', { name: 'Nome do item' })[1], 'Tampa')
+  const list = screen.getByRole('list', { name: 'Avisos' })
+  expect(list).toHaveTextContent('Tampa: Tempo de impressão zerado.')
+  expect(list).toHaveTextContent('Tampa: Há filamento com 0 g.')
+  expect(list).not.toHaveTextContent('Item 1:')
+})
+
+test('arquivo fatiado de um bloco preenche só aquele item', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  const file = new File(['; total estimated time: 2h 0m 0s\n; filament used [g] = 50\n'], 'peca.gcode')
+  await userEvent.upload(screen.getByLabelText('Arquivo fatiado de Item 2'), file)
+  expect(await screen.findByDisplayValue('2h00')).toBeInTheDocument()
+  expect(screen.getAllByLabelText('Gramas 1')[0]).toHaveValue('0')
+  expect(screen.getAllByLabelText('Gramas 1')[1]).toHaveValue('50')
+})
+
+test('orçamento congelado de vários itens mostra os valores do snapshot', () => {
+  const b = calculateQuote({
+    materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
+    printer: SEED_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+  })
+  const mk = (id: string, name: string) => ({ id, name, printerId: SEED_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
+  const snapItem = (itemId: string, name: string, unit: number) => ({ itemId, name, printerName: '', quantity: 1, materials: [], costCents: 1000, unitPriceCents: unit, subtotalCents: unit })
+  const quote: Quote = {
+    id: 'q3', customer: 'Ana', description: 'Kit', channelId: SEED_CHANNELS[0].id, items: [mk('a', 'Vaso'), mk('b', 'Tampa')],
+    packagingCents: 0, shippingCents: 0, overrides: {}, status: 'sent', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false,
+    snapshot: { breakdown: { ...b, finalPriceCents: 12345 }, items: [snapItem('a', 'Vaso', 7777), snapItem('b', 'Tampa', 4568)], channelName: '', energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0 },
+  }
+  render(<QuickQuoteEditor ctx={ctx} initial={quote} />)
+  expect(screen.getAllByLabelText('Unitário').map((el) => (el as HTMLInputElement).value)).toEqual(['77,77', '45,68'])
+  expect(screen.getByRole('button', { name: 'Adicionar item' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Remover Vaso' })).toBeDisabled()
+})
+
+test('rascunho com snapshot antigo mostra os subtotais ao vivo, não os do snapshot', async () => {
+  const b = calculateQuote({
+    materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
+    printer: SEED_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+  })
+  const mk = (id: string, name: string) => ({ id, name, printerId: SEED_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
+  const snapItem = (itemId: string) => ({ itemId, name: '', printerName: '', quantity: 1, materials: [], costCents: 1, unitPriceCents: 99999, subtotalCents: 99999 })
+  const quote: Quote = {
+    id: 'q4', customer: 'Ana', description: 'Kit', channelId: SEED_CHANNELS[0].id, items: [mk('a', 'Vaso'), mk('b', 'Tampa')],
+    packagingCents: 0, shippingCents: 0, overrides: {}, status: 'draft', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false,
+    snapshot: { breakdown: b, items: [snapItem('a'), snapItem('b')], channelName: '', energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0 },
+  }
+  render(<QuickQuoteEditor ctx={ctx} initial={quote} />)
+  expect(subtotals().every((s) => s < 999)).toBe(true)
+})
