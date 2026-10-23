@@ -43,12 +43,12 @@ describe('parsers', () => {
   })
 
   it('mapTcpState', () => {
-    expect(mapTcpState('BUILDING')).toBe('printing')
-    expect(mapTcpState('PAUSED')).toBe('paused')
-    expect(mapTcpState('READY')).toBe('idle')
-    expect(mapTcpState('BUSY')).toBe('printing')
-    expect(mapTcpState('')).toBe('offline')
-    expect(mapTcpState('QUALQUER_COISA')).toBe('printing')
+    expect(mapTcpState('READY')).toEqual({ state: 'idle' })
+    for (const v of ['BUILDING', 'BUILDING_FROM_SD', 'HEATING', 'BUSY']) expect(mapTcpState(v)).toEqual({ state: 'printing' })
+    for (const v of ['PAUSED', 'PAUSING']) expect(mapTcpState(v)).toEqual({ state: 'paused' })
+    for (const v of ['BUILDING_COMPLETED', 'COMPLETED']) expect(mapTcpState(v)).toEqual({ state: 'finished' })
+    expect(mapTcpState('')).toEqual({ state: 'offline' })
+    expect(mapTcpState('QUALQUER_COISA')).toEqual({ state: 'idle', message: 'Estado desconhecido da AD5X: QUALQUER_COISA' })
   })
 })
 

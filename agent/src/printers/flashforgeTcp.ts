@@ -88,17 +88,29 @@ export function parseM105(text: string): { nozzle: number | null; nozzleTarget: 
   return { nozzle: num(t?.[1]), nozzleTarget: num(t?.[2]), bed: num(b?.[1]), bedTarget: num(b?.[2]) }
 }
 
-/** Só `BUILDING` foi visto na impressora; os demais valores vêm da documentação e precisam ser conferidos (plano, tarefa 6). */
-export function mapTcpState(machineStatus: string): PrinterState {
+/**
+ * Só `BUILDING` foi visto na impressora (firmware 3.1.7); os outros valores vêm da documentação do protocolo.
+ * Desconhecido vira `idle` com mensagem: o driver não controla nada, então não precisa bloquear,
+ * e uma impressão terminada não fica "imprimindo" para sempre.
+ */
+export function mapTcpState(machineStatus: string): { state: PrinterState; message?: string } {
   switch (machineStatus) {
     case '':
-      return 'offline'
-    case 'PAUSED':
-      return 'paused'
+      return { state: 'offline' }
     case 'READY':
-      return 'idle'
+      return { state: 'idle' }
+    case 'BUILDING':
+    case 'BUILDING_FROM_SD':
+    case 'HEATING':
+    case 'BUSY':
+      return { state: 'printing' }
+    case 'PAUSED':
+    case 'PAUSING':
+      return { state: 'paused' }
+    case 'BUILDING_COMPLETED':
+    case 'COMPLETED':
+      return { state: 'finished' }
     default:
-      // BUILDING, BUSY e desconhecidos: tratados como ocupada, bloqueando como o driver HTTP
-      return 'printing'
+      return { state: 'idle', message: `Estado desconhecido da AD5X: ${machineStatus}` }
   }
 }

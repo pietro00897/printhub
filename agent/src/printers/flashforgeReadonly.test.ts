@@ -6,6 +6,15 @@ const fixture = readFileSync(new URL('./__fixtures__/ad5x-tcp-3.1.7.txt', import
 const [, m27, m119, m105] = fixture.trim().split(/\r?\n\r?\n/).map((b) => b.replace(/\r?\n/g, '\r\n') + '\r\n')
 const replies: Record<string, string> = { M27: m27, M119: m119, M105: m105 }
 
+function mk(status: string) {
+  return `MachineStatus: ${status}
+MoveMode: X
+LED: 1
+CurrentFile: a.3mf
+ok
+`
+}
+
 function setup(over: Record<string, string | Error> = {}) {
   const calls: string[] = []
   const query = vi.fn(async (cmd: string) => {
@@ -46,6 +55,16 @@ describe('status', () => {
   it('pausada mantém progresso e arquivo', async () => {
     const { query } = setup({ M119: 'MachineStatus: PAUSED\r\nMoveMode: PAUSED\r\nLED: 1\r\nCurrentFile: a.3mf\r\nok\r\n' })
     expect(await createFlashforgeReadonlyDriver({ host: 'h', query }).status()).toMatchObject({ state: 'paused', progress: 0.44, fileName: 'a.3mf' })
+  })
+
+  it('terminada: finished, com arquivo e progresso 1', async () => {
+    const { query } = setup({ M119: mk('BUILDING_COMPLETED') })
+    expect(await createFlashforgeReadonlyDriver({ host: 'h', query }).status()).toMatchObject({ state: 'finished', progress: 1, fileName: 'a.3mf', message: null })
+  })
+
+  it('estado desconhecido: idle com mensagem', async () => {
+    const { query } = setup({ M119: mk('XYZ') })
+    expect(await createFlashforgeReadonlyDriver({ host: 'h', query }).status()).toMatchObject({ state: 'idle', progress: 0, fileName: null, message: 'Estado desconhecido da AD5X: XYZ' })
   })
 
   it('erro de rede propaga (o monitor trata como offline)', async () => {
@@ -100,5 +119,39 @@ describe('câmera', () => {
       throw new Error('x')
     }) as unknown as typeof fetch
     expect(await createFlashforgeReadonlyDriver({ host: 'h', fetch: fetchFn }).snapshot()).toBeNull()
+  })
+})
+
+describe('limite de consultas', () => {
+  function limited(over: Record<string, string | Error> = {}) {
+    const t = setup(over)
+    let clock = 1000
+    const d = createFlashforgeReadonlyDriver({ host: 'h', query: t.query, minIntervalMs: 5000, now: () => clock })
+    return { ...t, d, tick: (ms: number) => (clock += ms) }
+  }
+
+  it('devolve o cache dentro do intervalo e consulta de novo depois', async () => {
+    const t = limited()
+    const a = await t.d.status()
+    t.tick(2000)
+    expect(await t.d.status()).toBe(a)
+    expect(t.calls).toHaveLength(3)
+    t.tick(3000)
+    await t.d.status()
+    expect(t.calls).toHaveLength(6)
+  })
+
+  it('chamadas concorrentes compartilham a mesma consulta', async () => {
+    const t = limited()
+    const [a, b] = await Promise.all([t.d.status(), t.d.status()])
+    expect(a).toBe(b)
+    expect(t.calls).toHaveLength(3)
+  })
+
+  it('erro não fica em cache', async () => {
+    const t = limited({ M119: new Error('Impressora sem resposta.') })
+    await expect(t.d.status()).rejects.toThrow()
+    await expect(t.d.status()).rejects.toThrow()
+    expect(t.calls).toEqual(['M119', 'M119'])
   })
 })
