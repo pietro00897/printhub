@@ -109,7 +109,7 @@ describe('projectFromQuote', () => {
   test('sem descrição usa nomes padrão', () => {
     const p = projectFromQuote({ ...quote, description: '' }, NOW)
     expect(p.name).toBe('Projeto')
-    expect(p.parts[0].name).toBe('Item 1')
+    expect(p.parts[0].name).toBe('Peça 1')
   })
 
   test('orçamento com 2 itens gera 2 peças e o preço é o total', () => {
@@ -120,8 +120,14 @@ describe('projectFromQuote', () => {
     expect(p.name).toBe('Pé e mais 1 item')
     expect(p.finalPriceCents).toBe(12345)
     expect(p.laborHours).toBe(5)
-    expect(p.parts.map((x) => [x.name, x.quantity])).toEqual([['Pé', 2], ['Item 2', 4]])
+    expect(p.parts.map((x) => [x.name, x.quantity])).toEqual([['Pé', 2], ['Peça 2', 4]])
     expect(p.parts.every((x) => x.reprints === 0 && x.status === 'todo' && x.fileIds.length === 0)).toBe(true)
+  })
+
+  test('2 itens sem nome nem descrição viram Peça 1 e Peça 2', () => {
+    const mk = (id: string) => ({ id, name: '', printerId: quote.printerId!, printHours: 1, laborHours: 0, quantity: 1, materials: [], unitPriceCents: null })
+    const p = projectFromQuote({ ...quote, description: '', items: [mk('a'), mk('b')] } as Quote, NOW)
+    expect(p.parts.map((x) => x.name)).toEqual(['Peça 1', 'Peça 2'])
   })
 
   test('orçamento congelado traz o preço do snapshot', () => {
