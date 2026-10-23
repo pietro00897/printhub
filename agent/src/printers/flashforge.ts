@@ -1,6 +1,7 @@
 import { installDomShim } from '../domShim'
 import { parseSlicedFile } from '../../../app/src/parser/parseSlicedFile'
 import type { PrinterDriver } from './driver'
+import { readMjpegFrame } from './mjpeg'
 import { assertIdleForMotion, validateAxes, validateJog, validateTemp } from './limits'
 import type { Axis, Capability, FetchFn, FilamentGrams, PrintOptions, PrinterState, PrinterStatus } from './types'
 
@@ -23,7 +24,6 @@ export interface FlashforgeOptions {
 const OFFLINE = 'Impressora sem resposta.'
 const MAX_NOZZLE_C = 265 // wiki: temperatureCtl_cmd rightNozzle 0-265
 const MAX_BED_C = 100 // wiki: temperatureCtl_cmd platform 0-100
-const MAX_FRAME_BYTES = 2 * 1024 * 1024
 
 function baseUrl(host: string): string {
   let h = host.trim().replace(/\/+$/, '')
@@ -156,32 +156,7 @@ export function createFlashforgeDriver(opts: FlashforgeOptions): PrinterDriver {
         }
       }
       if (!streamUrl) return null
-      const ctl = new AbortController()
-      const timer = setTimeout(() => ctl.abort(), snapshotTimeoutMs)
-      try {
-        const res = await doFetch(streamUrl, { signal: ctl.signal })
-        if (!res.ok || !res.body) return null
-        const reader = res.body.getReader()
-        let buf = Buffer.alloc(0)
-        for (;;) {
-          const { done, value } = await reader.read()
-          if (value) buf = Buffer.concat([buf, value])
-          const start = buf.indexOf(Buffer.from([0xff, 0xd8]))
-          if (start >= 0) {
-            const end = buf.indexOf(Buffer.from([0xff, 0xd9]), start + 2)
-            if (end >= 0) {
-              void reader.cancel().catch(() => {})
-              return Buffer.from(buf.subarray(start, end + 2))
-            }
-          }
-          if (done || buf.length > MAX_FRAME_BYTES) return null
-        }
-      } catch {
-        return null
-      } finally {
-        clearTimeout(timer)
-        ctl.abort()
-      }
+      return readMjpegFrame(streamUrl, doFetch, snapshotTimeoutMs)
     },
 
     // A API não traz o jobID da impressão atual; a wiki diz que ele é "tipicamente vazio".
