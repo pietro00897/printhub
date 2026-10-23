@@ -157,23 +157,23 @@ export function PartsList(props: {
               {deducting === part.id && part.status === 'printed' && (
                 <DeductDialog projectId={props.projectId} part={part} onClose={() => setDeducting(null)} />
               )}
+              {reverting?.partId === part.id && (
+                <div role="status" className={`flex flex-wrap items-center gap-2 ${noticeCls}`}>
+                  <span>Estornar o desconto do estoque ({formatG(reverting.grams)})?</span>
+                  <button
+                    type="button"
+                    className={buttonCls}
+                    onClick={() => { const r = reverting; setReverting(null); void revertPart(props.projectId, r.partId) }}
+                  >
+                    Estornar
+                  </button>
+                  <button type="button" className={secondaryButtonCls} onClick={() => setReverting(null)}>Manter</button>
+                </div>
+              )}
             </li>
           )
         })}
       </ul>
-      {reverting && (
-        <div role="status" className={`flex flex-wrap items-center gap-2 ${noticeCls}`}>
-          <span>Estornar o desconto do estoque ({formatG(reverting.grams)})?</span>
-          <button
-            type="button"
-            className={buttonCls}
-            onClick={() => { const r = reverting; setReverting(null); void revertPart(props.projectId, r.partId) }}
-          >
-            Estornar
-          </button>
-          <button type="button" className={secondaryButtonCls} onClick={() => setReverting(null)}>Manter</button>
-        </div>
-      )}
     </section>
   )
 }

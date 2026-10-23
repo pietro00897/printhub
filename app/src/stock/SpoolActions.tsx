@@ -56,6 +56,7 @@ function ConsumeDialog({ view, onDone }: { view: SpoolView; onDone: () => void }
   const [grams, setGrams] = useState('')
   const [note, setNote] = useState('')
   const g = parse(grams)
+  const invalid = g === null || g <= 0
   return (
     <form
       aria-label="Consumir"
@@ -72,9 +73,10 @@ function ConsumeDialog({ view, onDone }: { view: SpoolView; onDone: () => void }
       <Field label="Nota">
         <input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} />
       </Field>
-      <div className="flex gap-2 sm:col-span-2">
-        <button className={buttonCls} disabled={g === null || g <= 0} title="Informe as gramas, maiores que zero">Confirmar</button>
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+        <button className={buttonCls} disabled={invalid} aria-describedby={invalid ? 'consume-hint' : undefined}>Confirmar</button>
         <button type="button" className={secondaryButtonCls} onClick={onDone}>Cancelar</button>
+        {invalid && <p id="consume-hint" className="text-sm text-zinc-500">Informe as gramas, maiores que zero.</p>}
       </div>
     </form>
   )

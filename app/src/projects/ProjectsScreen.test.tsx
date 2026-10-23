@@ -81,3 +81,24 @@ test('Novo projeto cria, salva e navega para o projeto', async () => {
   const id = opened.textContent!.replace('Abriu ', '')
   expect(await repo.projects.get(id)).toBeDefined()
 })
+
+test('filtro sem resultados mostra estado vazio e Ver todos mostra tudo', async () => {
+  await repo.projects.save(proj({ name: 'Caixa', status: 'delivered' }))
+  renderScreen()
+  expect(await screen.findByText('Nenhum projeto em aberto.')).toBeInTheDocument()
+  expect(screen.queryByText('Nenhum projeto ainda. Crie um ou promova um orçamento aprovado.')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Ver todos' }))
+  expect(await screen.findByText('Caixa')).toBeInTheDocument()
+  expect(screen.getByLabelText('Status')).toHaveValue('all')
+})
+
+test('busca sem resultados mostra estado vazio e Ver todos limpa a busca', async () => {
+  await repo.projects.save(proj({ name: 'Vaso' }))
+  renderScreen()
+  await userEvent.selectOptions(await screen.findByLabelText('Status'), 'Todos')
+  await userEvent.type(screen.getByLabelText('Buscar'), 'zzz')
+  expect(screen.getByText('Nenhum projeto encontrado.')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Ver todos' }))
+  expect(screen.getByLabelText('Buscar')).toHaveValue('')
+  expect(await screen.findByText('Vaso')).toBeInTheDocument()
+})
