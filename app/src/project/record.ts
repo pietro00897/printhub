@@ -6,6 +6,7 @@ import { pricePerKgCents } from '../domain/money'
 import { FROZEN_PROJECT_STATUSES } from '../domain/types'
 import type { Part, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
+import { normalizeQuote } from '../quote/items'
 import { applyParsedSlice, emptyForm, filamentLabel, type QuoteContext } from '../quote/form'
 
 const NO_PRINTER = { powerW: 0, purchaseCents: 0, lifeHours: 0, maintenanceCentsPerHour: 0 }
@@ -49,6 +50,7 @@ export function newProject(ctx: QuoteContext, now = nowIso()): Project {
 }
 
 export function projectFromQuote(q: Quote, now = nowIso()): Project {
+  const item = normalizeQuote(q).items[0]
   return {
     id: newId(),
     createdAt: now,
@@ -59,7 +61,7 @@ export function projectFromQuote(q: Quote, now = nowIso()): Project {
     quoteId: q.id,
     status: 'approved',
     channelId: q.channelId,
-    laborHours: q.laborHours * q.quantity, // orçamento: por unidade; projeto: total
+    laborHours: item.laborHours * item.quantity, // orçamento: por unidade; projeto: total
     packagingCents: q.packagingCents,
     shippingCents: q.shippingCents,
     overrides: q.overrides,
@@ -70,11 +72,11 @@ export function projectFromQuote(q: Quote, now = nowIso()): Project {
       {
         id: newId(),
         name: q.description || 'Peça 1',
-        printerId: q.printerId,
-        printHours: q.printHours,
-        quantity: q.quantity,
+        printerId: item.printerId,
+        printHours: item.printHours,
+        quantity: item.quantity,
         reprints: 0,
-        materials: q.materials,
+        materials: item.materials,
         status: 'todo',
         fileIds: [],
       },

@@ -101,11 +101,48 @@ export interface CalcBreakdown {
   effectiveMarginPct: number
 }
 
+export interface QuoteItem {
+  id: string
+  name: string
+  printerId: string
+  printHours: number // por unidade
+  laborHours: number // por unidade
+  quantity: number // >= 1
+  materials: QuoteMaterial[] // gramas por unidade
+  unitPriceCents: number | null // null = usar o sugerido
+}
+
+export interface ItemBreakdown {
+  itemId: string
+  costCents: number // custo do item × quantidade, com falha
+  suggestedUnitCents: number
+  unitPriceCents: number // final (editado ou sugerido)
+  subtotalCents: number // unitPriceCents × quantity
+}
+
+// filament/energy/wear/labor = TOTAIS do pedido (somados e × quantidade, sem falha).
+// unitCostCents = Σ costCents dos itens. finalPriceCents = Σ subtotalCents.
+export interface QuoteItemsBreakdown extends CalcBreakdown {
+  items: ItemBreakdown[]
+}
+
+export interface SnapshotItem {
+  itemId: string
+  name: string
+  printerName: string
+  quantity: number
+  materials: { label: string; grams: number; pricePerKgCents: number }[]
+  costCents: number
+  unitPriceCents: number
+  subtotalCents: number
+}
+
 export interface QuoteSnapshot {
   breakdown: CalcBreakdown
-  printerName: string
+  items?: SnapshotItem[]
+  printerName?: string
   channelName: string
-  materials: { label: string; grams: number; pricePerKgCents: number }[]
+  materials?: { label: string; grams: number; pricePerKgCents: number }[]
   energyCentsPerKwh: number
   laborCentsPerHour: number
   failureRatePct: number
@@ -115,16 +152,17 @@ export interface QuoteSnapshot {
 export interface Quote extends Syncable {
   customer: string
   description: string
-  quantity: number
+  items?: QuoteItem[]
+  quantity?: number // só registros antigos
   channelId: string
-  printerId: string
-  printHours: number
-  laborHours: number
+  printerId?: string // só registros antigos
+  printHours?: number // só registros antigos
+  laborHours?: number // só registros antigos
   packagingCents: number
   shippingCents: number
-  materials: QuoteMaterial[]
+  materials?: QuoteMaterial[] // só registros antigos
   overrides: QuoteOverrides
-  finalPriceCents: number | null
+  finalPriceCents?: number | null // só registros antigos
   status: QuoteStatus
   publicToken: string
   pdfUrl: string | null

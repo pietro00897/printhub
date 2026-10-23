@@ -3,6 +3,7 @@ import { formatHours, parseHoursInput } from '../domain/duration'
 import { pricePerKgCents } from '../domain/money'
 import type { CostSettings, Filament, PrinterProfile, Quote, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
 import type { ParsedMaterial, ParsedSlice } from '../parser/types'
+import { normalizeQuote } from './items'
 
 export interface QuoteContext {
   printers: PrinterProfile[]
@@ -52,20 +53,21 @@ export function emptyForm(ctx: QuoteContext): QuoteForm {
 }
 
 export function formFromQuote(q: Quote): QuoteForm {
+  const item = normalizeQuote(q).items[0]
   return {
     id: q.id,
     customer: q.customer,
     description: q.description,
-    printerId: q.printerId,
+    printerId: item.printerId,
     channelId: q.channelId,
-    materials: q.materials,
-    hoursText: q.printHours > 0 ? formatHours(q.printHours) : '',
-    laborHours: q.laborHours,
-    quantity: q.quantity,
+    materials: item.materials,
+    hoursText: item.printHours > 0 ? formatHours(item.printHours) : '',
+    laborHours: item.laborHours,
+    quantity: item.quantity,
     packagingCents: q.packagingCents,
     shippingCents: q.shippingCents,
     overrides: q.overrides,
-    finalPriceCents: q.finalPriceCents,
+    finalPriceCents: q.finalPriceCents ?? null,
   }
 }
 
