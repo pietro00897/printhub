@@ -1,5 +1,6 @@
-import type { CalcInput } from '../calc/calculateQuote'
+import type { CalcItemsInput } from '../calc/calculateQuoteItems'
 import { formatHours, parseHoursInput } from '../domain/duration'
+import { newId } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import type { CostSettings, Filament, PrinterProfile, Quote, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
 import type { ParsedMaterial, ParsedSlice } from '../parser/types'
@@ -12,20 +13,26 @@ export interface QuoteContext {
   settings: CostSettings
 }
 
+export interface ItemForm {
+  id: string
+  name: string
+  printerId: string
+  hoursText: string
+  laborHours: number
+  quantity: number
+  materials: QuoteMaterial[]
+  unitPriceCents: number | null
+}
+
 export interface QuoteForm {
   id: string | null
   customer: string
   description: string
-  printerId: string
   channelId: string
-  materials: QuoteMaterial[]
-  hoursText: string
-  laborHours: number
-  quantity: number
   packagingCents: number
   shippingCents: number
   overrides: QuoteOverrides
-  finalPriceCents: number | null
+  items: ItemForm[]
 }
 
 export type MissingField = 'printerId' | 'hoursText' | 'materials'
@@ -34,64 +41,86 @@ export const filamentLabel = (f: Filament) => `${f.type} ${f.colorName} (${f.bra
 
 const activeFilaments = (filaments: Filament[]) => filaments.filter((f) => !f.archived)
 
+export function emptyItem(ctx: QuoteContext): ItemForm {
+  return {
+    id: newId(),
+    name: '',
+    printerId: ctx.printers[0]?.id ?? '',
+    hoursText: '',
+    laborHours: 0,
+    quantity: 1,
+    materials: [{ filamentId: activeFilaments(ctx.filaments)[0]?.id ?? '', grams: 0 }],
+    unitPriceCents: null,
+  }
+}
+
 export function emptyForm(ctx: QuoteContext): QuoteForm {
   return {
     id: null,
     customer: '',
     description: '',
-    printerId: ctx.printers[0]?.id ?? '',
     channelId: ctx.channels[0]?.id ?? '',
-    materials: [{ filamentId: activeFilaments(ctx.filaments)[0]?.id ?? '', grams: 0 }],
-    hoursText: '',
-    laborHours: 0,
-    quantity: 1,
     packagingCents: ctx.settings.packagingCents,
     shippingCents: 0,
     overrides: {},
-    finalPriceCents: null,
+    items: [emptyItem(ctx)],
   }
 }
 
 export function formFromQuote(q: Quote): QuoteForm {
-  const item = normalizeQuote(q).items[0]
+  const n = normalizeQuote(q)
   return {
     id: q.id,
     customer: q.customer,
     description: q.description,
-    printerId: item.printerId,
     channelId: q.channelId,
-    materials: item.materials,
-    hoursText: item.printHours > 0 ? formatHours(item.printHours) : '',
-    laborHours: item.laborHours,
-    quantity: item.quantity,
     packagingCents: q.packagingCents,
     shippingCents: q.shippingCents,
     overrides: q.overrides,
-    finalPriceCents: q.finalPriceCents ?? null,
+    items: n.items.map((item) => ({
+      id: item.id,
+      name: item.name,
+      printerId: item.printerId,
+      hoursText: item.printHours > 0 ? formatHours(item.printHours) : '',
+      laborHours: item.laborHours,
+      quantity: item.quantity,
+      materials: item.materials,
+      unitPriceCents: item.unitPriceCents,
+    })),
   }
 }
 
-export function buildCalcInput(form: QuoteForm, ctx: QuoteContext): CalcInput | null {
-  const printer = ctx.printers.find((p) => p.id === form.printerId)
+export function buildItemsCalcInput(form: QuoteForm, ctx: QuoteContext): CalcItemsInput | null {
   const channel = ctx.channels.find((c) => c.id === form.channelId)
-  if (!printer || !channel) return null
+  if (!channel) return null
+  const items: CalcItemsInput['items'] = []
+  for (const it of form.items) {
+    const printer = ctx.printers.find((p) => p.id === it.printerId)
+    if (!printer) return null
+    items.push({
+      id: it.id,
+      quantity: it.quantity,
+      laborHours: it.laborHours,
+      unitPriceCents: it.unitPriceCents,
+      machine: {
+        materials: it.materials.map((m) => {
+          const f = ctx.filaments.find((x) => x.id === m.filamentId)
+          return { grams: m.grams, pricePerKgCents: f ? pricePerKgCents(f.pricePaidCents, f.spoolWeightG) : 0 }
+        }),
+        printHours: parseHoursInput(it.hoursText) ?? 0,
+        printer,
+        energyCentsPerKwh: ctx.settings.energyCentsPerKwh,
+      },
+    })
+  }
   return {
-    materials: form.materials.map((m) => {
-      const f = ctx.filaments.find((x) => x.id === m.filamentId)
-      return { grams: m.grams, pricePerKgCents: f ? pricePerKgCents(f.pricePaidCents, f.spoolWeightG) : 0 }
-    }),
-    printHours: parseHoursInput(form.hoursText) ?? 0,
-    laborHours: form.laborHours,
-    quantity: form.quantity,
+    items,
     packagingCents: form.packagingCents,
     shippingCents: form.shippingCents,
-    printer,
     channel,
-    energyCentsPerKwh: ctx.settings.energyCentsPerKwh,
     laborCentsPerHour: ctx.settings.laborCentsPerHour,
     failureRatePct: form.overrides.failureRatePct ?? ctx.settings.failureRatePct,
     marginPct: form.overrides.marginPct ?? ctx.settings.marginPct,
-    finalPriceCents: form.finalPriceCents,
   }
 }
 
@@ -119,9 +148,16 @@ export function matchFilament(m: ParsedMaterial, filaments: Filament[]): Filamen
 
 const normalize = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '')
 
-export function applyParsedSlice(form: QuoteForm, parsed: ParsedSlice, ctx: QuoteContext): { form: QuoteForm; missing: MissingField[] } {
+export function applyParsedSlice(
+  form: QuoteForm,
+  itemId: string,
+  parsed: ParsedSlice,
+  ctx: QuoteContext,
+): { form: QuoteForm; missing: MissingField[] } {
   const missing: MissingField[] = []
-  const next = { ...form }
+  const found = form.items.find((i) => i.id === itemId)
+  if (!found) return { form, missing }
+  const next = { ...found }
 
   const model = parsed.printerModel ? normalize(parsed.printerModel) : ''
   const printer = model ? ctx.printers.find((p) => model.includes(normalize(p.name)) || normalize(p.name).includes(model)) : undefined
@@ -137,5 +173,5 @@ export function applyParsedSlice(form: QuoteForm, parsed: ParsedSlice, ctx: Quot
   if (materials.length) next.materials = materials
   else missing.push('materials')
 
-  return { form: next, missing }
+  return { form: { ...form, items: form.items.map((i) => (i.id === itemId ? next : i)) }, missing }
 }

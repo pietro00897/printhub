@@ -7,7 +7,7 @@ import { FROZEN_PROJECT_STATUSES } from '../domain/types'
 import type { Part, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { normalizeQuote } from '../quote/items'
-import { applyParsedSlice, emptyForm, filamentLabel, type QuoteContext } from '../quote/form'
+import { applyParsedSlice, emptyForm, emptyItem, filamentLabel, type QuoteContext } from '../quote/form'
 
 const NO_PRINTER = { powerW: 0, purchaseCents: 0, lifeHours: 0, maintenanceCentsPerHour: 0 }
 
@@ -167,13 +167,8 @@ export function setProjectStatus(p: Project, status: ProjectStatus, ctx: QuoteCo
 }
 
 export function partFromParsed(part: Part, parsed: ParsedSlice, ctx: QuoteContext): Part {
-  const form = {
-    ...emptyForm(ctx),
-    printerId: part.printerId,
-    materials: part.materials,
-    hoursText: part.printHours > 0 ? formatHours(part.printHours) : '',
-  }
-  const { form: next } = applyParsedSlice(form, parsed, ctx)
+  const item = { ...emptyItem(ctx), printerId: part.printerId, materials: part.materials, hoursText: part.printHours > 0 ? formatHours(part.printHours) : '' }
+  const next = applyParsedSlice({ ...emptyForm(ctx), items: [item] }, item.id, parsed, ctx).form.items[0]
   return {
     ...part,
     printerId: next.printerId,

@@ -1,28 +1,44 @@
 import { expect, test } from 'vitest'
-import { calculateQuote } from '../calc/calculateQuote'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
-import { buildCalcInput, emptyForm, type QuoteContext } from './form'
+import type { Quote } from '../domain/types'
+import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext, type QuoteForm } from './form'
 import { buildQuoteRecord, duplicateQuote } from './record'
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
-const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }
-const breakdown = calculateQuote(buildCalcInput(form, ctx)!)
+const item1 = { ...emptyItem(ctx), hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }
+const form: QuoteForm = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [item1] }
+const calc = (f: QuoteForm) => calculateQuoteItems(buildItemsCalcInput(f, ctx)!)
+const breakdown = calc(form)
+
+const item2 = { ...emptyItem(ctx), name: 'Tampa', quantity: 3, hoursText: '1h30', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 15 }] }
+const form2Items: QuoteForm = { ...form, items: [{ ...item1, name: 'Corpo' }, item2] }
+const breakdown2Items = calc(form2Items)
 
 test('novo orçamento nasce rascunho com snapshot e token', () => {
   const q = buildQuoteRecord(form, ctx, breakdown, undefined, '2026-10-13T10:00:00.000Z')
   expect(q.status).toBe('draft')
-  expect(q.printHours).toBe(2)
+  expect(q.items![0].printHours).toBe(2)
   expect(q.publicToken).toMatch(/^[0-9a-f]{32}$/)
   expect(q.createdAt).toBe('2026-10-13T10:00:00.000Z')
   expect(q.snapshot?.breakdown).toEqual(breakdown)
-  expect(q.snapshot?.printerName).toBe(SEED_PRINTERS[0].name)
-  expect(q.snapshot?.materials).toEqual([{ label: 'PLA Preto (Genérico)', grams: 40, pricePerKgCents: 10000 }])
+  expect(q.snapshot?.items?.[0].printerName).toBe(SEED_PRINTERS[0].name)
+  expect(q.snapshot?.items?.[0].materials).toEqual([{ label: 'PLA Preto (Genérico)', grams: 40, pricePerKgCents: 10000 }])
   expect(q.snapshot?.marginPct).toBe(SEED_SETTINGS.marginPct)
+})
+
+test('buildQuoteRecord grava items e snapshot.items, sem campos antigos', () => {
+  const rec = buildQuoteRecord(form2Items, ctx, breakdown2Items)
+  expect(rec.items).toHaveLength(2)
+  expect(rec.items![1]).toMatchObject({ id: item2.id, name: 'Tampa', quantity: 3, printHours: 1.5, unitPriceCents: null })
+  expect(rec.snapshot!.items!.map((x) => x.subtotalCents)).toEqual(breakdown2Items.items.map((x) => x.subtotalCents))
+  expect(rec.snapshot!.items!.map((x) => x.name)).toEqual(['Corpo', 'Tampa'])
+  for (const k of ['quantity', 'printerId', 'printHours', 'laborHours', 'materials', 'finalPriceCents']) expect(k in rec).toBe(false)
 })
 
 test('regravar sem mudar o que vai no PDF mantém id, token, data de criação e o PDF', () => {
   const first = { ...buildQuoteRecord(form, ctx, breakdown, undefined, '2026-10-13T10:00:00.000Z'), pdfUrl: 'https://x.pdf' }
-  const again = buildQuoteRecord({ ...form, id: first.id, laborHours: 0 }, ctx, breakdown, first, '2026-10-13T11:00:00.000Z')
+  const again = buildQuoteRecord({ ...form, id: first.id, items: [{ ...item1, laborHours: 0 }] }, ctx, breakdown, first, '2026-10-13T11:00:00.000Z')
   expect(again.id).toBe(first.id)
   expect(again.publicToken).toBe(first.publicToken)
   expect(again.createdAt).toBe(first.createdAt)
@@ -31,11 +47,40 @@ test('regravar sem mudar o que vai no PDF mantém id, token, data de criação e
 
 test('mudar cliente, descrição, quantidade ou preço final invalida o PDF', () => {
   const first = { ...buildQuoteRecord(form, ctx, breakdown), pdfUrl: 'https://x.pdf' }
-  const priced = { ...breakdown, finalPriceCents: breakdown.finalPriceCents + 100 }
+  const qty = { ...form, items: [{ ...item1, quantity: 2 }] }
+  const priced = { ...form, items: [{ ...item1, unitPriceCents: breakdown.items[0].unitPriceCents + 100 }] }
   expect(buildQuoteRecord({ ...form, customer: 'Bia' }, ctx, breakdown, first).pdfUrl).toBeNull()
   expect(buildQuoteRecord({ ...form, description: 'Copo' }, ctx, breakdown, first).pdfUrl).toBeNull()
-  expect(buildQuoteRecord({ ...form, quantity: form.quantity + 1 }, ctx, breakdown, first).pdfUrl).toBeNull()
-  expect(buildQuoteRecord(form, ctx, priced, first).pdfUrl).toBeNull()
+  expect(buildQuoteRecord(qty, ctx, calc(qty), first).pdfUrl).toBeNull()
+  expect(buildQuoteRecord(priced, ctx, calc(priced), first).pdfUrl).toBeNull()
+})
+
+test('mudar a quantidade de um item invalida o PDF', () => {
+  const first = { ...buildQuoteRecord(form2Items, ctx, breakdown2Items), pdfUrl: 'https://x.pdf' }
+  expect(buildQuoteRecord(form2Items, ctx, breakdown2Items, first).pdfUrl).toBe('https://x.pdf')
+  const changed = { ...form2Items, items: [form2Items.items[0], { ...item2, quantity: 4 }] }
+  expect(buildQuoteRecord(changed, ctx, calc(changed), first).pdfUrl).toBeNull()
+})
+
+test('mudar o nome de um item, ou o número de itens, invalida o PDF', () => {
+  const first = { ...buildQuoteRecord(form2Items, ctx, breakdown2Items), pdfUrl: 'https://x.pdf' }
+  const renamed = { ...form2Items, items: [form2Items.items[0], { ...item2, name: 'Base' }] }
+  expect(buildQuoteRecord(renamed, ctx, calc(renamed), first).pdfUrl).toBeNull()
+  const fewer = { ...form2Items, items: [form2Items.items[0]] }
+  expect(buildQuoteRecord(fewer, ctx, calc(fewer), first).pdfUrl).toBeNull()
+})
+
+test('orçamento antigo sem snapshot.items compara quantidade e total', () => {
+  const legacy = {
+    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: SEED_PRINTERS[0].id,
+    printHours: 2, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }],
+    overrides: {}, finalPriceCents: null, status: 'draft', publicToken: 't', pdfUrl: 'https://x.pdf',
+    snapshot: { breakdown, channelName: '', energyCentsPerKwh: 0, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0 },
+    createdAt: '', updatedAt: '', deleted: false,
+  } satisfies Quote
+  expect(buildQuoteRecord(form, ctx, breakdown, legacy).pdfUrl).toBe('https://x.pdf')
+  const qty = { ...form, items: [{ ...item1, quantity: 2 }] }
+  expect(buildQuoteRecord(qty, ctx, calc(qty), legacy).pdfUrl).toBeNull()
 })
 
 test('duplicar cria rascunho novo', () => {
@@ -46,4 +91,14 @@ test('duplicar cria rascunho novo', () => {
   expect(copy.status).toBe('draft')
   expect(copy.pdfUrl).toBeNull()
   expect(copy.customer).toBe('Ana')
+})
+
+test('duplicateQuote gera ids novos nos itens', () => {
+  const orig = buildQuoteRecord(form2Items, ctx, breakdown2Items)
+  const copy = duplicateQuote(orig)
+  expect(copy.items).toHaveLength(2)
+  expect(copy.items!.map((i) => i.id)).not.toEqual(orig.items!.map((i) => i.id))
+  expect(copy.items!.every((i) => !orig.items!.some((o) => o.id === i.id))).toBe(true)
+  expect(copy.items!.map((i) => i.name)).toEqual(['Corpo', 'Tampa'])
+  expect(copy.snapshot!.items!.map((x) => x.itemId)).toEqual(copy.items!.map((i) => i.id))
 })
