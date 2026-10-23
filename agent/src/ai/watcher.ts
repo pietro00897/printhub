@@ -8,7 +8,7 @@ import { createScorer } from './scorer'
 
 export interface WatcherDeps {
   printerId: string
-  driver: Pick<PrinterDriver, 'snapshot' | 'pause'>
+  driver: Pick<PrinterDriver, 'snapshot' | 'pause' | 'capabilities'>
   monitor: Pick<Monitor, 'statusOf' | 'printStartedAt' | 'setAi'>
   settings: Pick<AiSettings, 'printer' | 'known'>
   alerts: Alerts
@@ -70,6 +70,10 @@ export function createWatcher(deps: WatcherDeps): Watcher {
     pausedSeen = true
   }
 
+  /** Impressora sem a capability `pause` (ex.: AD5X só leitura): sem pausa automática nem botão de pausa. */
+  const canPause = deps.driver.capabilities.includes('pause')
+  const autoPauseMin = (min: number): number => (canPause ? min : 0)
+
   function armAutoPause(id: string, deadline: number, autoPauseMin: number): void {
     if (autoPauseMin <= 0 || open?.id !== id) return
     open.timer = setTimeout(() => void onAutoPause(id), Math.max(0, deadline - now()))
@@ -128,7 +132,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
     const createdAt = now()
     let id: string
     try {
-      ;({ id } = await alerts.open({ printerId, printerName: cfg.name, fileName, score, jpeg, autoPauseMin: cfg.autoPauseMin }))
+      ;({ id } = await alerts.open({ printerId, printerName: cfg.name, fileName, score, jpeg, autoPauseMin: autoPauseMin(cfg.autoPauseMin), canPause }))
     } catch (e) {
       open = null
       throw e
@@ -139,7 +143,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
     }
     lastAlertId = id
     open = { id, timer: null }
-    armAutoPause(id, createdAt + cfg.autoPauseMin * 60_000, cfg.autoPauseMin)
+    armAutoPause(id, createdAt + cfg.autoPauseMin * 60_000, autoPauseMin(cfg.autoPauseMin))
   }
 
   async function pollOpen(): Promise<void> {
@@ -165,7 +169,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
     await alerts.mark(p.id, 'open', 'agent', ['paused'])
     if (stopped || open) return
     open = { id: p.id, timer: null }
-    armAutoPause(p.id, now() + cfg.autoPauseMin * 60_000, cfg.autoPauseMin)
+    armAutoPause(p.id, now() + cfg.autoPauseMin * 60_000, autoPauseMin(cfg.autoPauseMin))
   }
 
   /** Alertas `open` que ficaram para trás (queda do agente, impressão anterior). Roda uma vez, com a nuvem acessível. */
