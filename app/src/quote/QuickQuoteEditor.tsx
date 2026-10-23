@@ -24,6 +24,7 @@ export interface EditorState {
   frozen: boolean
 }
 
+const noop = () => {}
 const H2_CLS = 'mb-3 text-base [font-stretch:108%] [font-weight:650]'
 
 export function QuickQuoteEditor({
@@ -93,12 +94,17 @@ export function QuickQuoteEditor({
   }
   const addItem = () => {
     const created = emptyItem(ctx)
-    setForm((f) => ({ ...f, items: [...f.items, created] }))
+    // Ao passar de 1 para 2 itens, a descrição (nome do item único) vira o nome do primeiro bloco.
+    setForm((f) => {
+      const items = f.items.length === 1 && !f.items[0].name.trim() && f.description.trim() ? [{ ...f.items[0], name: f.description }] : f.items
+      return { ...f, items: [...items, created] }
+    })
     focusItemId.current = created.id
   }
   const removeItem = (id: string) => {
     setForm((f) => ({ ...f, items: f.items.filter((it) => it.id !== id) }))
     setMissing(({ [id]: _gone, ...rest }) => rest)
+    setSliceFile((s) => (s?.itemId === id ? null : s))
   }
 
   // O item novo recebe o foco no campo de nome.
@@ -142,7 +148,7 @@ export function QuickQuoteEditor({
   const filamentColor = ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex
 
   const plateItems = form.items.map((it, i) => ({
-    name: itemDisplayName(it, i, multi ? '' : form.description),
+    name: itemDisplayName(multi ? it : { name: form.description.trim() || it.name }, i),
     quantity: it.quantity,
     subtotalCents: itemBreakdowns[i]?.subtotalCents ?? (multi ? 0 : (breakdown?.finalPriceCents ?? 0)),
   }))
@@ -287,7 +293,7 @@ export function QuickQuoteEditor({
         {warnings.length > 0 && (
           <ul aria-label="Avisos" className="mt-5 grid list-none gap-1.5 p-0">
             {warnings.map((w, i) => (
-              <li key={i}className="flex items-center gap-2 text-sm text-[#b42318] dark:text-[#f2867b]">
+              <li key={i} className="flex items-center gap-2 text-sm text-[#b42318] dark:text-[#f2867b]">
                 <AlertIcon size={16} stroke={2} />
                 {w}
               </li>
@@ -327,13 +333,13 @@ export function QuickQuoteEditor({
           <PricePlate
             breakdown={breakdown}
             frozen={frozen}
-            overridden={item.unitPriceCents !== null}
+            overridden={!multi && item.unitPriceCents !== null}
             quantity={frozen && !('items' in breakdown) ? item.quantity : 1}
             items={plateItems}
             extrasCents={form.packagingCents + form.shippingCents}
             filamentColor={filamentColor}
-            onFinalPrice={(cents) => updateItem(item.id, { unitPriceCents: Math.round(cents / item.quantity) })}
-            onResetFinal={() => updateItem(item.id, { unitPriceCents: null })}
+            onFinalPrice={multi ? noop : (cents) => updateItem(item.id, { unitPriceCents: Math.round(cents / item.quantity) })}
+            onResetFinal={multi ? noop : () => updateItem(item.id, { unitPriceCents: null })}
             actions={actions?.(state)}
           />
         </div>
