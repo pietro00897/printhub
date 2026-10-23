@@ -6,7 +6,7 @@ import { mapTcpState, parseM105, parseM119, parseM27, queryTcp } from './flashfo
 
 // as quatro respostas reais (firmware 3.1.7, imprimindo), separadas por linha em branco
 const fixture = readFileSync(new URL('./__fixtures__/ad5x-tcp-3.1.7.txt', import.meta.url), 'utf8')
-const [m115, m27, m119, m105] = fixture.trim().split(/\n\n/).map((b) => b.replace(/\n/g, '\r\n') + '\r\n')
+const [m115, m27, m119, m105] = fixture.trim().split(/\r?\n\r?\n/).map((b) => b.replace(/\r?\n/g, '\r\n') + '\r\n')
 
 describe('parsers', () => {
   it('parseM27: progresso e camadas', () => {
