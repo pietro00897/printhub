@@ -1,15 +1,18 @@
 import { parseHoursInput } from '../domain/duration'
 import { newId, nowIso } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
-import type { CalcBreakdown, Quote, QuoteSnapshot } from '../domain/types'
-import { filamentLabel, type QuoteContext, type QuoteForm } from './form'
+import type { CalcBreakdown, Quote, QuoteItem, QuoteItemsBreakdown, QuoteSnapshot, SnapshotItem } from '../domain/types'
+import { filamentLabel, type ItemForm, type QuoteContext, type QuoteForm } from './form'
+import { normalizeQuote } from './items'
 
-export function makeSnapshot(form: QuoteForm, ctx: QuoteContext, breakdown: CalcBreakdown): QuoteSnapshot {
+function snapshotItem(it: ItemForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown): SnapshotItem {
+  const b = breakdown.items.find((x) => x.itemId === it.id)
   return {
-    breakdown,
-    printerName: ctx.printers.find((p) => p.id === form.printerId)?.name ?? '',
-    channelName: ctx.channels.find((c) => c.id === form.channelId)?.name ?? '',
-    materials: form.materials.map((m) => {
+    itemId: it.id,
+    name: it.name,
+    printerName: ctx.printers.find((p) => p.id === it.printerId)?.name ?? '',
+    quantity: it.quantity,
+    materials: it.materials.map((m) => {
       const f = ctx.filaments.find((x) => x.id === m.filamentId)
       return {
         label: f ? filamentLabel(f) : 'Filamento removido',
@@ -17,6 +20,17 @@ export function makeSnapshot(form: QuoteForm, ctx: QuoteContext, breakdown: Calc
         pricePerKgCents: f ? pricePerKgCents(f.pricePaidCents, f.spoolWeightG) : 0,
       }
     }),
+    costCents: b?.costCents ?? 0,
+    unitPriceCents: b?.unitPriceCents ?? 0,
+    subtotalCents: b?.subtotalCents ?? 0,
+  }
+}
+
+export function makeSnapshot(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown): QuoteSnapshot {
+  return {
+    breakdown,
+    items: form.items.map((it) => snapshotItem(it, ctx, breakdown)),
+    channelName: ctx.channels.find((c) => c.id === form.channelId)?.name ?? '',
     energyCentsPerKwh: ctx.settings.energyCentsPerKwh,
     laborCentsPerHour: ctx.settings.laborCentsPerHour,
     failureRatePct: form.overrides.failureRatePct ?? ctx.settings.failureRatePct,
@@ -28,17 +42,39 @@ export function newPublicToken(): string {
   return crypto.randomUUID().replace(/-/g, '')
 }
 
-// O PDF só mostra cliente, descrição, quantidade e preço final: se nada disso mudou, o link continua válido.
-function keepsPdf(existing: Quote, form: QuoteForm, breakdown: CalcBreakdown): boolean {
+// O PDF só mostra cliente, descrição e, por item, nome, quantidade e subtotal: se nada disso mudou, o link continua válido.
+function keepsPdf(existing: Quote, form: QuoteForm, breakdown: QuoteItemsBreakdown): boolean {
+  if (existing.customer !== form.customer || existing.description !== form.description) return false
+  const old = existing.snapshot?.items
+  if (old) {
+    return (
+      old.length === form.items.length &&
+      form.items.every((it, i) => {
+        const sub = breakdown.items.find((x) => x.itemId === it.id)?.subtotalCents
+        return old[i].name === it.name && old[i].quantity === it.quantity && old[i].subtotalCents === sub
+      })
+    )
+  }
+  const legacy = normalizeQuote(existing).items
   return (
-    existing.customer === form.customer &&
-    existing.description === form.description &&
-    existing.quantity === form.quantity &&
+    legacy.length === 1 &&
+    form.items.length === 1 &&
+    legacy[0].quantity === form.items[0].quantity &&
     existing.snapshot?.breakdown.finalPriceCents === breakdown.finalPriceCents
   )
 }
 
-export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: CalcBreakdown, existing?: Quote, now = nowIso()): Quote {
+export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown, existing?: Quote, now = nowIso()): Quote {
+  const items: QuoteItem[] = form.items.map((it) => ({
+    id: it.id,
+    name: it.name,
+    printerId: it.printerId,
+    printHours: parseHoursInput(it.hoursText) ?? 0,
+    laborHours: it.laborHours,
+    quantity: it.quantity,
+    materials: it.materials,
+    unitPriceCents: it.unitPriceCents,
+  }))
   return {
     id: existing?.id ?? form.id ?? newId(),
     createdAt: existing?.createdAt ?? now,
@@ -49,20 +85,39 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
     pdfUrl: existing && keepsPdf(existing, form, breakdown) ? existing.pdfUrl : null,
     customer: form.customer,
     description: form.description,
-    quantity: form.quantity,
     channelId: form.channelId,
-    printerId: form.printerId,
-    printHours: parseHoursInput(form.hoursText) ?? 0,
-    laborHours: form.laborHours,
     packagingCents: form.packagingCents,
     shippingCents: form.shippingCents,
-    materials: form.materials,
     overrides: form.overrides,
-    finalPriceCents: form.finalPriceCents,
+    items,
     snapshot: makeSnapshot(form, ctx, breakdown),
   }
 }
 
+const hasItems = (b: CalcBreakdown): b is QuoteItemsBreakdown => 'items' in b
+
 export function duplicateQuote(q: Quote, now = nowIso()): Quote {
-  return { ...q, id: newId(), status: 'draft', publicToken: newPublicToken(), pdfUrl: null, createdAt: now, updatedAt: now }
+  const n = normalizeQuote(q)
+  const ids = new Map(n.items.map((it) => [it.id, newId()]))
+  const remap = (id: string) => ids.get(id) ?? id
+  const s = n.snapshot
+  const snapshot = s && {
+    ...s,
+    items: s.items?.map((x) => ({ ...x, itemId: remap(x.itemId) })),
+    breakdown: hasItems(s.breakdown) ? { ...s.breakdown, items: s.breakdown.items.map((x) => ({ ...x, itemId: remap(x.itemId) })) } : s.breakdown,
+  }
+  // Os campos antigos (quantity, printerId...) já estão dentro dos itens normalizados: não vão para a cópia.
+  const { quantity, printerId, printHours, laborHours, materials, finalPriceCents, ...rest } = n
+  void [quantity, printerId, printHours, laborHours, materials, finalPriceCents]
+  return {
+    ...rest,
+    items: n.items.map((it) => ({ ...it, id: remap(it.id) })),
+    snapshot,
+    id: newId(),
+    status: 'draft',
+    publicToken: newPublicToken(),
+    pdfUrl: null,
+    createdAt: now,
+    updatedAt: now,
+  }
 }

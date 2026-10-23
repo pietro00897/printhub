@@ -1,16 +1,17 @@
 import { supabase } from '../cloud/supabase'
 import { repo } from '../db/repo'
-import type { CalcBreakdown, CostSettings, Quote } from '../domain/types'
+import type { CostSettings, Quote, QuoteItemsBreakdown } from '../domain/types'
 import { openExternal } from '../platform/openExternal'
 import { generateQuotePdf } from '../share/pdf'
 import { uploadQuotePdf } from '../share/upload'
 import { buildWhatsAppText, whatsappUrl } from '../share/whatsapp'
 import type { QuoteContext, QuoteForm } from './form'
+import { normalizeQuote, quoteTitle } from './items'
 import { buildQuoteRecord } from './record'
 
 const totalOf = (q: Quote) => q.snapshot?.breakdown.finalPriceCents ?? 0
 
-export function saveQuote(form: QuoteForm, ctx: QuoteContext, breakdown: CalcBreakdown, existing?: Quote): Promise<Quote> {
+export function saveQuote(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown, existing?: Quote): Promise<Quote> {
   return repo.quotes.save(buildQuoteRecord(form, ctx, breakdown, existing))
 }
 
@@ -20,8 +21,8 @@ export async function ensurePdf(q: Quote, settings: CostSettings, userId: string
     headerName: settings.headerName,
     headerContact: settings.headerContact,
     customer: q.customer,
-    description: q.description,
-    quantity: q.quantity ?? 1,
+    description: quoteTitle(normalizeQuote(q)),
+    quantity: normalizeQuote(q).items[0].quantity,
     finalPriceCents: totalOf(q),
     validityDays: settings.quoteValidityDays,
     createdAt: q.createdAt,
@@ -44,8 +45,8 @@ export async function shareOnWhatsApp(q: Quote, settings: CostSettings, userId: 
       buildWhatsAppText({
         headerName: settings.headerName,
         customer: quote.customer,
-        description: quote.description,
-        quantity: quote.quantity ?? 1,
+        description: quoteTitle(normalizeQuote(quote)),
+        quantity: normalizeQuote(quote).items[0].quantity,
         finalPriceCents: totalOf(quote),
         validityDays: settings.quoteValidityDays,
         pdfUrl: quote.pdfUrl,

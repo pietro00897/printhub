@@ -4,13 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { SessionContext } from '../app/session'
-import { calculateQuote } from '../calc/calculateQuote'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { QuoteStatus } from '../domain/types'
 import { projectFromQuote } from '../project/record'
-import { buildCalcInput, emptyForm, type QuoteContext } from './form'
+import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext } from './form'
 import { QuickQuoteScreen } from './QuickQuoteScreen'
 import { buildQuoteRecord } from './record'
 
@@ -20,8 +20,8 @@ const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, fi
 const session = { user: { id: 'u1' } } as Session
 
 async function seedQuote(status: QuoteStatus) {
-  const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }
-  const q = buildQuoteRecord(form, ctx, calculateQuote(buildCalcInput(form, ctx)!))
+  const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [{ ...emptyItem(ctx), hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }] }
+  const q = buildQuoteRecord(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!))
   return repo.quotes.save({ ...q, status })
 }
 
