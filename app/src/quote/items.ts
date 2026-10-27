@@ -52,3 +52,9 @@ export function effectivePdfStyle(
   if (!showImagesOf(q)) return 'placa'
   return q.pdfStyle ?? settings.pdfStyle ?? 'placa'
 }
+
+export const DEFAULT_ITEM_COLOR = '#B8862B'
+
+/** Cor do 1º filamento do item, usada ao gerar a imagem a partir do modelo 3D. */
+export const itemColorHex = (item: { materials: { filamentId: string }[] }, ctx: { filaments: { id: string; colorHex: string }[] }): string =>
+  ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex ?? DEFAULT_ITEM_COLOR
