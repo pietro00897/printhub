@@ -1,22 +1,33 @@
 import type { PdfCanvas } from '../pdfCanvas'
 import { wrapText } from '../pdfCanvas'
-import { COLORS, drawFooter, drawLayersMark, money, MX, PAGE_W, type PdfData, validUntil } from './shared'
+import { drawCards, drawRows, drawTitle, drawTotalBand, ensureSpace, hasItemImages, infoRows } from './blocks'
+import { COLORS, drawFooter, drawLayersMark, money, MX, PAGE_W, type PdfData } from './shared'
 
 const C = COLORS
 const W = PAGE_W
 
-export function layoutPlaca(doc: PdfCanvas, d: PdfData): void {
+function drawHeader(doc: PdfCanvas, d: PdfData): void {
   // Faixa de cabeçalho com a marca de camadas
   doc.rect(0, 0, W, 38, C.grafite)
   drawLayersMark(doc, MX, 11, 1)
   const tx = MX + 25
   doc.text(d.headerName, tx, d.headerContact ? 20.5 : 24, { size: 18, bold: true, color: C.chapa })
   if (d.headerContact) doc.text(d.headerContact, tx, 27, { size: 10, color: C.cinzaClaro })
+  drawTitle(doc, d, 62)
+}
 
-  // Título e datas
-  doc.text('Orçamento', MX, 62, { size: 28, bold: true, color: C.grafite })
-  const created = new Date(d.createdAt).toLocaleDateString('pt-BR')
-  doc.text(`${created}  ·  Válido até ${validUntil(d.createdAt, d.validityDays)}`, MX, 70, { size: 10.5, color: C.cinza })
+/** Placa com imagens: um card por item. */
+function layoutPlacaCards(doc: PdfCanvas, d: PdfData): void {
+  drawHeader(doc, d)
+  let y = drawCards(doc, d, drawRows(doc, infoRows(d), 82) + 6) + 10
+  y = ensureSpace(doc, d, y, 29)
+  drawTotalBand(doc, d, y)
+  drawFooter(doc, d)
+}
+
+export function layoutPlaca(doc: PdfCanvas, d: PdfData): void {
+  if (hasItemImages(d)) return layoutPlacaCards(doc, d)
+  drawHeader(doc, d)
 
   // Grade de dados
   const rows: [string, string][] = []
@@ -76,10 +87,7 @@ export function layoutPlaca(doc: PdfCanvas, d: PdfData): void {
 
   // Total em destaque
   y += 14
-  doc.rect(MX, y, W - 2 * MX, 28, C.grafite)
-  doc.text('Total', MX + 8, y + 16.5, { size: 12, color: C.cinzaClaro })
-  doc.text(money(d.finalPriceCents), W - MX - 8, y + 18, { size: 26, bold: true, color: C.chapa, align: 'right' })
-  doc.rect(MX, y + 28, W - 2 * MX, 0.8, C.douradoEscuro)
+  drawTotalBand(doc, d, y)
 
   drawFooter(doc, d)
 }
