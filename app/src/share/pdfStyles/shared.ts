@@ -35,7 +35,7 @@ export const COLORS = {
 export const PAGE_W = 210
 export const MX = 20
 
-export const money = (cents: number): string => formatBRL(cents).replace(/ /g, ' ')
+export const money = (cents: number): string => formatBRL(cents).replace(/\u00A0/g, ' ')
 
 export function validUntil(createdAt: string, days: number): string {
   const d = new Date(createdAt)
