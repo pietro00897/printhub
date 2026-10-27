@@ -2,9 +2,10 @@ import { DurationInput } from '../ui/DurationInput'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
 import { CloseIcon, UploadIcon } from '../ui/icons'
 import { formatBRL } from '../domain/money'
-import type { ItemBreakdown } from '../domain/types'
-import { itemDisplayName } from './items'
+import type { ItemBreakdown, ItemImage } from '../domain/types'
+import { itemColorHex, itemDisplayName } from './items'
 import type { ItemForm, MissingField, QuoteContext } from './form'
+import { ItemImageField } from './ItemImageField'
 import { MaterialsEditor } from './MaterialsEditor'
 
 /**
@@ -22,6 +23,7 @@ export function ItemEditor({
   onChange,
   onRemove,
   onFile,
+  shownImage,
 }: {
   item: ItemForm
   index: number
@@ -34,6 +36,8 @@ export function ItemEditor({
   onRemove: (() => void) | null
   /** Link "Preencher com arquivo fatiado" do bloco (só com vários itens). */
   onFile?: (file: File) => void
+  /** Imagem mostrada no lugar da do item (orçamento congelado: vem do snapshot). */
+  shownImage?: ItemImage | null
 }) {
   const printer = (
     <div className="max-md:col-span-2">
@@ -120,6 +124,15 @@ export function ItemEditor({
           highlight={missing.includes('materials')}
           quantity={item.quantity}
           onChange={(materials) => onChange({ materials })}
+        />
+      </div>
+
+      <div className="mt-4">
+        <ItemImageField
+          image={shownImage !== undefined ? shownImage : item.image}
+          colorHex={itemColorHex(item, ctx)}
+          disabled={frozen}
+          onChange={(image) => onChange({ image })}
         />
       </div>
 

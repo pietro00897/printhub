@@ -5,7 +5,8 @@ import { ViewerModal } from './ViewerModal'
 
 const webgl = vi.hoisted(() => ({ ok: true }))
 vi.mock('./webgl', () => ({ hasWebGL: () => webgl.ok }))
-vi.mock('./ModelViewer', () => ({ ModelViewer: ({ kind }: { kind: string }) => <div>modelo-{kind}</div> }))
+vi.mock('./ModelViewer', () => ({ ModelViewer: ({ kind }: { kind: string }) => <div>modelo-{kind}<canvas /></div> }))
+vi.mock('../files/media', async (orig) => ({ ...(await orig<typeof import('../files/media')>()), captureCanvas: () => 'data:image/jpeg;base64,CAP' }))
 vi.mock('./GcodeViewer', () => ({ GcodeViewer: ({ latin1 }: { latin1?: boolean }) => <div>gcode-{String(!!latin1)}</div> }))
 
 const file = (kind: FileRef['kind'], name = 'a.stl'): FileRef => ({
@@ -53,5 +54,19 @@ describe('ViewerModal', () => {
     render(<ViewerModal file={file('other')} data={data} onClose={onClose} />)
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }))
     expect(onClose).toHaveBeenCalled()
+  })
+
+  it('sem onCapture não mostra Usar esta imagem', async () => {
+    render(<ViewerModal file={file('stl')} data={data} onClose={() => {}} />)
+    await screen.findByText('modelo-stl')
+    expect(screen.queryByRole('button', { name: 'Usar esta imagem' })).toBeNull()
+  })
+
+  it('com onCapture, Usar esta imagem entrega a captura da cena', async () => {
+    const onCapture = vi.fn()
+    render(<ViewerModal file={file('stl')} data={data} onClose={() => {}} onCapture={onCapture} />)
+    await screen.findByText('modelo-stl')
+    fireEvent.click(screen.getByRole('button', { name: 'Usar esta imagem' }))
+    expect(onCapture).toHaveBeenCalledWith('data:image/jpeg;base64,CAP')
   })
 })
