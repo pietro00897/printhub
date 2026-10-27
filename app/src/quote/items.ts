@@ -1,5 +1,5 @@
 import { newId } from '../domain/ids'
-import type { Quote, QuoteItem } from '../domain/types'
+import type { ItemImage, PdfStyle, Quote, QuoteItem } from '../domain/types'
 
 export function newQuoteItem(printerId: string, filamentId: string): QuoteItem {
   return { id: newId(), name: '', printerId, printHours: 0, laborHours: 0, quantity: 1, materials: [{ filamentId, grams: 0 }], unitPriceCents: null }
@@ -32,4 +32,23 @@ export function quoteTitle(q: Pick<Quote, 'description'> & { items: Pick<QuoteIt
   const rest = q.items.length - 1
   if (rest === 0) return first
   return `${first} e mais ${rest} ${rest === 1 ? 'item' : 'itens'}`
+}
+
+type WithImage = { image?: ItemImage | null }
+
+export const hasImages = (items: WithImage[]): boolean => items.some((it) => !!it.image)
+
+/** `showImages` explícito vale, mas sem nenhuma imagem não há o que mostrar. */
+export const showImagesOf = (q: { showImages?: boolean | null; items: WithImage[] }): boolean => {
+  const any = hasImages(q.items)
+  return any && (q.showImages ?? any)
+}
+
+/** Sem imagem visível o PDF é sempre o layout Placa; senão vale o estilo do orçamento, depois o das Config. */
+export function effectivePdfStyle(
+  q: { pdfStyle?: PdfStyle | null; showImages?: boolean | null; items: WithImage[] },
+  settings: { pdfStyle?: PdfStyle },
+): PdfStyle {
+  if (!showImagesOf(q)) return 'placa'
+  return q.pdfStyle ?? settings.pdfStyle ?? 'placa'
 }

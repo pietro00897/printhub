@@ -47,6 +47,13 @@ export interface Filament extends Syncable {
   archived: boolean
 }
 
+export type PdfStyle = 'placa' | 'claro' | 'vitrine' | 'compacto'
+
+export interface ItemImage {
+  dataUrl: string
+  source: 'upload' | 'model'
+}
+
 export interface CostSettings extends Syncable {
   energyCentsPerKwh: number
   laborCentsPerHour: number
@@ -60,6 +67,8 @@ export interface CostSettings extends Syncable {
   /** Registros antigos não têm: servidor padrão https://ntfy.sh e tópico vazio. */
   ntfyServer?: string
   ntfyTopic?: string
+  /** Estilo padrão do PDF dos orçamentos; ausente = 'placa'. */
+  pdfStyle?: PdfStyle
 }
 
 export interface SalesChannel extends Syncable {
@@ -110,6 +119,7 @@ export interface QuoteItem {
   quantity: number // >= 1
   materials: QuoteMaterial[] // gramas por unidade
   unitPriceCents: number | null // null = usar o sugerido
+  image?: ItemImage | null
 }
 
 export interface ItemBreakdown {
@@ -135,6 +145,7 @@ export interface SnapshotItem {
   costCents: number
   unitPriceCents: number
   subtotalCents: number
+  imageDataUrl?: string | null
 }
 
 export interface QuoteSnapshot {
@@ -147,6 +158,9 @@ export interface QuoteSnapshot {
   laborCentsPerHour: number
   failureRatePct: number
   marginPct: number
+  /** Congelados na gravação: o PDF reproduz o que foi salvo. */
+  showImages?: boolean
+  pdfStyle?: PdfStyle | null
 }
 
 export interface Quote extends Syncable {
@@ -167,6 +181,10 @@ export interface Quote extends Syncable {
   publicToken: string
   pdfUrl: string | null
   snapshot: QuoteSnapshot | null
+  /** Ausente = automático (liga se algum item tem imagem). */
+  showImages?: boolean
+  /** null/ausente = padrão das Config. */
+  pdfStyle?: PdfStyle | null
   createdAt: string
 }
 
