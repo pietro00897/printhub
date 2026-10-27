@@ -37,10 +37,23 @@ export function wrapText(s: string, maxWidth: number | undefined, measure: (t: s
     let line = ''
     for (const word of para.split(' ')) {
       const next = line ? `${line} ${word}` : word
-      if (line && measure(next) > maxWidth) {
+      if (!line || measure(next) <= maxWidth) {
+        line = next
+      } else {
         out.push(line)
         line = word
-      } else line = next
+      }
+      // palavra sozinha mais larga que maxWidth: quebra caractere a caractere
+      if (measure(line) > maxWidth && !line.includes(' ')) {
+        let chunk = ''
+        for (const ch of line) {
+          if (chunk && measure(chunk + ch) > maxWidth) {
+            out.push(chunk)
+            chunk = ch
+          } else chunk += ch
+        }
+        line = chunk
+      }
     }
     out.push(line)
   }
@@ -110,9 +123,32 @@ export class Canvas2dCanvas implements PdfCanvas {
   private ctx: CanvasRenderingContext2D
   private scale: number
 
-  constructor(ctx: CanvasRenderingContext2D, scale: number) {
+  private images: Map<string, HTMLImageElement>
+
+  constructor(ctx: CanvasRenderingContext2D, scale: number, images?: Map<string, HTMLImageElement>) {
     this.ctx = ctx
     this.scale = scale
+    this.images = images ?? new Map()
+  }
+
+  /** Carrega as imagens antes do layout para que image() desenhe de forma síncrona e ordenada. */
+  static async preload(dataUrls: string[]): Promise<Map<string, HTMLImageElement>> {
+    const map = new Map<string, HTMLImageElement>()
+    await Promise.all(
+      [...new Set(dataUrls)].map(
+        (url) =>
+          new Promise<void>((resolve) => {
+            const img = new Image()
+            img.onload = () => {
+              map.set(url, img)
+              resolve()
+            }
+            img.onerror = () => resolve()
+            img.src = url
+          }),
+      ),
+    )
+    return map
   }
 
   private get on() {
@@ -159,14 +195,12 @@ export class Canvas2dCanvas implements PdfCanvas {
 
   image(dataUrl: string, x: number, y: number, w: number, h: number) {
     if (!this.on) return
-    const img = new Image()
-    img.onload = () => {
-      const r = Math.min(w / img.width, h / img.height)
-      const iw = img.width * r
-      const ih = img.height * r
-      this.ctx.drawImage(img, (x + (w - iw) / 2) * this.scale, (y + (h - ih) / 2) * this.scale, iw * this.scale, ih * this.scale)
-    }
-    img.src = dataUrl
+    const img = this.images.get(dataUrl)
+    if (!img) return
+    const r = Math.min(w / img.width, h / img.height)
+    const iw = img.width * r
+    const ih = img.height * r
+    this.ctx.drawImage(img, (x + (w - iw) / 2) * this.scale, (y + (h - ih) / 2) * this.scale, iw * this.scale, ih * this.scale)
   }
 
   newPage() {

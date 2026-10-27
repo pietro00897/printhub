@@ -1,7 +1,7 @@
-import { describe, expect, test } from 'vitest'
-import { Canvas2dCanvas, JsPdfCanvas, RecordingCanvas } from './pdfCanvas'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { Canvas2dCanvas, JsPdfCanvas, RecordingCanvas, wrapText } from './pdfCanvas'
 import { layoutPlaca } from './pdfStyles/placa'
-import type { PdfData } from './pdfStyles/shared'
+import { money, type PdfData } from './pdfStyles/shared'
 
 const data: PdfData = {
   headerName: 'PrintHub 3D',
@@ -68,5 +68,92 @@ describe('Canvas2dCanvas', () => {
     c.rect(0, 0, 10, 10, '#000')
     expect(calls.length).toBe(n)
     expect(n).toBeGreaterThan(0)
+  })
+})
+
+// PNG 2x1 (2:1)
+const PNG_2x1 =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DAwPAfAAcAAf9+CLHQAAAAAElFTkSuQmCC'
+
+describe('wrapText', () => {
+  test('quebra palavra mais larga que maxWidth caractere a caractere', () => {
+    const lines = wrapText('abcdefghij', 3, (t) => t.length)
+    expect(lines).toEqual(['abc', 'def', 'ghi', 'j'])
+  })
+  test('palavra longa no meio de frase', () => {
+    const lines = wrapText('oi abcdefgh ok', 4, (t) => t.length)
+    expect(lines.every((l) => l.length <= 4)).toBe(true)
+    expect(lines.join('')).toBe('oiabcdefghok')
+  })
+})
+
+describe('money', () => {
+  test('não contém U+00A0', () => {
+    expect(money(4000)).not.toContain('\u00A0')
+    expect(money(4000)).toBe('R$ 40,00')
+  })
+})
+
+describe('JsPdfCanvas.image', () => {
+  test('mantém contain-fit (2:1 em caixa quadrada)', () => {
+    const c = new JsPdfCanvas()
+    const doc = (c as unknown as { doc: { addImage: (...a: unknown[]) => unknown } }).doc
+    const spy = vi.spyOn(doc, 'addImage')
+    expect(() => c.image(PNG_2x1, 10, 20, 40, 40)).not.toThrow()
+    const [, , x, y, w, h] = spy.mock.calls[0] as number[]
+    expect(w).toBeCloseTo(40)
+    expect(h).toBeCloseTo(20)
+    expect(x).toBeCloseTo(10)
+    expect(y).toBeCloseTo(30)
+  })
+})
+
+describe('Canvas2dCanvas imagens pré-carregadas', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  const stubImage = (failing: string[] = []) => {
+    class FakeImage {
+      width = 200
+      height = 100
+      onload: (() => void) | null = null
+      onerror: (() => void) | null = null
+      set src(v: string) {
+        queueMicrotask(() => (failing.includes(v) ? this.onerror?.() : this.onload?.()))
+      }
+    }
+    vi.stubGlobal('Image', FakeImage)
+  }
+
+  test('preload omite as que falham e deduplica', async () => {
+    stubImage(['bad'])
+    const m = await Canvas2dCanvas.preload(['ok', 'bad', 'ok'])
+    expect([...m.keys()]).toEqual(['ok'])
+  })
+
+  test('image() desenha síncrono, em ordem, com contain-fit', async () => {
+    stubImage()
+    const images = await Canvas2dCanvas.preload(['ok'])
+    const order: string[] = []
+    const drawImage = vi.fn(() => order.push('img'))
+    const ctx = {
+      drawImage,
+      fillRect: () => order.push('rect'),
+      set fillStyle(_v: string) {},
+    } as unknown as CanvasRenderingContext2D
+    const c = new Canvas2dCanvas(ctx, 2, images)
+    c.rect(0, 0, 1, 1, '#000')
+    c.image('ok', 10, 10, 40, 40)
+    c.rect(0, 0, 1, 1, '#000')
+    expect(order).toEqual(['rect', 'img', 'rect'])
+    const args = drawImage.mock.calls[0] as unknown as number[]
+    expect(args.slice(1)).toEqual([20, 40, 80, 40])
+  })
+
+  test('data URL ausente do mapa não desenha', () => {
+    const drawImage = vi.fn()
+    const ctx = { drawImage } as unknown as CanvasRenderingContext2D
+    new Canvas2dCanvas(ctx, 2, new Map()).image('x', 0, 0, 10, 10)
+    new Canvas2dCanvas(ctx, 2).image('x', 0, 0, 10, 10)
+    expect(drawImage).not.toHaveBeenCalled()
   })
 })
