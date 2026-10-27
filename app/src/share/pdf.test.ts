@@ -6,10 +6,11 @@ const base: PdfData = {
   headerContact: '(11) 99999-0000',
   customer: 'Marina Souza',
   description: 'Suporte de headset em PLA preto',
-  items: [{ name: 'Suporte', quantity: 2, unitPriceCents: 3814, subtotalCents: 7628 }],
+  items: [{ name: 'Suporte', quantity: 2, unitPriceCents: 3814, subtotalCents: 7628, imageDataUrl: null }],
   finalPriceCents: 7628,
   validityDays: 7,
   createdAt: '2026-10-13T12:00:00.000Z',
+  showImages: false,
 }
 
 async function pdfText(d: PdfData): Promise<string> {
@@ -54,8 +55,8 @@ describe('generateQuotePdf', () => {
       ...base,
       description: 'Mesa lateral',
       items: [
-        { name: 'Pé da mesa', quantity: 4, unitPriceCents: 1000, subtotalCents: 4000 },
-        { name: 'Tampo redondo em PETG laranja com borda chanfrada e acabamento fosco', quantity: 1, unitPriceCents: 12000, subtotalCents: 12000 },
+        { name: 'Pé da mesa', quantity: 4, unitPriceCents: 1000, subtotalCents: 4000, imageDataUrl: null },
+        { name: 'Tampo redondo em PETG laranja com borda chanfrada e acabamento fosco', quantity: 1, unitPriceCents: 12000, subtotalCents: 12000, imageDataUrl: null },
       ],
       finalPriceCents: 16000,
     })
