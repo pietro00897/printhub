@@ -3,7 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const compressImage = vi.fn()
 const loadModel = vi.fn()
 const renderModelImage = vi.fn()
+const disposeObject = vi.fn()
 
+vi.mock('../viewer/dispose', () => ({ disposeObject: (...a: unknown[]) => disposeObject(...a) }))
 vi.mock('../files/media', () => ({ compressImage: (...a: unknown[]) => compressImage(...a) }))
 vi.mock('../viewer/loadModel', () => ({ loadModel: (...a: unknown[]) => loadModel(...a) }))
 vi.mock('../viewer/renderModel', () => ({
@@ -16,6 +18,7 @@ beforeEach(() => {
   compressImage.mockReset()
   loadModel.mockReset()
   renderModelImage.mockReset()
+  disposeObject.mockReset()
 })
 
 describe('imageFromUpload', () => {
@@ -57,6 +60,26 @@ describe('imageFromModel', () => {
     const img = await imageFromModel(new File(['x'], 'a.stl'), '#ff0000')
     expect(img).toEqual({ dataUrl: 'data:image/jpeg;base64,AAAA', source: 'model' })
     expect(renderModelImage).toHaveBeenCalledWith(expect.anything(), '#ff0000')
+  })
+
+  it('libera o modelo carregado após renderizar', async () => {
+    const object = {}
+    loadModel.mockReturnValue({ object, triangles: 1, size: [1, 1, 1] })
+    renderModelImage.mockResolvedValue('data:image/jpeg;base64,AAAA')
+    await imageFromModel(new File(['x'], 'a.stl'), '#ff0000')
+    expect(disposeObject).toHaveBeenCalledTimes(1)
+    expect(disposeObject).toHaveBeenCalledWith(object)
+  })
+
+  it('libera o modelo quando a renderização falha', async () => {
+    const object = {}
+    loadModel.mockReturnValue({ object, triangles: 1, size: [1, 1, 1] })
+    renderModelImage.mockRejectedValue(new Error('gl'))
+    await expect(imageFromModel(new File(['x'], 'a.stl'), '#fff')).rejects.toThrow(
+      'Não consegui gerar a imagem deste arquivo. Envie uma foto.',
+    )
+    expect(disposeObject).toHaveBeenCalledTimes(1)
+    expect(disposeObject).toHaveBeenCalledWith(object)
   })
 
   it('qualquer falha vira ImageError', async () => {

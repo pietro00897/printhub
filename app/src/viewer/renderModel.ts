@@ -2,6 +2,7 @@ import {
   AmbientLight,
   Color,
   DirectionalLight,
+  type Material,
   Mesh,
   MeshStandardMaterial,
   PerspectiveCamera,
@@ -48,6 +49,7 @@ export async function renderModelImage(
 ): Promise<string> {
   const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
   const material = new MeshStandardMaterial({ color: colorHex })
+  const replaced = new Set<Material>()
   try {
     renderer.setSize(size, size)
     const scene = new Scene()
@@ -58,8 +60,12 @@ export async function renderModelImage(
     scene.add(light)
 
     model.object.traverse((child) => {
-      if (child instanceof Mesh) child.material = material
+      if (!(child instanceof Mesh)) return
+      const original = child.material as Material | Material[]
+      for (const m of Array.isArray(original) ? original : [original]) replaced.add(m)
+      child.material = material
     })
+    replaced.forEach((m) => m.dispose())
     scene.add(model.object)
     model.object.updateMatrixWorld(true)
 
@@ -75,5 +81,6 @@ export async function renderModelImage(
   } finally {
     material.dispose()
     renderer.dispose()
+    renderer.forceContextLoss()
   }
 }
