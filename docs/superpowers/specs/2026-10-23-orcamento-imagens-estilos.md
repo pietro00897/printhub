@@ -46,14 +46,16 @@ Em "Ajustes deste orçamento" há o switch **"Mostrar imagens no PDF"**. Ele fic
 - `CostSettings` ganha `pdfStyle?: PdfStyle`. Quando ausente, vale `'placa'`.
 - `Quote` ganha `pdfStyle?: PdfStyle | null`, onde `null` ou ausente significa usar o padrão das Config. Ao gerar o PDF, o estilo é `quote.pdfStyle ?? settings.pdfStyle ?? 'placa'`.
 
+**Regra do Pedro:** os estilos só valem quando o PDF tem imagens, ou seja, `showImages` ligado e pelo menos um item com imagem. **Sem imagem, o PDF sai sempre no layout atual (Placa com tabela)**, qualquer que seja o estilo escolhido. As miniaturas das Config mostram cada estilo com imagens, e o texto abaixo da grade diz: "Orçamentos sem imagem usam sempre o estilo Placa."
+
 ### Os 4 estilos
 Todos usam os mesmos dados: nome e contato do cabeçalho, título "Orçamento", data e "Válido até", cliente (omitido se vazio), pedido (título, se houver), itens (nome, quantidade, unitário, subtotal e imagem se `showImages`), total e rodapé com a validade. Nenhum mostra custo nem lucro.
 
 | Estilo | Composição |
 |---|---|
-| **Placa** (o atual) | Faixa de cabeçalho grafite com a marca de camadas. Com imagens, cada item é um **card** com a imagem de ~50 mm à esquerda e os textos à direita; sem imagens, a tabela atual. Faixa do total grafite com filete dourado. |
+| **Placa** (o atual) | Faixa de cabeçalho grafite com a marca de camadas. Com imagens, cada item é um **card** com a imagem de ~50 mm à esquerda e os textos à direita. Sem imagens, é exatamente o PDF atual (tabela), usado por todos os estilos. Faixa do total grafite com filete dourado. |
 | **Claro** | Fundo branco, nome no topo em grafite com um filete dourado fino embaixo, sem faixas escuras. Itens em cards (com imagem) ou em tabela, só com filetes. O total em texto grande e bold, alinhado à direita, com um filete acima. |
-| **Vitrine** | Cabeçalho como o Claro. Cada item tem a **imagem grande no topo**, na largura útil, com no máximo 90 mm de altura e proporção mantida, e o texto embaixo. Item sem imagem vira um card só de texto. Sem imagem em nenhum item, cai no layout de tabela do Claro. |
+| **Vitrine** | Cabeçalho como o Claro. Cada item tem a **imagem grande no topo**, na largura útil, com no máximo 90 mm de altura e proporção mantida, e o texto embaixo. Item sem imagem vira um card só de texto. |
 | **Compacto** | Cabeçalho grafite fino (metade da altura do Placa). Uma tabela única com a coluna de miniatura (~15 mm, quando `showImages`), Item, Qtd., Unitário e Subtotal. Pensado para caber numa página. |
 
 **Paginação:** um card ou linha nunca é cortado ao meio; se não couber, vai para a página seguinte. O cabeçalho da tabela se repete na nova página, e o rodapé sai em todas as páginas.
