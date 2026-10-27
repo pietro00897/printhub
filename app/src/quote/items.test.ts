@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { Quote } from '../domain/types'
-import { itemDisplayName, newQuoteItem, normalizeQuote, quoteTitle } from './items'
+import { effectivePdfStyle, hasImages, itemDisplayName, newQuoteItem, normalizeQuote, quoteTitle, showImagesOf } from './items'
 
 const legacy = {
   id: 'q1', updatedAt: '', deleted: false, customer: 'Ana', description: 'Vaso', channelId: 'c',
@@ -40,4 +40,21 @@ test('nomes e título', () => {
   expect(quoteTitle({ description: '', items: [{ name: 'Pé' }, { name: 'Tampo' }, { name: '' }] })).toBe('Pé e mais 2 itens')
   expect(quoteTitle({ description: '', items: [{ name: 'Pé' }, { name: 'Tampo' }] })).toBe('Pé e mais 1 item')
   expect(quoteTitle({ description: '', items: [{ name: '' }] })).toBe('')
+})
+
+const img = { dataUrl: 'data:image/jpeg;base64,AAA', source: 'upload' as const }
+test('showImagesOf e effectivePdfStyle', () => {
+  expect(hasImages([{ image: null }, { image: img }])).toBe(true)
+  expect(showImagesOf({ items: [{ image: img }] })).toBe(true)
+  expect(showImagesOf({ showImages: false, items: [{ image: img }] })).toBe(false)
+  expect(showImagesOf({ showImages: true, items: [{ image: null }] })).toBe(false)
+  expect(effectivePdfStyle({ pdfStyle: 'vitrine', items: [{ image: null }] }, { pdfStyle: 'claro' })).toBe('placa')
+  expect(effectivePdfStyle({ pdfStyle: null, items: [{ image: img }] }, { pdfStyle: 'claro' })).toBe('claro')
+  expect(effectivePdfStyle({ pdfStyle: 'vitrine', items: [{ image: img }] }, { pdfStyle: 'claro' })).toBe('vitrine')
+  expect(effectivePdfStyle({ items: [{ image: img }] }, {})).toBe('placa')
+})
+
+test('normalizeQuote mantém a imagem dos itens', () => {
+  const q = { ...legacy, items: [{ ...newQuoteItem('p', 'f'), image: img }] } as Quote
+  expect(normalizeQuote(q).items[0].image).toEqual(img)
 })

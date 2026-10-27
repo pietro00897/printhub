@@ -3,7 +3,7 @@ import { newId, nowIso } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import type { CalcBreakdown, Quote, QuoteItem, QuoteItemsBreakdown, QuoteSnapshot, SnapshotItem } from '../domain/types'
 import { filamentLabel, type ItemForm, type QuoteContext, type QuoteForm } from './form'
-import { normalizeQuote } from './items'
+import { normalizeQuote, showImagesOf } from './items'
 
 function snapshotItem(it: ItemForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown): SnapshotItem {
   const b = breakdown.items.find((x) => x.itemId === it.id)
@@ -23,6 +23,7 @@ function snapshotItem(it: ItemForm, ctx: QuoteContext, breakdown: QuoteItemsBrea
     costCents: b?.costCents ?? 0,
     unitPriceCents: b?.unitPriceCents ?? 0,
     subtotalCents: b?.subtotalCents ?? 0,
+    imageDataUrl: it.image?.dataUrl ?? null,
   }
 }
 
@@ -35,6 +36,8 @@ export function makeSnapshot(form: QuoteForm, ctx: QuoteContext, breakdown: Quot
     laborCentsPerHour: ctx.settings.laborCentsPerHour,
     failureRatePct: form.overrides.failureRatePct ?? ctx.settings.failureRatePct,
     marginPct: form.overrides.marginPct ?? ctx.settings.marginPct,
+    showImages: showImagesOf(form),
+    pdfStyle: form.pdfStyle,
   }
 }
 
@@ -42,9 +45,14 @@ export function newPublicToken(): string {
   return crypto.randomUUID().replace(/-/g, '')
 }
 
-// O PDF só mostra cliente, descrição e, por item, nome, quantidade e subtotal: se nada disso mudou, o link continua válido.
+// O PDF só mostra cliente, descrição, imagens/estilo e, por item, nome, quantidade e subtotal: se nada disso mudou, o link continua válido.
+// O estilo padrão das Config pode mudar sem invalidar o link: o PDF salvo continua válido até o orçamento mudar.
 function keepsPdf(existing: Quote, form: QuoteForm, breakdown: QuoteItemsBreakdown): boolean {
   if (existing.customer !== form.customer || existing.description !== form.description) return false
+  const oldQuote = normalizeQuote(existing)
+  if (showImagesOf(oldQuote) !== showImagesOf(form)) return false
+  if ((existing.pdfStyle ?? null) !== form.pdfStyle) return false
+  if (form.items.some((it, i) => (oldQuote.items[i]?.image?.dataUrl ?? null) !== (it.image?.dataUrl ?? null))) return false
   const old = existing.snapshot?.items
   if (old) {
     return (
@@ -90,6 +98,7 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
     quantity: it.quantity,
     materials: it.materials,
     unitPriceCents: it.unitPriceCents,
+    image: it.image,
   }))
   return {
     id: existing?.id ?? form.id ?? newId(),
@@ -106,6 +115,8 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
     shippingCents: form.shippingCents,
     overrides: form.overrides,
     items,
+    ...(form.showImages != null && { showImages: form.showImages }),
+    pdfStyle: form.pdfStyle,
     ...legacyMirror(items, breakdown.finalPriceCents),
     snapshot: makeSnapshot(form, ctx, breakdown),
   }

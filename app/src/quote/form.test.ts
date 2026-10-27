@@ -111,3 +111,28 @@ describe('formFromQuote', () => {
     expect(f.items[1]).toMatchObject({ quantity: 3, hoursText: '2h00', unitPriceCents: 500 })
   })
 })
+
+test('emptyForm e emptyItem começam sem imagem, showImages e pdfStyle', () => {
+  const f = emptyForm(ctx)
+  expect(f.items[0].image).toBeNull()
+  expect(f.showImages).toBeNull()
+  expect(f.pdfStyle).toBeNull()
+})
+
+test('formFromQuote traz imagem, showImages e pdfStyle', () => {
+  const image = { dataUrl: 'data:image/jpeg;base64,AAA', source: 'model' as const }
+  const item = { id: 'i1', name: 'A', printerId: 'p', printHours: 1, laborHours: 0, quantity: 1, materials: [], unitPriceCents: null }
+  const q = { ...baseQuote(), items: [{ ...item, image }], showImages: false, pdfStyle: 'vitrine' } as Quote
+  const f = formFromQuote(q)
+  expect(f.items[0].image).toEqual(image)
+  expect(f.showImages).toBe(false)
+  expect(f.pdfStyle).toBe('vitrine')
+  const plain = formFromQuote({ ...baseQuote(), items: [item] } as Quote)
+  expect(plain.items[0].image).toBeNull()
+  expect(plain.showImages).toBeNull()
+  expect(plain.pdfStyle).toBeNull()
+})
+
+function baseQuote() {
+  return { id: 'q', updatedAt: '', deleted: false, customer: '', description: '', channelId: 'c', packagingCents: 0, shippingCents: 0, overrides: {}, status: 'draft', publicToken: 't', pdfUrl: null, snapshot: null, createdAt: '' }
+}
