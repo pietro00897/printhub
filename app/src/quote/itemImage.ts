@@ -1,6 +1,7 @@
 import type { ItemImage } from '../domain/types'
 import { compressImage } from '../files/media'
-import { loadModel, type ModelKind } from '../viewer/loadModel'
+import { disposeObject } from '../viewer/dispose'
+import { loadModel, type LoadedModel, type ModelKind } from '../viewer/loadModel'
 import { renderModelImage } from '../viewer/renderModel'
 
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024
@@ -35,12 +36,15 @@ export function modelKindOf(name: string): ModelKind | null {
 }
 
 export async function imageFromModel(file: File, colorHex: string): Promise<ItemImage> {
+  let model: LoadedModel | undefined
   try {
     const kind = modelKindOf(file.name)
     if (!kind) throw new Error('unsupported')
-    const model = loadModel(kind, await file.arrayBuffer())
+    model = loadModel(kind, await file.arrayBuffer())
     return { dataUrl: await renderModelImage(model, colorHex), source: 'model' }
   } catch {
     throw new ImageError('Não consegui gerar a imagem deste arquivo. Envie uma foto.')
+  } finally {
+    if (model) disposeObject(model.object)
   }
 }
