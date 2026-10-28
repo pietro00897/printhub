@@ -104,7 +104,11 @@ export function QuickQuoteEditor({
   const item = form.items[0]
   const update = (patch: Partial<Omit<QuoteForm, 'items'>>) => setForm((f) => ({ ...f, ...patch }))
   const updateItem = (id: string, patch: Partial<ItemForm>) => {
-    setForm((f) => ({ ...f, items: f.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }))
+    setForm((f) => {
+      // O primeiro item a ganhar imagem religa "Mostrar imagens no PDF" (volta ao automático).
+      const firstImage = !!patch.image && !f.items.some((it) => it.image)
+      return { ...f, ...(firstImage && { showImages: null }), items: f.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }
+    })
     setMissing((m) => (m[id] ? { ...m, [id]: m[id].filter((field) => !(field in patch)) } : m))
   }
   const addItem = () => {

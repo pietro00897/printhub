@@ -142,6 +142,15 @@ describe('ItemImageField no QuickQuoteEditor', () => {
     expect(sw).not.toBeChecked()
   })
 
+  it('o switch volta a ligar sozinho quando o primeiro item ganha imagem de novo', async () => {
+    render(<QuickQuoteEditor ctx={ctx} />)
+    await userEvent.upload(screen.getByLabelText('Enviar foto'), new File(['x'], 'f.jpg', { type: 'image/jpeg' }))
+    await userEvent.click(await screen.findByLabelText('Mostrar imagens no PDF'))
+    await userEvent.click(screen.getByRole('button', { name: 'Remover' }))
+    await userEvent.upload(screen.getByLabelText('Enviar foto'), new File(['x'], 'g.jpg', { type: 'image/jpeg' }))
+    expect(await screen.findByLabelText('Mostrar imagens no PDF')).toBeChecked()
+  })
+
   it('orçamento congelado mostra a miniatura do snapshot, desativada', () => {
     const base = emptyForm(ctx)
     const item = base.items[0]
