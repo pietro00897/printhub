@@ -139,3 +139,34 @@ describe('generateQuotePdf', () => {
   })
 })
 
+
+function pagesOf(c: RecordingCanvas): string[][] {
+  const out: string[][] = [[]]
+  for (const x of c.calls) {
+    if (x.op === 'newPage') out.push([])
+    else if (x.op === 'text') out[out.length - 1].push(x.args[0] as string)
+  }
+  return out
+}
+
+describe.each(styles)('total acompanha o último item (%s)', (_name, layout) => {
+  test('o total nunca fica sozinho numa página', () => {
+    for (let n = 1; n <= 30; n++) {
+      const d = manyItems(n)
+      const pages = pagesOf(run(layout, d))
+      const total = money(d.finalPriceCents)
+      const last = pages[pages.length - 1]
+      expect(last.some((t) => t === total), `n=${n} total`).toBe(true)
+      const hasItem = last.some((t) => d.items.some((it) => t.includes(money(it.subtotalCents))))
+      expect(hasItem, `n=${n} item com o total`).toBe(true)
+    }
+  })
+})
+
+test('placa sem imagem: rodapé em cada página', () => {
+  const d = manyItems(30)
+  d.items = d.items.map((i) => ({ ...i, imageDataUrl: null }))
+  const c = run(layoutPlaca, d)
+  expect(c.pages).toBeGreaterThan(1)
+  expect(c.texts().filter((t) => t.startsWith('Orçamento válido por'))).toHaveLength(c.pages)
+})

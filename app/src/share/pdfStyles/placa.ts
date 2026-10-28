@@ -19,7 +19,7 @@ function drawHeader(doc: PdfCanvas, d: PdfData): void {
 /** Placa com imagens: um card por item. */
 function layoutPlacaCards(doc: PdfCanvas, d: PdfData): void {
   drawHeader(doc, d)
-  let y = drawCards(doc, d, drawRows(doc, infoRows(d), 82) + 6) + 10
+  let y = drawCards(doc, d, drawRows(doc, infoRows(d), 82) + 6, 10 + 29) + 10
   y = ensureSpace(doc, d, y, 29)
   drawTotalBand(doc, d, y)
   drawFooter(doc, d)
@@ -71,6 +71,7 @@ export function layoutPlaca(doc: PdfCanvas, d: PdfData): void {
       const wrapped = wrapText(it.name, 82, (t) => doc.textWidth(t, cell))
       const h = 4 + 5.2 * wrapped.length
       if (y + h > 232) {
+        drawFooter(doc, d)
         doc.newPage()
         y = 20
         rule()

@@ -1,6 +1,6 @@
 import type { PdfCanvas } from '../pdfCanvas'
 import { wrapText } from '../pdfCanvas'
-import { drawRows, drawTitle, drawTotalBand, ensureSpace, infoRows } from './blocks'
+import { drawRows, drawTitle, drawTotalBand, ensureSpace, ensureSpaceKeep, infoRows } from './blocks'
 import { COLORS, drawFooter, drawLayersMark, money, MX, PAGE_W, type PdfData } from './shared'
 
 const ROW_H = 18
@@ -32,10 +32,11 @@ export function layoutCompacto(doc: PdfCanvas, d: PdfData): void {
   let y = drawRows(doc, infoRows(d), 50)
   y = drawTableHead(doc, y)
 
-  for (const it of d.items) {
+  const last = d.items.length - 1
+  for (const [i, it] of d.items.entries()) {
     const lines = wrapText(it.name, QTY_X - 8 - NAME_X, (t) => doc.textWidth(t, CELL))
     const h = Math.max(ROW_H, lines.length * 5 + 8)
-    const moved = ensureSpace(doc, d, y, h)
+    const moved = i === last ? ensureSpaceKeep(doc, d, y, h, 8 + 21) : ensureSpace(doc, d, y, h)
     if (moved !== y) y = drawTableHead(doc, moved)
     if (it.imageDataUrl) {
       doc.rect(MX, y + 1.5, 15, 15, COLORS.chapa)
