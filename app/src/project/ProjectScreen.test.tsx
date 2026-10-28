@@ -2,18 +2,18 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
-import { calculateQuote } from '../calc/calculateQuote'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
-import { buildCalcInput, emptyForm, type QuoteContext } from '../quote/form'
+import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext } from '../quote/form'
 import { buildQuoteRecord } from '../quote/record'
 import { ProjectScreen } from './ProjectScreen'
 import { projectFromQuote } from './record'
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
-const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }
-const quote = buildQuoteRecord(form, ctx, calculateQuote(buildCalcInput(form, ctx)!))
+const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [{ ...emptyItem(ctx), hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }] }
+const quote = buildQuoteRecord(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!))
 const NOW = '2026-10-14T10:00:00.000Z'
 const norm = (s: string | null) => (s ?? '').replace(/\s/g, ' ')
 

@@ -12,7 +12,7 @@ export const WARNING_LABELS: Record<WarningCode, string> = {
   'negative-margin': 'Com esse preço você tem prejuízo.',
 }
 
-export function findWarnings(i: CalcInput, b: CalcBreakdown): WarningCode[] {
+export function findWarnings(i: Pick<CalcInput, 'materials' | 'printHours'>, b: CalcBreakdown): WarningCode[] {
   const w: WarningCode[] = []
   if (i.materials.length === 0) w.push('no-materials')
   if (i.materials.some((m) => m.grams <= 0)) w.push('zero-grams')

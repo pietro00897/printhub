@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { Filament, Quote } from '../domain/types'
-import { applyParsedSlice, buildCalcInput, emptyForm, formFromQuote, matchFilament, type QuoteContext } from './form'
+import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
 
 const white: Filament = { ...SEED_FILAMENTS[0], id: 'white', colorName: 'Branco', colorHex: '#FFFFFF' }
 const petgRed: Filament = { ...SEED_FILAMENTS[0], id: 'petg-red', type: 'PETG', colorName: 'Vermelho', colorHex: '#E01010', pricePaidCents: 15000 }
@@ -10,26 +10,40 @@ const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, fi
 describe('emptyForm', () => {
   test('usa a primeira impressora, canal e filamento, e a embalagem padrão', () => {
     const f = emptyForm(ctx)
-    expect(f.printerId).toBe(SEED_PRINTERS[0].id)
+    expect(f.items).toHaveLength(1)
+    expect(f.items[0].printerId).toBe(SEED_PRINTERS[0].id)
     expect(f.channelId).toBe(SEED_CHANNELS[0].id)
-    expect(f.materials).toEqual([{ filamentId: SEED_FILAMENTS[0].id, grams: 0 }])
+    expect(f.items[0].materials).toEqual([{ filamentId: SEED_FILAMENTS[0].id, grams: 0 }])
     expect(f.packagingCents).toBe(SEED_SETTINGS.packagingCents)
-    expect(f.finalPriceCents).toBeNull()
+    expect(f.items[0].unitPriceCents).toBeNull()
   })
 })
 
-describe('buildCalcInput', () => {
+describe('buildItemsCalcInput', () => {
   test('junta formulário, impressora, canal, preço/kg e overrides', () => {
-    const form = { ...emptyForm(ctx), hoursText: '5h', materials: [{ filamentId: 'petg-red', grams: 100 }], overrides: { marginPct: 80 } }
-    const input = buildCalcInput(form, ctx)!
-    expect(input.printHours).toBe(5)
-    expect(input.materials).toEqual([{ grams: 100, pricePerKgCents: 15000 }])
-    expect(input.printer.powerW).toBe(SEED_PRINTERS[0].powerW)
+    const base = emptyForm(ctx)
+    const form = { ...base, items: [{ ...base.items[0], hoursText: '5h', materials: [{ filamentId: 'petg-red', grams: 100 }] }], overrides: { marginPct: 80 } }
+    const input = buildItemsCalcInput(form, ctx)!
+    expect(input.items[0].machine.printHours).toBe(5)
+    expect(input.items[0].machine.materials).toEqual([{ grams: 100, pricePerKgCents: 15000 }])
+    expect(input.items[0].machine.printer.powerW).toBe(SEED_PRINTERS[0].powerW)
     expect(input.marginPct).toBe(80)
     expect(input.failureRatePct).toBe(SEED_SETTINGS.failureRatePct)
   })
-  test('sem impressora válida retorna null', () => {
-    expect(buildCalcInput({ ...emptyForm(ctx), printerId: 'x' }, ctx)).toBeNull()
+  test('impressora inexistente em algum item retorna null', () => {
+    const base = emptyForm(ctx)
+    expect(buildItemsCalcInput({ ...base, items: [{ ...base.items[0], printerId: 'x' }] }, ctx)).toBeNull()
+    expect(buildItemsCalcInput({ ...base, items: [base.items[0], { ...emptyItem(ctx), printerId: 'x' }] }, ctx)).toBeNull()
+  })
+  test('canal inexistente retorna null', () => {
+    expect(buildItemsCalcInput({ ...emptyForm(ctx), channelId: 'x' }, ctx)).toBeNull()
+  })
+  test('monta um item por item do formulário', () => {
+    const f = { ...emptyForm(ctx), items: [emptyItem(ctx), { ...emptyItem(ctx), quantity: 3, hoursText: '1h30' }] }
+    const input = buildItemsCalcInput(f, ctx)!
+    expect(input.items).toHaveLength(2)
+    expect(input.items[1]).toMatchObject({ quantity: 3 })
+    expect(input.items[1].machine.printHours).toBe(1.5)
   })
 })
 
@@ -45,30 +59,55 @@ describe('matchFilament', () => {
 
 describe('applyParsedSlice', () => {
   test('preenche tempo, materiais e impressora', () => {
-    const r = applyParsedSlice(emptyForm(ctx), {
+    const f = emptyForm(ctx)
+    const r = applyParsedSlice(f, f.items[0].id, {
       hours: 4 + 20 / 60,
       materials: [{ grams: 12.3, type: 'PLA', colorHex: '#FFFFFF' }, { grams: 4.5, type: 'PETG', colorHex: '#FF0000' }],
       printerModel: 'Elegoo Neptune 4 Pro',
       warnings: [],
     }, ctx)
-    expect(r.form.hoursText).toBe('4h20')
-    expect(r.form.materials).toEqual([{ filamentId: 'white', grams: 12.3 }, { filamentId: 'petg-red', grams: 4.5 }])
-    expect(r.form.printerId).toBe('seed-printer-n4pro')
+    expect(r.form.items[0].hoursText).toBe('4h20')
+    expect(r.form.items[0].materials).toEqual([{ filamentId: 'white', grams: 12.3 }, { filamentId: 'petg-red', grams: 4.5 }])
+    expect(r.form.items[0].printerId).toBe('seed-printer-n4pro')
     expect(r.missing).toEqual([])
   })
   test('marca o que faltou e mantém o que havia', () => {
-    const start = { ...emptyForm(ctx), hoursText: '1h' }
-    const r = applyParsedSlice(start, { materials: [], warnings: ['hours-not-found', 'grams-not-found'] }, ctx)
-    expect(r.form.hoursText).toBe('1h')
+    const base = emptyForm(ctx)
+    const start = { ...base, items: [{ ...base.items[0], hoursText: '1h' }] }
+    const r = applyParsedSlice(start, start.items[0].id, { materials: [], warnings: ['hours-not-found', 'grams-not-found'] }, ctx)
+    expect(r.form.items[0].hoursText).toBe('1h')
     expect(r.missing).toEqual(['printerId', 'hoursText', 'materials'])
+  })
+  test('só preenche o item indicado', () => {
+    const f = { ...emptyForm(ctx), items: [emptyItem(ctx), emptyItem(ctx)] }
+    const { form } = applyParsedSlice(f, f.items[1].id, { hours: 2, materials: [{ grams: 30 }], warnings: [] }, ctx)
+    expect(form.items[0].hoursText).toBe('')
+    expect(form.items[1].hoursText).toBe('2h00')
   })
 })
 
-test('formFromQuote volta ao formulário', () => {
-  const q = {
-    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 2, channelId: 'c', printerId: 'p', printHours: 1.5,
-    laborHours: 0, packagingCents: 200, shippingCents: 0, materials: [{ filamentId: 'f', grams: 10 }], overrides: {},
-    finalPriceCents: null, status: 'draft', publicToken: 't', pdfUrl: null, snapshot: null, createdAt: '', updatedAt: '', deleted: false,
-  } satisfies Quote
-  expect(formFromQuote(q)).toMatchObject({ id: 'q1', customer: 'Ana', hoursText: '1h30', quantity: 2 })
+const legacyQuote = {
+  id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 2, channelId: 'c', printerId: 'p', printHours: 4 + 20 / 60,
+  laborHours: 0, packagingCents: 200, shippingCents: 0, materials: [{ filamentId: 'f', grams: 10 }], overrides: {},
+  finalPriceCents: null, status: 'draft', publicToken: 't', pdfUrl: null, snapshot: null, createdAt: '', updatedAt: '', deleted: false,
+} satisfies Quote
+
+describe('formFromQuote', () => {
+  test('de um orçamento antigo vira 1 item', () => {
+    const f = formFromQuote(legacyQuote)
+    expect(f).toMatchObject({ id: 'q1', customer: 'Ana' })
+    expect(f.items).toHaveLength(1)
+    expect(f.items[0]).toMatchObject({ printerId: 'p', quantity: 2, hoursText: '4h20' })
+  })
+  test('mantém todos os itens de um orçamento novo', () => {
+    const items = [
+      { id: 'a', name: 'A', printerId: 'p', printHours: 1, laborHours: 0, quantity: 1, materials: [], unitPriceCents: null },
+      { id: 'b', name: 'B', printerId: 'p', printHours: 2, laborHours: 0, quantity: 3, materials: [], unitPriceCents: 500 },
+    ]
+    const { quantity: _q, printerId: _p, printHours: _h, laborHours: _l, materials: _m, finalPriceCents: _f, ...base } = legacyQuote
+    void [_q, _p, _h, _l, _m, _f]
+    const f = formFromQuote({ ...base, items })
+    expect(f.items.map((i) => i.id)).toEqual(['a', 'b'])
+    expect(f.items[1]).toMatchObject({ quantity: 3, hoursText: '2h00', unitPriceCents: 500 })
+  })
 })

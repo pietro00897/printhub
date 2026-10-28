@@ -13,6 +13,10 @@ export interface PriceLayer {
  * Camadas do preço, de baixo para cima: custos por peça × quantidade, falhas (o resto do custo),
  * embalagem e frete, taxas do canal e lucro. Camadas zeradas somem, exceto o lucro.
  * Com prejuízo, a última camada tem `cents` negativo e não entra na soma do preço.
+ *
+ * `quantity` multiplica filamento, energia, desgaste e mão de obra. Em breakdowns de itens
+ * (`QuoteItemsBreakdown`) esses valores já são totais do pedido: passe `quantity: 1`.
+ * Em snapshots antigos (sem `items`) eles são por peça: passe a quantidade do item 1.
  */
 export function priceLayers(b: CalcBreakdown, opts: { quantity: number; extrasCents: number }): PriceLayer[] {
   const qty = opts.quantity

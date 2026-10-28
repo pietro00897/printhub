@@ -1,11 +1,11 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { calculateQuote } from '../calc/calculateQuote'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import { openExternal } from '../platform/openExternal'
 import { uploadQuotePdf } from '../share/upload'
-import { buildCalcInput, emptyForm, type QuoteContext } from './form'
+import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext } from './form'
 import { saveQuote, shareOnWhatsApp } from './quoteService'
 
 vi.mock('../platform/openExternal', () => ({ openExternal: vi.fn().mockResolvedValue(undefined) }))
@@ -13,7 +13,7 @@ vi.mock('../share/upload', () => ({ uploadQuotePdf: vi.fn().mockResolvedValue('h
 vi.mock('../cloud/supabase', () => ({ supabase: {} }))
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
-const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }
+const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [{ ...emptyItem(ctx), hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }] }
 
 beforeEach(async () => {
   vi.clearAllMocks()
@@ -22,7 +22,7 @@ beforeEach(async () => {
 })
 
 test('online: gera PDF, abre o WhatsApp com o link e marca como enviado', async () => {
-  const draft = await saveQuote(form, ctx, calculateQuote(buildCalcInput(form, ctx)!))
+  const draft = await saveQuote(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!))
   const sent = await shareOnWhatsApp(draft, SEED_SETTINGS, 'u1', true)
   expect(uploadQuotePdf).toHaveBeenCalledOnce()
   const url = vi.mocked(openExternal).mock.calls[0][0]
@@ -33,7 +33,7 @@ test('online: gera PDF, abre o WhatsApp com o link e marca como enviado', async 
 })
 
 test('offline: envia só o texto, sem upload', async () => {
-  const draft = await saveQuote(form, ctx, calculateQuote(buildCalcInput(form, ctx)!))
+  const draft = await saveQuote(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!))
   await shareOnWhatsApp(draft, SEED_SETTINGS, 'u1', false)
   expect(uploadQuotePdf).not.toHaveBeenCalled()
   expect(decodeURIComponent(vi.mocked(openExternal).mock.calls[0][0])).not.toContain('Orçamento completo')

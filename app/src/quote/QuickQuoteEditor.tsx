@@ -1,24 +1,30 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { CalcError, calculateQuote } from '../calc/calculateQuote'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { CalcError } from '../calc/calculateQuote'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { WARNING_LABELS, findWarnings } from '../calc/warnings'
-import { STATUS_LABELS, type CalcBreakdown, type Quote } from '../domain/types'
+import { STATUS_LABELS, type CalcBreakdown, type ItemBreakdown, type Quote, type QuoteItemsBreakdown } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
 import { ConnectedSlicePanel } from '../slice/SlicePanel'
-import { DurationInput } from '../ui/DurationInput'
-import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
-import { AlertIcon, ChevronRightIcon, UploadIcon } from '../ui/icons'
-import { applyParsedSlice, buildCalcInput, emptyForm, formFromQuote, type MissingField, type QuoteContext, type QuoteForm } from './form'
+import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls } from '../ui/fields'
+import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
+import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
+import { ItemEditor } from './ItemEditor'
+import { itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
 import { PricePlate } from './PricePlate'
 
 export interface EditorState {
   form: QuoteForm
+  /** O que a placa mostra: o cálculo atual, ou o snapshot congelado. */
   breakdown: CalcBreakdown | null
+  /** Cálculo por item; nulo em orçamento congelado (o snapshot manda). */
+  calc: QuoteItemsBreakdown | null
   frozen: boolean
 }
 
+const noop = () => {}
 const H2_CLS = 'mb-3 text-base [font-stretch:108%] [font-weight:650]'
 
 export function QuickQuoteEditor({
@@ -39,58 +45,115 @@ export function QuickQuoteEditor({
 }) {
   const frozen = !!initial && initial.status !== 'draft'
   const [form, setForm] = useState<QuoteForm>(() => (initial ? formFromQuote(initial) : emptyForm(ctx)))
-  const [missing, setMissing] = useState<MissingField[]>([])
+  const [missing, setMissing] = useState<Record<string, MissingField[]>>({})
   const [parseWarnings, setParseWarnings] = useState<string[]>([])
-  const [sliceFile, setSliceFile] = useState<File | null>(null)
+  const [sliceFile, setSliceFile] = useState<{ file: File; itemId: string } | null>(null)
+  const focusItemId = useRef<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const [duplicating, setDuplicating] = useState(false)
 
-  const input = useMemo(() => buildCalcInput(form, ctx), [form, ctx])
-  const { breakdown, error } = useMemo(() => {
-    if (frozen && initial?.snapshot) return { breakdown: initial.snapshot.breakdown, error: null }
-    if (!input) return { breakdown: null, error: 'Cadastre uma impressora e um canal de venda em Config.' }
+  const input = useMemo(() => buildItemsCalcInput(form, ctx), [form, ctx])
+  const { breakdown, calc, error } = useMemo(() => {
+    if (frozen && initial?.snapshot) return { breakdown: initial.snapshot.breakdown, calc: null, error: null }
+    if (!input) return { breakdown: null, calc: null, error: 'Cadastre uma impressora e um canal de venda em Config.' }
     try {
-      return { breakdown: calculateQuote(input), error: null }
+      const calc = calculateQuoteItems(input)
+      return { breakdown: calc, calc, error: null }
     } catch (e) {
-      return { breakdown: null, error: e instanceof CalcError ? e.message : 'Erro no cálculo.' }
+      return { breakdown: null, calc: null, error: e instanceof CalcError ? e.message : 'Erro no cálculo.' }
     }
   }, [input, frozen, initial])
-  const warnings = input && breakdown && !frozen ? findWarnings(input, breakdown) : []
+  const multi = form.items.length > 1
 
-  const update = (patch: Partial<QuoteForm>) => {
-    setForm((f) => ({ ...f, ...patch }))
-    setMissing((m) => m.filter((field) => !(field in patch)))
+  // Avisos por item; com 2 ou mais itens, cada aviso diz de qual item é. O prejuízo é do pedido todo.
+  const warnings: string[] = []
+  if (input && breakdown && !frozen) {
+    input.items.forEach((it, i) => {
+      const prefix = multi ? `${itemDisplayName(form.items[i], i)}: ` : ''
+      for (const w of findWarnings({ materials: it.machine.materials, printHours: it.machine.printHours }, { ...breakdown, profitCents: 0 })) {
+        warnings.push(`${prefix}${WARNING_LABELS[w]}`)
+      }
+    })
+    if (breakdown.profitCents < 0) warnings.push(WARNING_LABELS['negative-margin'])
   }
 
-  function applyParsed(parsed: ParsedSlice) {
+  // Congelado: os valores do snapshot. Rascunho: o cálculo ao vivo.
+  const itemBreakdowns: (ItemBreakdown | null)[] = form.items.map((it, i) => {
+    if (frozen) {
+      const s = initial?.snapshot?.items?.find((x) => x.itemId === it.id) ?? initial?.snapshot?.items?.[i]
+      return s ? { itemId: it.id, costCents: s.costCents, suggestedUnitCents: s.unitPriceCents, unitPriceCents: s.unitPriceCents, subtotalCents: s.subtotalCents } : null
+    }
+    return calc?.items[i] ?? null
+  })
+
+  const item = form.items[0]
+  const update = (patch: Partial<Omit<QuoteForm, 'items'>>) => setForm((f) => ({ ...f, ...patch }))
+  const updateItem = (id: string, patch: Partial<ItemForm>) => {
+    setForm((f) => ({ ...f, items: f.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }))
+    setMissing((m) => (m[id] ? { ...m, [id]: m[id].filter((field) => !(field in patch)) } : m))
+  }
+  const addItem = () => {
+    const created = emptyItem(ctx)
+    // Ao passar de 1 para 2 itens, a descrição (nome do item único) vira o nome do primeiro bloco.
+    setForm((f) => {
+      const items = f.items.length === 1 && !f.items[0].name.trim() && f.description.trim() ? [{ ...f.items[0], name: f.description }] : f.items
+      return { ...f, items: [...items, created] }
+    })
+    focusItemId.current = created.id
+  }
+  const removeItem = (id: string) => {
+    setForm((f) => ({ ...f, items: f.items.filter((it) => it.id !== id) }))
+    setMissing(({ [id]: _gone, ...rest }) => rest)
+    setSliceFile((s) => (s?.itemId === id ? null : s))
+  }
+
+  // O item novo recebe o foco no campo de nome.
+  useEffect(() => {
+    const id = focusItemId.current
+    if (!id) return
+    focusItemId.current = null
+    listRef.current?.querySelector<HTMLInputElement>(`[data-item-id="${id}"] input:not([type="file"])`)?.focus()
+  }, [form.items.length])
+
+  function applyParsed(parsed: ParsedSlice, itemId: string) {
     // `missing` depends only on the parsed file and ctx, not on the form, so it is safe to compute outside the updater.
-    setForm((prev) => applyParsedSlice(prev, parsed, ctx).form)
-    setMissing(applyParsedSlice(emptyForm(ctx), parsed, ctx).missing)
+    setForm((prev) => applyParsedSlice(prev, itemId, parsed, ctx).form)
+    const blank = emptyForm(ctx)
+    const found = applyParsedSlice(blank, blank.items[0].id, parsed, ctx).missing
+    setMissing((m) => ({ ...m, [itemId]: found }))
     setParseWarnings(parsed.warnings)
   }
 
-  async function onFile(file: File) {
+  async function onFile(file: File, itemId: string) {
     setSliceFile(null)
     // STL e 3MF sem fatiamento seguem para o agente em vez de preencher o formulário.
     if (file.name.toLowerCase().endsWith('.stl')) {
-      setSliceFile(file)
+      setSliceFile({ file, itemId })
       setParseWarnings([])
       return
     }
     const parsed = await parseSlicedFile(file)
     if (parsed.warnings.includes('not-sliced')) {
-      setSliceFile(file)
+      setSliceFile({ file, itemId })
       setParseWarnings([])
       return
     }
-    applyParsed(parsed)
+    applyParsed(parsed, itemId)
   }
 
-  const slicePrinter = ctx.printers.find((p) => p.id === form.printerId) ?? ctx.printers[0]
-  const state: EditorState = { form, breakdown, frozen }
+  const sliceItem = sliceFile ? form.items.find((it) => it.id === sliceFile.itemId) : undefined
+  const slicePrinter = ctx.printers.find((p) => p.id === (sliceItem ?? item).printerId) ?? ctx.printers[0]
+  const state: EditorState = { form, breakdown, calc, frozen }
   const footerNode = footer?.(state)
-  const filamentColor = ctx.filaments.find((f) => f.id === form.materials[0]?.filamentId)?.colorHex
+  const filamentColor = ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex
 
-  const title = initial ? initial.description.trim() || 'Orçamento sem descrição' : 'Novo orçamento'
+  const plateItems = form.items.map((it, i) => ({
+    name: itemDisplayName(multi ? it : { name: form.description.trim() || it.name }, i),
+    quantity: it.quantity,
+    subtotalCents: itemBreakdowns[i]?.subtotalCents ?? (multi ? 0 : (breakdown?.finalPriceCents ?? 0)),
+  }))
+
+  const title = initial ? quoteTitle(normalizeQuote(initial)) || 'Orçamento sem descrição' : 'Novo orçamento'
   const statusLine = initial ? STATUS_LABELS[initial.status] : 'Rascunho, ainda não salvo'
 
   return (
@@ -124,24 +187,26 @@ export function QuickQuoteEditor({
         )}
 
         <fieldset disabled={frozen} className="m-0 min-w-0 border-0 p-0">
-          <label className="mb-6 flex cursor-pointer items-center gap-3.5 rounded-xl border-[1.5px] border-dashed border-zinc-400 px-4 py-3.5 text-zinc-500 transition-[border-color,background-color] duration-150 focus-within:border-orange-600 hover:border-orange-600 hover:bg-orange-600/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:disabled]:hover:border-zinc-400 has-[:disabled]:hover:bg-transparent">
-            <UploadIcon size={28} stroke={1.6} />
-            <span>
-              <strong className="block font-semibold text-zinc-900 dark:text-zinc-100">Preencher com o arquivo fatiado</strong>
-              <small className="text-[13px]">.gcode, .3mf ou .gx traz tempo e gramas. Um .stl é fatiado pelo agente.</small>
-            </span>
-            <input
-              type="file"
-              aria-label="Arquivo fatiado"
-              accept=".gcode,.gco,.3mf,.gx,.stl"
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void onFile(file)
-              }}
-            />
-          </label>
+          {!multi && (
+            <label className="mb-6 flex cursor-pointer items-center gap-3.5 rounded-xl border-[1.5px] border-dashed border-zinc-400 px-4 py-3.5 text-zinc-500 transition-[border-color,background-color] duration-150 focus-within:border-orange-600 hover:border-orange-600 hover:bg-orange-600/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:disabled]:hover:border-zinc-400 has-[:disabled]:hover:bg-transparent">
+              <UploadIcon size={28} stroke={1.6} />
+              <span>
+                <strong className="block font-semibold text-zinc-900 dark:text-zinc-100">Preencher com o arquivo fatiado</strong>
+                <small className="text-[13px]">.gcode, .3mf ou .gx traz tempo e gramas. Um .stl é fatiado pelo agente.</small>
+              </span>
+              <input
+                type="file"
+                aria-label="Arquivo fatiado"
+                accept=".gcode,.gco,.3mf,.gx,.stl"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) void onFile(file, item.id)
+                }}
+              />
+            </label>
+          )}
           {parseWarnings.length > 0 && (
             <ul className="mb-4 list-none space-y-1 p-0 text-sm text-amber-700 dark:text-amber-300">
               {parseWarnings.map((w) => <li key={w}>{PARSE_WARNING_LABELS[w] ?? w}</li>)}
@@ -150,26 +215,33 @@ export function QuickQuoteEditor({
 
           {sliceFile && slicePrinter && (
             <div className="mb-6">
-              <ConnectedSlicePanel key={`${sliceFile.name}-${sliceFile.size}`} file={sliceFile} printer={slicePrinter} onResult={(r) => applyParsed(r.parsed)} />
+              <ConnectedSlicePanel
+                key={`${sliceFile.file.name}-${sliceFile.file.size}`}
+                file={sliceFile.file}
+                printer={slicePrinter}
+                onResult={(r) => applyParsed(r.parsed, sliceFile.itemId)}
+              />
             </div>
           )}
 
           <section aria-labelledby="quote-part">
-            <h2 id="quote-part" className={H2_CLS}>A peça</h2>
+            <h2 id="quote-part" className={H2_CLS}>{multi ? 'Itens' : 'A peça'}</h2>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
               <TextInput label="Cliente" value={form.customer} onChange={(customer) => update({ customer })} />
               <TextInput label="Descrição" value={form.description} onChange={(description) => update({ description })} />
-              <div className="max-md:col-span-2">
-                <Field label="Impressora" highlight={missing.includes('printerId')}>
-                  <select className={inputCls} value={form.printerId} onChange={(e) => update({ printerId: e.target.value })}>
-                    {ctx.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </Field>
-              </div>
-              <div className="max-md:col-span-2">
-                <DurationInput value={form.hoursText} highlight={missing.includes('hoursText')} onChange={(hoursText) => update({ hoursText })} />
-              </div>
-              <NumberInput label="Quantidade" value={form.quantity} onChange={(n) => update({ quantity: Math.max(1, Math.round(n)) })} />
+              {!multi && (
+                <ItemEditor
+                  item={item}
+                  index={0}
+                  ctx={ctx}
+                  single
+                  frozen={frozen}
+                  breakdown={itemBreakdowns[0]}
+                  missing={missing[item.id] ?? []}
+                  onChange={(patch) => updateItem(item.id, patch)}
+                  onRemove={null}
+                />
+              )}
               <div className="max-md:col-span-2">
                 <Field label="Canal">
                   <select className={inputCls} value={form.channelId} onChange={(e) => update({ channelId: e.target.value })}>
@@ -180,25 +252,50 @@ export function QuickQuoteEditor({
             </div>
           </section>
 
-          <section aria-labelledby="quote-filament" className="mt-7">
-            <h2 id="quote-filament" className={H2_CLS}>Filamento</h2>
-            <MaterialsEditor
-              materials={form.materials}
-              filaments={ctx.filaments}
-              highlight={missing.includes('materials')}
-              quantity={form.quantity}
-              onChange={(materials) => update({ materials })}
-            />
-          </section>
+          {multi ? (
+            <div ref={listRef} className="mt-5 grid gap-4">
+              {form.items.map((it, i) => (
+                <ItemEditor
+                  key={it.id}
+                  item={it}
+                  index={i}
+                  ctx={ctx}
+                  single={false}
+                  frozen={frozen}
+                  breakdown={itemBreakdowns[i]}
+                  missing={missing[it.id] ?? []}
+                  onChange={(patch) => updateItem(it.id, patch)}
+                  onRemove={() => removeItem(it.id)}
+                  onFile={(file) => void onFile(file, it.id)}
+                />
+              ))}
+            </div>
+          ) : (
+            <section aria-labelledby="quote-filament" className="mt-7">
+              <h2 id="quote-filament" className={H2_CLS}>Filamento</h2>
+              <MaterialsEditor
+                materials={item.materials}
+                filaments={ctx.filaments}
+                highlight={(missing[item.id] ?? []).includes('materials')}
+                quantity={item.quantity}
+                onChange={(materials) => updateItem(item.id, { materials })}
+              />
+            </section>
+          )}
+
+          <button type="button" className={`${secondaryButtonCls} mt-5`} onClick={addItem}>
+            <PlusIcon size={16} stroke={2} />
+            Adicionar item
+          </button>
         </fieldset>
 
         {error && <p role="alert" className="mt-5 text-[#b42318] dark:text-[#f2867b]">{error}</p>}
         {warnings.length > 0 && (
           <ul aria-label="Avisos" className="mt-5 grid list-none gap-1.5 p-0">
-            {warnings.map((w) => (
-              <li key={w} className="flex items-center gap-2 text-sm text-[#b42318] dark:text-[#f2867b]">
+            {warnings.map((w, i) => (
+              <li key={i} className="flex items-center gap-2 text-sm text-[#b42318] dark:text-[#f2867b]">
                 <AlertIcon size={16} stroke={2} />
-                {WARNING_LABELS[w]}
+                {w}
               </li>
             ))}
           </ul>
@@ -223,7 +320,7 @@ export function QuickQuoteEditor({
                 value={form.overrides.marginPct ?? ctx.settings.marginPct}
                 onChange={(marginPct) => update({ overrides: { ...form.overrides, marginPct } })}
               />
-              <NumberInput label="Horas de mão de obra" value={form.laborHours} onChange={(laborHours) => update({ laborHours })} />
+              {!multi && <NumberInput label="Horas de mão de obra" value={item.laborHours} onChange={(laborHours) => updateItem(item.id, { laborHours })} />}
               <MoneyInput label="Embalagem" cents={form.packagingCents} onChange={(packagingCents) => update({ packagingCents })} />
               <MoneyInput label="Frete" cents={form.shippingCents} onChange={(shippingCents) => update({ shippingCents })} />
             </fieldset>
@@ -236,12 +333,13 @@ export function QuickQuoteEditor({
           <PricePlate
             breakdown={breakdown}
             frozen={frozen}
-            overridden={form.finalPriceCents !== null}
-            quantity={form.quantity}
+            overridden={!multi && item.unitPriceCents !== null}
+            quantity={frozen && !('items' in breakdown) ? item.quantity : 1}
+            items={plateItems}
             extrasCents={form.packagingCents + form.shippingCents}
             filamentColor={filamentColor}
-            onFinalPrice={(finalPriceCents) => update({ finalPriceCents })}
-            onResetFinal={() => update({ finalPriceCents: null })}
+            onFinalPrice={multi ? noop : (cents) => updateItem(item.id, { unitPriceCents: Math.round(cents / item.quantity) })}
+            onResetFinal={multi ? noop : () => updateItem(item.id, { unitPriceCents: null })}
             actions={actions?.(state)}
           />
         </div>

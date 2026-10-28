@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { SessionContext } from '../app/session'
-import { calculateQuote } from '../calc/calculateQuote'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { Agent, MarketSourceResult } from '../domain/types'
-import { buildCalcInput, emptyForm, type QuoteContext } from './form'
+import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext } from './form'
 import { buildQuoteRecord } from './record'
 
 const h = vi.hoisted(() => ({
@@ -42,8 +42,8 @@ beforeEach(async () => {
 })
 
 test('resultado da Amazon que chega depois atualiza o MarketSearch salvo', async () => {
-  const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }
-  const q = await repo.quotes.save(buildQuoteRecord(form, ctx, calculateQuote(buildCalcInput(form, ctx)!)))
+  const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [{ ...emptyItem(ctx), hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }] }
+  const q = await repo.quotes.save(buildQuoteRecord(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!)))
   render(
     <SessionContext.Provider value={session}>
       <MemoryRouter initialEntries={[`/orcamento/${q.id}`]}>
