@@ -6,12 +6,12 @@ import { generateQuotePdf } from '../share/pdf'
 import { uploadQuotePdf } from '../share/upload'
 import { buildWhatsAppText, type ShareItem, whatsappUrl } from '../share/whatsapp'
 import type { QuoteContext, QuoteForm } from './form'
-import { itemDisplayName, normalizeQuote, quoteTitle } from './items'
+import { effectivePdfStyle, itemDisplayName, normalizeQuote, quoteTitle, showImagesOf } from './items'
 import { buildQuoteRecord } from './record'
 
 const totalOf = (q: Quote) => q.snapshot?.breakdown.finalPriceCents ?? 0
 
-function shareItems(q: Quote): ShareItem[] {
+function shareItems(q: Quote): (ShareItem & { imageDataUrl: string | null })[] {
   const snap = q.snapshot?.items
   if (snap && snap.length) {
     const multi = snap.length > 1
@@ -20,11 +20,12 @@ function shareItems(q: Quote): ShareItem[] {
       quantity: it.quantity,
       unitPriceCents: it.unitPriceCents,
       subtotalCents: it.subtotalCents,
+      imageDataUrl: it.imageDataUrl ?? null,
     }))
   }
   const item = normalizeQuote(q).items[0]
   const total = totalOf(q)
-  return [{ name: item.name, quantity: item.quantity, unitPriceCents: Math.round(total / item.quantity), subtotalCents: total }]
+  return [{ name: item.name, quantity: item.quantity, unitPriceCents: Math.round(total / item.quantity), subtotalCents: total, imageDataUrl: null }]
 }
 
 export function saveQuote(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown, existing?: Quote): Promise<Quote> {
@@ -33,16 +34,19 @@ export function saveQuote(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteIt
 
 export async function ensurePdf(q: Quote, settings: CostSettings, userId: string): Promise<Quote> {
   if (q.pdfUrl) return q
+  const normalized = normalizeQuote(q)
+  const showImages = q.snapshot?.showImages ?? showImagesOf(normalized)
   const blob = generateQuotePdf({
     headerName: settings.headerName,
     headerContact: settings.headerContact,
     customer: q.customer,
-    description: quoteTitle(normalizeQuote(q)),
+    description: quoteTitle(normalized),
     items: shareItems(q),
     finalPriceCents: totalOf(q),
     validityDays: settings.quoteValidityDays,
     createdAt: q.createdAt,
-  })
+    showImages,
+  }, effectivePdfStyle(normalized, settings))
   const pdfUrl = await uploadQuotePdf(supabase, userId, q.publicToken, blob)
   return repo.quotes.save({ ...q, pdfUrl })
 }

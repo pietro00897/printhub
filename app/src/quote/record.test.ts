@@ -6,6 +6,8 @@ import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext, type Quot
 import { normalizeQuote } from './items'
 import { buildQuoteRecord, duplicateQuote } from './record'
 
+const img = { dataUrl: 'data:image/jpeg;base64,AAA', source: 'upload' as const }
+
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const item1 = { ...emptyItem(ctx), hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }
 const form: QuoteForm = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [item1] }
@@ -128,4 +130,37 @@ test('duplicateQuote gera ids novos nos itens', () => {
   expect(copy.items!.every((i) => !orig.items!.some((o) => o.id === i.id))).toBe(true)
   expect(copy.items!.map((i) => i.name)).toEqual(['Corpo', 'Tampa'])
   expect(copy.snapshot!.items!.map((x) => x.itemId)).toEqual(copy.items!.map((i) => i.id))
+})
+
+test('grava imagem, estilo e congela a imagem no snapshot', () => {
+  const f: QuoteForm = { ...form, pdfStyle: 'vitrine', showImages: true, items: [{ ...item1, image: img }] }
+  const rec = buildQuoteRecord(f, ctx, calc(f))
+  expect(rec.items![0].image).toEqual(img)
+  expect(rec.pdfStyle).toBe('vitrine')
+  expect(rec.showImages).toBe(true)
+  expect(rec.snapshot!.items![0].imageDataUrl).toBe(img.dataUrl)
+  expect(rec.snapshot!.showImages).toBe(true)
+  expect(rec.snapshot!.pdfStyle).toBe('vitrine')
+  const plain = buildQuoteRecord(form, ctx, breakdown)
+  expect(plain.snapshot!.items![0].imageDataUrl).toBeNull()
+  expect(plain.snapshot!.showImages).toBe(false)
+})
+
+test('trocar a imagem, o estilo ou showImages invalida o PDF', () => {
+  const base: QuoteForm = { ...form, items: [{ ...item1, image: img }] }
+  const first = { ...buildQuoteRecord(base, ctx, calc(base)), pdfUrl: 'https://x.pdf' }
+  const again = (f: QuoteForm) => buildQuoteRecord(f, ctx, calc(f), first).pdfUrl
+  expect(again(base)).toBe('https://x.pdf')
+  expect(again({ ...base, items: [{ ...item1, image: { ...img, dataUrl: 'data:image/jpeg;base64,BBB' } }] })).toBeNull()
+  expect(again({ ...base, items: [{ ...item1, image: null }] })).toBeNull()
+  expect(again({ ...base, pdfStyle: 'claro' })).toBeNull()
+  expect(again({ ...base, showImages: false })).toBeNull()
+})
+
+test('duplicateQuote mantém imagens, showImages e pdfStyle', () => {
+  const f: QuoteForm = { ...form, pdfStyle: 'compacto', showImages: true, items: [{ ...item1, image: img }] }
+  const copy = duplicateQuote(buildQuoteRecord(f, ctx, calc(f)))
+  expect(copy.items![0].image).toEqual(img)
+  expect(copy.showImages).toBe(true)
+  expect(copy.pdfStyle).toBe('compacto')
 })
