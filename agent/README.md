@@ -45,12 +45,14 @@ Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as im
 ```json
 "printers": [
   { "printerId": "seed-printer-ad5x", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SNMOMC...", "checkCode": "12345678" },
+  { "printerId": "seed-printer-ad5x-leitura", "driver": "flashforge-readonly", "host": "192.168.0.51" },
   { "printerId": "seed-printer-n4pro", "driver": "moonraker", "host": "192.168.0.60", "apiKey": null }
 ]
 ```
 
 - **AD5X com firmware original (`flashforge`):** na tela da impressora, ative o **modo LAN** (Configurações → Rede). O **Check Code** e o **número de série** aparecem na mesma tela (ou em Sobre).
   A AD5X tem home só de todos os eixos e aceita no máximo 265 °C no bico e 100 °C na mesa.
+- **AD5X sem modo LAN (`flashforge-readonly`):** só `printerId` e `host`, sem serial nem Check Code. O agente **só lê**: status, progresso, temperaturas e luz pela porta TCP 8899 (comandos `M115`, `M27`, `M119`, `M105`, uma conexão por consulta) e a câmera MJPEG em `http://IP:8080/?action=stream`. Pausar, cancelar, enviar arquivo e mover continuam só no Flash Studio e no celular; o app esconde esses controles. O tempo restante não é informado por esse canal.
 - **AD5X com zMod ou Neptune 4 Pro (`moonraker`):** use o IP da impressora. Coloque `apiKey` só se o Moonraker exigir.
   A luz usa por padrão `SET_LED LED=chamber_light WHITE=1/0`. Para trocar, use `"lightGcode": { "on": "...", "off": "..." }`. Com `"lightGcode": null`, o botão de luz some.
   A câmera é detectada em `/server/webcams/list`. Para forçar, use `"camera": { "snapshotUrl": "...", "streamUrl": "..." }`.

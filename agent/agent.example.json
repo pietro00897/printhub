@@ -10,6 +10,7 @@
   "market": { "amazon": true, "shopee": true, "browser": "msedge" },
   "printers": [
     { "printerId": "seed-printer-ad5x", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SEU-SERIAL", "checkCode": "SEU-CHECK-CODE" },
+    { "printerId": "seed-printer-ad5x-leitura", "driver": "flashforge-readonly", "host": "192.168.0.51" },
     { "printerId": "seed-printer-n4pro", "driver": "moonraker", "host": "192.168.0.60", "apiKey": null, "camera": { "snapshotUrl": null, "streamUrl": null } }
   ]
 }
