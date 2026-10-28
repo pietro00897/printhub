@@ -2,7 +2,7 @@ import type { CalcItemsInput } from '../calc/calculateQuoteItems'
 import { formatHours, parseHoursInput } from '../domain/duration'
 import { newId } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
-import type { CostSettings, Filament, PrinterProfile, Quote, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
+import type { CostSettings, Filament, ItemImage, PdfStyle, PrinterProfile, Quote, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
 import type { ParsedMaterial, ParsedSlice } from '../parser/types'
 import { normalizeQuote } from './items'
 
@@ -22,6 +22,7 @@ export interface ItemForm {
   quantity: number
   materials: QuoteMaterial[]
   unitPriceCents: number | null
+  image: ItemImage | null
 }
 
 export interface QuoteForm {
@@ -33,6 +34,10 @@ export interface QuoteForm {
   shippingCents: number
   overrides: QuoteOverrides
   items: ItemForm[]
+  /** null = automático (liga se algum item tem imagem). */
+  showImages: boolean | null
+  /** null = padrão das Config. */
+  pdfStyle: PdfStyle | null
 }
 
 export type MissingField = 'printerId' | 'hoursText' | 'materials'
@@ -51,6 +56,7 @@ export function emptyItem(ctx: QuoteContext): ItemForm {
     quantity: 1,
     materials: [{ filamentId: activeFilaments(ctx.filaments)[0]?.id ?? '', grams: 0 }],
     unitPriceCents: null,
+    image: null,
   }
 }
 
@@ -64,6 +70,8 @@ export function emptyForm(ctx: QuoteContext): QuoteForm {
     shippingCents: 0,
     overrides: {},
     items: [emptyItem(ctx)],
+    showImages: null,
+    pdfStyle: null,
   }
 }
 
@@ -86,7 +94,10 @@ export function formFromQuote(q: Quote): QuoteForm {
       quantity: item.quantity,
       materials: item.materials,
       unitPriceCents: item.unitPriceCents,
+      image: item.image ?? null,
     })),
+    showImages: q.showImages ?? null,
+    pdfStyle: q.pdfStyle ?? null,
   }
 }
 

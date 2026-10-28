@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CalcError } from '../calc/calculateQuote'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { WARNING_LABELS, findWarnings } from '../calc/warnings'
-import { STATUS_LABELS, type CalcBreakdown, type ItemBreakdown, type Quote, type QuoteItemsBreakdown } from '../domain/types'
+import { STATUS_LABELS, type CalcBreakdown, type ItemBreakdown, type ItemImage, type PdfStyle, type Quote, type QuoteItemsBreakdown } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
@@ -11,7 +11,8 @@ import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls
 import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ItemEditor } from './ItemEditor'
-import { itemDisplayName, normalizeQuote, quoteTitle } from './items'
+import { ItemImageField } from './ItemImageField'
+import { itemColorHex, itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
 import { PricePlate } from './PricePlate'
 
@@ -25,6 +26,12 @@ export interface EditorState {
 }
 
 const noop = () => {}
+const PDF_STYLES: { value: PdfStyle; label: string }[] = [
+  { value: 'placa', label: 'Placa' },
+  { value: 'claro', label: 'Claro' },
+  { value: 'vitrine', label: 'Vitrine' },
+  { value: 'compacto', label: 'Compacto' },
+]
 const H2_CLS = 'mb-3 text-base [font-stretch:108%] [font-weight:650]'
 
 export function QuickQuoteEditor({
@@ -86,10 +93,22 @@ export function QuickQuoteEditor({
     return calc?.items[i] ?? null
   })
 
+  // Congelado: a miniatura vem do snapshot; rascunho: do próprio item.
+  const shownImages: (ItemImage | null)[] = form.items.map((it, i) => {
+    if (!frozen) return it.image
+    const url = (initial?.snapshot?.items?.find((x) => x.itemId === it.id) ?? initial?.snapshot?.items?.[i])?.imageDataUrl
+    return url ? { dataUrl: url, source: it.image?.source ?? 'upload' } : null
+  })
+  const anyImage = shownImages.some((im) => !!im)
+
   const item = form.items[0]
   const update = (patch: Partial<Omit<QuoteForm, 'items'>>) => setForm((f) => ({ ...f, ...patch }))
   const updateItem = (id: string, patch: Partial<ItemForm>) => {
-    setForm((f) => ({ ...f, items: f.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }))
+    setForm((f) => {
+      // O primeiro item a ganhar imagem religa "Mostrar imagens no PDF" (volta ao automático).
+      const firstImage = !!patch.image && !f.items.some((it) => it.image)
+      return { ...f, ...(firstImage && { showImages: null }), items: f.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }
+    })
     setMissing((m) => (m[id] ? { ...m, [id]: m[id].filter((field) => !(field in patch)) } : m))
   }
   const addItem = () => {
@@ -267,6 +286,7 @@ export function QuickQuoteEditor({
                   onChange={(patch) => updateItem(it.id, patch)}
                   onRemove={() => removeItem(it.id)}
                   onFile={(file) => void onFile(file, it.id)}
+                  shownImage={shownImages[i]}
                 />
               ))}
             </div>
@@ -280,6 +300,14 @@ export function QuickQuoteEditor({
                 quantity={item.quantity}
                 onChange={(materials) => updateItem(item.id, { materials })}
               />
+              <div className="mt-4">
+                <ItemImageField
+                  image={shownImages[0]}
+                  colorHex={itemColorHex(item, ctx)}
+                  disabled={frozen}
+                  onChange={(image) => updateItem(item.id, { image })}
+                />
+              </div>
             </section>
           )}
 
@@ -323,6 +351,30 @@ export function QuickQuoteEditor({
               {!multi && <NumberInput label="Horas de mão de obra" value={item.laborHours} onChange={(laborHours) => updateItem(item.id, { laborHours })} />}
               <MoneyInput label="Embalagem" cents={form.packagingCents} onChange={(packagingCents) => update({ packagingCents })} />
               <MoneyInput label="Frete" cents={form.shippingCents} onChange={(shippingCents) => update({ shippingCents })} />
+              {anyImage && (
+                <label className="col-span-2 flex cursor-pointer items-center gap-2.5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
+                  <input
+                    type="checkbox"
+                    className="size-4 accent-orange-600"
+                    checked={form.showImages ?? true}
+                    onChange={(e) => update({ showImages: e.target.checked })}
+                  />
+                  <span>Mostrar imagens no PDF</span>
+                </label>
+              )}
+              <div className="max-md:col-span-2">
+                <Field label="Estilo do PDF">
+                  <select
+                    className={inputCls}
+                    value={form.pdfStyle ?? ''}
+                    onChange={(e) => update({ pdfStyle: (e.target.value || null) as PdfStyle | null })}
+                  >
+                    <option value="">Padrão ({PDF_STYLES.find((s) => s.value === (ctx.settings.pdfStyle ?? 'placa'))?.label})</option>
+                    {PDF_STYLES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+                  </select>
+                </Field>
+              </div>
+              {!anyImage && <p className="col-span-2 m-0 text-[13px] text-zinc-500">Sem imagens, o PDF sai no estilo Placa.</p>}
             </fieldset>
           </details>
         )}

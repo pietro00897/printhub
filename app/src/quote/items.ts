@@ -1,5 +1,5 @@
 import { newId } from '../domain/ids'
-import type { Quote, QuoteItem } from '../domain/types'
+import type { ItemImage, PdfStyle, Quote, QuoteItem } from '../domain/types'
 
 export function newQuoteItem(printerId: string, filamentId: string): QuoteItem {
   return { id: newId(), name: '', printerId, printHours: 0, laborHours: 0, quantity: 1, materials: [{ filamentId, grams: 0 }], unitPriceCents: null }
@@ -33,3 +33,28 @@ export function quoteTitle(q: Pick<Quote, 'description'> & { items: Pick<QuoteIt
   if (rest === 0) return first
   return `${first} e mais ${rest} ${rest === 1 ? 'item' : 'itens'}`
 }
+
+type WithImage = { image?: ItemImage | null }
+
+export const hasImages = (items: WithImage[]): boolean => items.some((it) => !!it.image)
+
+/** `showImages` explícito vale, mas sem nenhuma imagem não há o que mostrar. */
+export const showImagesOf = (q: { showImages?: boolean | null; items: WithImage[] }): boolean => {
+  const any = hasImages(q.items)
+  return any && (q.showImages ?? any)
+}
+
+/** Sem imagem visível o PDF é sempre o layout Placa; senão vale o estilo do orçamento, depois o das Config. */
+export function effectivePdfStyle(
+  q: { pdfStyle?: PdfStyle | null; showImages?: boolean | null; items: WithImage[] },
+  settings: { pdfStyle?: PdfStyle },
+): PdfStyle {
+  if (!showImagesOf(q)) return 'placa'
+  return q.pdfStyle ?? settings.pdfStyle ?? 'placa'
+}
+
+export const DEFAULT_ITEM_COLOR = '#B8862B'
+
+/** Cor do 1º filamento do item, usada ao gerar a imagem a partir do modelo 3D. */
+export const itemColorHex = (item: { materials: { filamentId: string }[] }, ctx: { filaments: { id: string; colorHex: string }[] }): string =>
+  ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex ?? DEFAULT_ITEM_COLOR

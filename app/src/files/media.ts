@@ -67,3 +67,8 @@ function dataUrlToBlob(dataUrl: string): Blob {
 export function downscaleDataUrl(dataUrl: string, max = 256): Promise<string> {
   return makeThumb(dataUrlToBlob(dataUrl), max)
 }
+
+/** JPEG do conteúdo atual de um canvas (WebGL com preserveDrawingBuffer), até `max` px no lado maior. */
+export function captureCanvas(canvas: HTMLCanvasElement, max = 800, quality = 0.8): string {
+  return drawScaled(canvas, canvas.width, canvas.height, max).toDataURL('image/jpeg', quality)
+}
