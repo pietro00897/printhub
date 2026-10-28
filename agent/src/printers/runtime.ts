@@ -10,6 +10,7 @@ import type { Logger } from '../log'
 import { createCommandLane, type CommandLane } from './commands'
 import type { PrinterDriver } from './driver'
 import { createFlashforgeDriver } from './flashforge'
+import { createFlashforgeReadonlyDriver } from './flashforgeReadonly'
 import { createHistory } from './history'
 import { createMonitor } from './monitor'
 import { createMoonrakerDriver } from './moonraker'
@@ -30,9 +31,14 @@ export interface PrinterRuntime {
 }
 
 export function createDriver(c: PrinterConfig): PrinterDriver {
-  return c.driver === 'moonraker'
-    ? createMoonrakerDriver({ host: c.host, apiKey: c.apiKey, camera: c.camera, lightGcode: c.lightGcode })
-    : createFlashforgeDriver({ host: c.host, serialNumber: c.serialNumber, checkCode: c.checkCode })
+  switch (c.driver) {
+    case 'moonraker':
+      return createMoonrakerDriver({ host: c.host, apiKey: c.apiKey, camera: c.camera, lightGcode: c.lightGcode })
+    case 'flashforge-readonly':
+      return createFlashforgeReadonlyDriver({ host: c.host })
+    case 'flashforge':
+      return createFlashforgeDriver({ host: c.host, serialNumber: c.serialNumber, checkCode: c.checkCode })
+  }
 }
 
 export interface RuntimeAi {

@@ -19,6 +19,13 @@ describe('createPrinterRuntime', () => {
   })
 })
 
+describe('createDriver', () => {
+  it('flashforge-readonly: só câmera, publicado com o nome do driver', () => {
+    const rt = createPrinterRuntime([{ printerId: 'c', driver: 'flashforge-readonly', host: '10.0.0.9' }], {} as never, { info: vi.fn(), warn: vi.fn(), error: vi.fn() })
+    expect(rt.published).toEqual([{ printerId: 'c', driver: 'flashforge-readonly', capabilities: ['camera'], cameraStreamUrl: 'http://10.0.0.9:8080/?action=stream' }])
+  })
+})
+
 describe('runtime: câmera e encerramento', () => {
   const status = { state: 'idle', progress: 0, fileName: null, elapsedS: null, remainingS: null, nozzle: 25, nozzleTarget: 0, bed: 25, bedTarget: 0, light: null, message: null }
   function setup() {

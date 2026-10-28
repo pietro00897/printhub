@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PrinterStatus } from '../printers/types'
+import type { Capability, PrinterStatus } from '../printers/types'
 import { createWatcher } from './watcher'
 
 const INTERVAL = 15_000
@@ -7,7 +7,7 @@ const status = (state: PrinterStatus['state'], fileName: string | null = 'a.gcod
   state, progress: 0.3, fileName, elapsedS: null, remainingS: null, nozzle: 200, nozzleTarget: 200, bed: 60, bedTarget: 60, light: null, message: null,
 })
 
-function setup(over: { score?: number; autoPauseMin?: number; startedAgoMs?: number; enabled?: boolean } = {}) {
+function setup(over: { score?: number; autoPauseMin?: number; startedAgoMs?: number; enabled?: boolean; noPause?: boolean } = {}) {
   const t = {
     state: 'printing' as PrinterStatus['state'],
     score: over.score ?? 0.9,
@@ -18,7 +18,7 @@ function setup(over: { score?: number; autoPauseMin?: number; startedAgoMs?: num
     openRows: [] as Array<{ id: string; createdAt: number }> | null,
     startedAt: Date.now() - (over.startedAgoMs ?? 5 * 60_000),
   }
-  const driver = { snapshot: vi.fn(async () => Buffer.from('jpg')), pause: vi.fn(async () => {}) }
+  const driver = { capabilities: (over.noPause ? ['camera'] : ['pause', 'camera']) as Capability[], snapshot: vi.fn(async () => Buffer.from('jpg')), pause: vi.fn(async () => {}) }
   const ai: Array<{ state: string; score: number | null }> = []
   const monitor = {
     statusOf: () => status(t.state),
@@ -88,6 +88,16 @@ describe('watcher', () => {
     expect(s.alerts.open).toHaveBeenCalledTimes(1)
     expect(s.alerts.open).toHaveBeenCalledWith(expect.objectContaining({ printerId: 'p1', printerName: 'Ender', fileName: 'a.gcode', autoPauseMin: 5, jpeg: Buffer.from('jpg') }))
     expect(s.ai.at(-1)?.state).toBe('alert')
+    s.w.stop()
+  })
+
+  it('driver sem a capability pause: alerta sem pausa e sem auto-pause', async () => {
+    const s = setup({ noPause: true })
+    s.w.start()
+    await run(INTERVAL * 3)
+    expect(s.alerts.open).toHaveBeenCalledWith(expect.objectContaining({ canPause: false, autoPauseMin: 0 }))
+    await run(10 * 60_000)
+    expect(s.driver.pause).not.toHaveBeenCalled()
     s.w.stop()
   })
 

@@ -48,6 +48,13 @@ describe('alerts.open', () => {
     expect(JSON.stringify([t.log.info.mock.calls, t.log.warn.mock.calls])).not.toContain('TOKEN-SECRETO')
   })
 
+  it('canPause = false: sem o botão "Pausar agora"', async () => {
+    const t = setup()
+    await t.alerts.open({ ...input, autoPauseMin: 0, canPause: false })
+    await t.alerts.flush()
+    expect(t.ntfy.notify.mock.calls[0][0].actions!.map((a) => a.label)).toEqual(['Está tudo bem'])
+  })
+
   it('autoPauseMin = 0 não promete pausa', async () => {
     const t = setup()
     await t.alerts.open({ ...input, autoPauseMin: 0 })

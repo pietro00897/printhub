@@ -297,7 +297,7 @@ export type PrinterCapability = 'pause' | 'upload' | 'temp' | 'light' | 'jog' | 
 
 export interface AgentPrinter {
   printerId: string
-  driver: 'moonraker' | 'flashforge'
+  driver: 'moonraker' | 'flashforge' | 'flashforge-readonly'
   capabilities: PrinterCapability[]
   cameraStreamUrl: string | null
 }

@@ -1,0 +1,27 @@
+CMD M115 Received.
+Machine Type: Flashforge AD5X
+Machine Name: AD5X
+Firmware: v3.1.7
+SN: SNXXXXXXXXXXXX
+X: 220 Y: 220 Z: 220
+Tool Count: 1
+Mac Address:00:00:00:00:00:00 
+ok
+
+CMD M27 Received.
+SD printing byte 44/100
+Layer: 25/75
+ok
+
+CMD M119 Received.
+Endstop: X-max: 110 Y-max: 110 Z-min: 0
+MachineStatus: BUILDING
+MoveMode: HOMING
+Status: S:1 L:0 J:0 F:0
+LED: 1
+CurrentFile: Pecorella_luminosa_Base Pecorella .3mf
+ok
+
+CMD M105 Received.
+T0:215.6/215.0 T1:0.0/0.0 B:45.1/45.0
+ok
