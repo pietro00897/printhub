@@ -42,6 +42,16 @@ export function nextPage(doc: PdfCanvas, d: PdfData): number {
   return PAGE_TOP
 }
 
+/**
+ * Como ensureSpace, para o último item: `tail` é o espaço do total que o segue.
+ * Se item + total não couberem, o item vai junto com o total para a página nova
+ * (a menos que já seja o primeiro da página).
+ */
+export function ensureSpaceKeep(doc: PdfCanvas, d: PdfData, y: number, h: number, tail: number): number {
+  if (y > PAGE_TOP && y + h + tail > PAGE_BOTTOM) return nextPage(doc, d)
+  return ensureSpace(doc, d, y, h)
+}
+
 /** Se o bloco de altura h não couber, vai para a página seguinte. */
 export function ensureSpace(doc: PdfCanvas, d: PdfData, y: number, h: number): number {
   return y + h > PAGE_BOTTOM ? nextPage(doc, d) : y
@@ -84,10 +94,11 @@ export function drawCard(doc: PdfCanvas, it: PdfItem, y: number): number {
   return h
 }
 
-/** Cards de todos os itens com paginação; devolve o y final. */
-export function drawCards(doc: PdfCanvas, d: PdfData, y: number): number {
-  for (const it of d.items) {
-    y = ensureSpace(doc, d, y, cardHeight(doc, it))
+/** Cards de todos os itens com paginação; `tail` = espaço que o total exige após o último. Devolve o y final. */
+export function drawCards(doc: PdfCanvas, d: PdfData, y: number, tail = 0): number {
+  const last = d.items.length - 1
+  for (const [i, it] of d.items.entries()) {
+    y = i === last ? ensureSpaceKeep(doc, d, y, cardHeight(doc, it), tail) : ensureSpace(doc, d, y, cardHeight(doc, it))
     y += drawCard(doc, it, y)
   }
   return y
