@@ -108,3 +108,10 @@ test('mostra a seção Notificações', async () => {
   render(<SettingsScreen />)
   expect(await screen.findByRole('heading', { name: 'Notificações' })).toBeInTheDocument()
 })
+
+test('escolher o estilo do PDF grava pdfStyle nas settings', async () => {
+  render(<SettingsScreen />)
+  await userEvent.click(await screen.findByRole('button', { name: /Vitrine/ }))
+  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
+  expect(screen.getByRole('button', { name: /Vitrine/ })).toHaveAttribute('aria-pressed', 'true')
+})
