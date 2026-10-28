@@ -2,19 +2,19 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
-import { calculateQuote } from '../calc/calculateQuote'
+import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
-import { buildCalcInput, emptyForm, type QuoteContext } from '../quote/form'
+import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext } from '../quote/form'
 import { buildQuoteRecord } from '../quote/record'
 import { QuotesScreen } from './QuotesScreen'
 
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
 function quote(customer: string, description: string, createdAt: string) {
-  const form = { ...emptyForm(ctx), customer, description, hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }
-  return buildQuoteRecord(form, ctx, calculateQuote(buildCalcInput(form, ctx)!), undefined, createdAt)
+  const form = { ...emptyForm(ctx), customer, description, items: [{ ...emptyItem(ctx), hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }] }
+  return buildQuoteRecord(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!), undefined, createdAt)
 }
 
 function QuotePage() {
@@ -68,4 +68,11 @@ test('duplicar cria um rascunho novo e abre ele', async () => {
   const copyId = opened.textContent!.replace('Abriu ', '')
   expect(copyId).not.toBe(q.id)
   expect((await repo.quotes.get(copyId))?.status).toBe('draft')
+})
+
+test('orçamento sem descrição e com 2 itens mostra o título pelos itens', async () => {
+  const form = { ...emptyForm(ctx), description: '', items: [1, 2].map((n) => ({ ...emptyItem(ctx), name: n === 1 ? 'Pé' : 'Tampa', hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] })) }
+  await repo.quotes.save(buildQuoteRecord(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!), undefined, '2026-10-01T10:00:00.000Z'))
+  renderScreen()
+  expect(await screen.findByText('Pé e mais 1 item')).toBeInTheDocument()
 })

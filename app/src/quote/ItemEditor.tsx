@@ -1,0 +1,147 @@
+import { DurationInput } from '../ui/DurationInput'
+import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
+import { CloseIcon, UploadIcon } from '../ui/icons'
+import { formatBRL } from '../domain/money'
+import type { ItemBreakdown } from '../domain/types'
+import { itemDisplayName } from './items'
+import type { ItemForm, MissingField, QuoteContext } from './form'
+import { MaterialsEditor } from './MaterialsEditor'
+
+/**
+ * Um item do orçamento. Com `single`, devolve só as células de impressora, tempo e quantidade
+ * (a tela de 1 item continua como era); com vários itens, é um bloco completo.
+ */
+export function ItemEditor({
+  item,
+  index,
+  ctx,
+  single,
+  frozen,
+  breakdown,
+  missing,
+  onChange,
+  onRemove,
+  onFile,
+}: {
+  item: ItemForm
+  index: number
+  ctx: QuoteContext
+  single: boolean
+  frozen: boolean
+  breakdown: ItemBreakdown | null
+  missing: MissingField[]
+  onChange: (patch: Partial<ItemForm>) => void
+  onRemove: (() => void) | null
+  /** Link "Preencher com arquivo fatiado" do bloco (só com vários itens). */
+  onFile?: (file: File) => void
+}) {
+  const printer = (
+    <div className="max-md:col-span-2">
+      <Field label="Impressora" highlight={missing.includes('printerId')}>
+        <select className={inputCls} value={item.printerId} onChange={(e) => onChange({ printerId: e.target.value })}>
+          {ctx.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </Field>
+    </div>
+  )
+  const time = (
+    <div className="max-md:col-span-2">
+      <DurationInput value={item.hoursText} highlight={missing.includes('hoursText')} onChange={(hoursText) => onChange({ hoursText })} />
+    </div>
+  )
+  const quantity = <NumberInput label="Quantidade" value={item.quantity} onChange={(n) => onChange({ quantity: Math.max(1, Math.round(n)) })} />
+
+  if (single) {
+    return (
+      <>
+        {printer}
+        {time}
+        {quantity}
+      </>
+    )
+  }
+
+  const name = itemDisplayName(item, index)
+  const titleId = `item-${item.id}-title`
+  const unitCents = breakdown?.unitPriceCents ?? item.unitPriceCents ?? 0
+  const subtotalCents = breakdown?.subtotalCents ?? unitCents * item.quantity
+
+  return (
+    <section aria-labelledby={titleId} data-item-id={item.id} className="rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+      <div className="mb-3.5 flex items-start justify-between gap-3">
+        <h3 id={titleId} className="min-w-0 truncate text-[15px] [font-stretch:106%] [font-weight:650]">{name}</h3>
+        <div className="flex shrink-0 items-center gap-3">
+          {onFile && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded py-1 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
+              <UploadIcon size={16} stroke={2} />
+              Preencher com arquivo fatiado
+              <input
+                type="file"
+                aria-label={`Arquivo fatiado de ${name}`}
+                accept=".gcode,.gco,.3mf,.gx,.stl"
+                className="sr-only"
+                disabled={frozen}
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) onFile(file)
+                }}
+              />
+            </label>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              aria-label={`Remover ${name}`}
+              className="grid size-9 place-items-center rounded-lg border border-zinc-300 text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-900 disabled:opacity-40 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
+              disabled={frozen}
+              onClick={onRemove}
+            >
+              <CloseIcon size={16} stroke={2} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
+        <div className="col-span-2">
+          <TextInput label="Nome do item" value={item.name} onChange={(v) => onChange({ name: v })} />
+        </div>
+        {printer}
+        {time}
+        {quantity}
+        <NumberInput label="Mão de obra (h por unidade)" value={item.laborHours} onChange={(laborHours) => onChange({ laborHours })} />
+      </div>
+
+      <div className="mt-4">
+        <MaterialsEditor
+          materials={item.materials}
+          filaments={ctx.filaments}
+          highlight={missing.includes('materials')}
+          quantity={item.quantity}
+          onChange={(materials) => onChange({ materials })}
+        />
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-t border-zinc-300 pt-3.5 dark:border-zinc-700">
+        <div className="w-40">
+          <MoneyInput label="Unitário" cents={unitCents} onChange={(unitPriceCents) => onChange({ unitPriceCents })} />
+        </div>
+        <p className="m-0 flex items-baseline gap-2 text-sm">
+          <span className="text-[13px] font-medium text-zinc-500">Subtotal</span>
+          <b className="num text-base [font-weight:650]" data-testid={`subtotal-${item.id}`}>{formatBRL(subtotalCents)}</b>
+        </p>
+      </div>
+      {item.unitPriceCents !== null && (
+        <button
+          type="button"
+          disabled={frozen}
+          className="mt-1.5 rounded py-0.5 text-[13.5px] font-semibold text-orange-700 hover:underline disabled:opacity-40 dark:text-orange-300"
+          onClick={() => onChange({ unitPriceCents: null })}
+        >
+          Voltar ao preço sugerido
+        </button>
+      )}
+    </section>
+  )
+}

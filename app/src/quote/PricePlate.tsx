@@ -134,6 +134,8 @@ export function PricePlate(props: {
   frozen: boolean
   overridden: boolean
   quantity: number
+  /** Itens do orçamento; a lista só aparece com 2 ou mais. */
+  items: { name: string; quantity: number; subtotalCents: number }[]
   extrasCents: number
   filamentColor?: string
   onFinalPrice: (cents: number) => void
@@ -178,6 +180,7 @@ export function PricePlate(props: {
 
   const differs = b.finalPriceCents !== b.suggestedPriceCents
   const positive = layers.filter((l) => l.cents > 0)
+  const multi = props.items.length > 1
 
   return (
     <>
@@ -244,12 +247,25 @@ export function PricePlate(props: {
           </span>
         </div>
 
+        {multi && (
+          <ul aria-label="Itens" className="mt-4 list-none border-t border-[#46505A] p-0">
+            {props.items.map((it, i) => (
+              <li key={i} className="flex items-baseline justify-between gap-3 border-b border-[#46505A] py-2 text-[13.5px]">
+                <span className={`min-w-0 truncate ${MUTED}`}>
+                  <span className={`num ${INK}`}>{it.quantity}×</span> {it.name}
+                </span>
+                <b className={`num shrink-0 font-[550] ${INK}`}>{formatBRL(it.subtotalCents)}</b>
+              </li>
+            ))}
+          </ul>
+        )}
+
         {props.frozen ? (
           <p className="mt-5 flex items-baseline justify-between gap-3">
             <span className={`text-[13px] font-medium ${MUTED}`}>Preço final</span>
             <b className="num text-xl [font-weight:650]" data-testid="stat-Preço final">{formatBRL(b.finalPriceCents)}</b>
           </p>
-        ) : (
+        ) : multi ? null : (
           <>
             <PlateMoneyField cents={b.finalPriceCents} onChange={props.onFinalPrice} />
             {props.overridden && (
