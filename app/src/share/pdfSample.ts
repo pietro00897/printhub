@@ -1,3 +1,4 @@
+import type { PdfStyle } from '../domain/types'
 import type { PdfData } from './pdfStyles/shared'
 
 // PNGs minúsculos (cores do mundo: laranja, grafite, dourado), gerados sem canvas.
@@ -27,3 +28,10 @@ export function samplePdfData(): PdfData {
     showImages: true,
   }
 }
+
+export const PDF_STYLES: { id: PdfStyle; name: string; hint: string }[] = [
+  { id: 'placa', name: 'Placa', hint: 'Faixa grafite e cards' },
+  { id: 'claro', name: 'Claro', hint: 'Branco e leve' },
+  { id: 'vitrine', name: 'Vitrine', hint: 'Foto grande por item' },
+  { id: 'compacto', name: 'Compacto', hint: 'Tabela com miniaturas' },
+]

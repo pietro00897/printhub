@@ -10,6 +10,7 @@ import { PageHeader, SectionTitle, surfaceCls } from '../ui/layout'
 import { presetOptions, printerSlicer } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
 import { AgentsSection } from './AgentsSection'
+import { PdfStylePicker } from './PdfStylePicker'
 import { LocationsSection } from './LocationsSection'
 import { PasswordSection } from './PasswordSection'
 import { NotificationsSection } from './NotificationsSection'
@@ -42,6 +43,10 @@ function CostForm({ initial }: { initial: CostSettings }) {
       <NumberInput label="Estoque baixo abaixo de (g)" value={s.lowStockG ?? 150} onChange={(lowStockG) => set({ lowStockG })} />
       <TextInput label="Nome no orçamento" value={s.headerName} onChange={(headerName) => set({ headerName })} />
       <TextInput label="Contato no orçamento" value={s.headerContact} onChange={(headerContact) => set({ headerContact })} />
+      <div className="space-y-3 md:col-span-2">
+        <h3 className="text-sm font-semibold">Estilo do PDF</h3>
+        <PdfStylePicker value={s.pdfStyle ?? 'placa'} onChange={(pdfStyle) => { set({ pdfStyle }); void repo.settings.save({ ...s, pdfStyle }) }} />
+      </div>
       <div className="flex items-center gap-3 md:col-span-2">
         <button className={buttonCls}>Salvar custos</button>
         {saved && <span role="status" className="text-sm text-green-800 dark:text-green-300">Salvo.</span>}
