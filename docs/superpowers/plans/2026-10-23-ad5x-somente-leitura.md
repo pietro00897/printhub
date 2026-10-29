@@ -34,7 +34,7 @@ O PrintHub mostra status, progresso, temperaturas e câmera da AD5X **sem ativar
 - `parseM27` → `{ progress: 0..1, layer, layers }` (`SD printing byte 44/100`, `Layer: 25/75`).
 - `parseM119` → `{ machineStatus, moveMode, currentFile }`.
 - `parseM105` → `{ nozzle, nozzleTarget, bed, bedTarget }` (usar `T0` e `B`).
-- `mapTcpState(machineStatus, moveMode)`: `BUILDING` → `printing`; `PAUSED` → `paused`; `READY` → `idle`; `BUSY` → `printing` (bloqueia como o HTTP); vazio → `offline`; desconhecido → `printing`. Os valores fora de `BUILDING` ainda **não foram vistos**: conferir na impressora parada e pausada antes de fechar o mapa (tarefa 6).
+- `mapTcpState(machineStatus, moveMode)`: `BUILDING` → `printing`; `PAUSED` → `paused`; `READY` → `idle`; `BUSY` → `printing` (bloqueia como o HTTP); vazio → `offline`; desconhecido → `printing`. Os valores fora de `BUILDING` ainda **não foram vistos**: conferir na impressora parada e pausada antes de fechar o mapa (tarefa 6). **Feito em 29/10/2026:** `BUILDING`, `PAUSED` e `READY` confirmados na impressora; o mapa final (desconhecido → `idle` com mensagem) está em `flashforgeTcp.ts`.
 - Fixtures com as respostas reais acima em `__fixtures__/ad5x-tcp-3.1.7.txt`.
 
 ### 3. Driver — `agent/src/printers/flashforgeReadonly.ts`
