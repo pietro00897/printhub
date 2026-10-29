@@ -10,5 +10,7 @@ Fonte: https://github.com/Parallel-7/flashforge-api-docs (baixado em 2026-10-14)
   - `TCP-Protocol.md`: canal 8899. O driver HTTP (`flashforge`) não o usa. O driver `flashforge-readonly` usa **só leitura** (`~M115`, `~M27`, `~M119`, `~M105`, sem `~M601`),
     com lista branca em `flashforgeTcp.ts`; nunca envia `~G28`, `~G1`, `~M104`, `~M146` nem outro comando de controle.
 - `ad5x-tcp-3.1.7.txt`: respostas reais da AD5X (firmware 3.1.7, imprimindo) aos quatro comandos de leitura, sem número de série nem MAC reais.
-  Só `MachineStatus: BUILDING` foi visto; os demais valores ainda precisam ser conferidos na impressora.
+  Conferidos depois na impressora (29/10/2026): `MachineStatus: BUILDING` (também durante o aquecimento inicial, com `Layer: 0/N`),
+  `PAUSED` (`MoveMode: PAUSED`) e `READY` (`MoveMode: READY`, `CurrentFile:` vazio, `Layer: 0/0`).
+  `BUILDING_FROM_SD`, `HEATING`, `BUSY`, `PAUSING`, `BUILDING_COMPLETED` e `COMPLETED` vêm só da documentação.
 - A câmera MJPEG da AD5X fica em `http://IP:8080/?action=stream` (sem modo LAN).
