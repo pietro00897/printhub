@@ -26,20 +26,46 @@ export function mlSearchUrl(q: string): string {
   return `https://lista.mercadolivre.com.br/${encodeURIComponent(q.trim().replace(/\s+/g, '-'))}`
 }
 
+type MlProduct = { id: string; name?: string; pictures?: { url?: string; secure_url?: string }[] }
+type MlProductItem = { item_id?: string; price?: number; permalink?: string }
+
+const MAX_PRODUCTS = 10
+
+// /sites/MLB/search devolve 403 para apps comuns; usamos o catálogo de produtos.
 export async function searchMercadoLivre(q: string, fetchFn: FetchFn, token: string, timeoutMs = TIMEOUT_MS): Promise<MarketSourceResult> {
   const base = { source: 'mercadolivre' as const, fallbackUrl: mlSearchUrl(q) }
   try {
-    const res = await fetchFn(`https://api.mercadolibre.com/sites/MLB/search?q=${encodeURIComponent(q)}&limit=50`, {
-      headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
-      signal: AbortSignal.timeout(timeoutMs),
-    })
+    const signal = AbortSignal.timeout(timeoutMs)
+    const init = { headers: { authorization: `Bearer ${token}`, accept: 'application/json' }, signal }
+    const res = await fetchFn(`https://api.mercadolibre.com/products/search?status=active&site_id=MLB&q=${encodeURIComponent(q)}&limit=${MAX_PRODUCTS}`, init)
     if (res.status === 401) resetMlTokenCache()
     if (res.status === 401 || res.status === 403) return { ...base, status: 'blocked', summary: null, listings: [], message: `HTTP ${res.status}` }
     if (!res.ok) return { ...base, status: 'error', summary: null, listings: [], message: `HTTP ${res.status}` }
-    const json = (await res.json()) as { results?: { title: string; price: number; permalink: string; thumbnail?: string }[] }
-    const listings = (json.results ?? [])
-      .filter((r) => typeof r.price === 'number')
-      .map((r) => ({ title: r.title, priceCents: Math.round(r.price * 100), url: r.permalink, ...(r.thumbnail ? { image: r.thumbnail.replace(/^http:\/\//, 'https://') } : {}) }))
+    const json = (await res.json()) as { results?: MlProduct[] }
+    const products = (json.results ?? []).filter((p) => p && p.id).slice(0, MAX_PRODUCTS)
+    const perProduct = await Promise.all(
+      products.map(async (p) => {
+        try {
+          const r = await fetchFn(`https://api.mercadolibre.com/products/${encodeURIComponent(p.id)}/items`, init)
+          if (!r.ok) return []
+          const body = (await r.json()) as { results?: MlProductItem[] } | MlProductItem[]
+          const items = Array.isArray(body) ? body : (body.results ?? [])
+          const pic = p.pictures?.[0]
+          const image = (pic?.secure_url ?? pic?.url)?.replace(/^http:\/\//, 'https://')
+          return items
+            .filter((it) => typeof it.price === 'number')
+            .map((it) => ({
+              title: p.name ?? p.id,
+              priceCents: Math.round(it.price! * 100),
+              url: it.permalink || `https://www.mercadolivre.com.br/p/${p.id}`,
+              ...(image ? { image } : {}),
+            }))
+        } catch {
+          return []
+        }
+      }),
+    )
+    const listings = perProduct.flat()
     if (!listings.length) return { ...base, status: 'empty', summary: null, listings: [] }
     return { ...base, status: 'ok', summary: summarize(listings.map((l) => l.priceCents)), listings: listings.slice(0, 20) }
   } catch (e) {
