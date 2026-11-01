@@ -120,3 +120,13 @@ test('orçamento congelado não mostra a camada nem abre a janela', () => {
   fireEvent.drop(column(), { dataTransfer: dt })
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+test('soltar arquivo fora da coluna não deixa o navegador abrir o arquivo (e não importa nada)', () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  const dt = { types: ['Files'], items: [{}], files: [gcodeFile()] }
+  const over = fireEvent.dragOver(document.body, { dataTransfer: dt })
+  const drop = fireEvent.drop(document.body, { dataTransfer: dt })
+  expect(over).toBe(false) // preventDefault chamado
+  expect(drop).toBe(false)
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

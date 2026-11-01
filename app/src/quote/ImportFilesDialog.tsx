@@ -14,18 +14,24 @@ interface Entry { id: string; file: File; row: ImportRow | null }
 
 const noop = (r: ImportRow) => r
 
+/** "Nenhum agente com X visto nas últimas 24 h" vira a frase única da janela. */
+const blockerText = (reason: string) => {
+  const r = reason.replace(/^Fatiar /, '')
+  return `Fatiar no agente indisponível: ${r.charAt(0).toLowerCase()}${r.slice(1)}.`
+}
+
 const HINTS: Record<ImportMode, string> = {
   separate: 'Cada arquivo vira um item com preço próprio.',
   single: 'As peças viram um kit, com peso e tempo somados.',
 }
 
 /** Colunas da linha no PC; o cabeçalho usa a mesma grade. */
-const DESKTOP_COLS = 'lg:grid-cols-[minmax(0,1fr)_5rem_15rem_9.5rem_2.75rem]'
+const DESKTOP_COLS = 'lg:grid-cols-[minmax(0,1fr)_4.5rem_19rem_9.5rem_2.75rem]'
 const captionCls = 'mb-1 block text-[13px] text-zinc-500 lg:hidden'
 const removeCls =
   'grid size-11 shrink-0 place-items-center rounded-lg border border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:hover:text-zinc-100'
 
-function FilamentSelect({ row, ctx, onChange }: { row: ImportRow; ctx: QuoteContext; onChange: (filamentId: string) => void }) {
+function FilamentSelect({ row, ctx, onChange, describedBy }: { row: ImportRow; ctx: QuoteContext; onChange: (filamentId: string) => void; describedBy?: string }) {
   if (row.materials.length > 1) {
     const names = row.materials.map((m) => ctx.filaments.find((f) => f.id === m.filamentId)).map((f) => (f ? `${f.type} ${f.colorName}` : 'Filamento removido'))
     const text = `${row.materials.length} cores: ${names.join(', ')}`
@@ -39,12 +45,13 @@ function FilamentSelect({ row, ctx, onChange }: { row: ImportRow; ctx: QuoteCont
     )
   }
   const current = row.materials[0]?.filamentId ?? ''
+  const currentFilament = ctx.filaments.find((f) => f.id === current)
   return (
     <span className="relative block">
       <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2">
         <Swatch size={16} color={ctx.filaments.find((f) => f.id === current)?.colorHex ?? 'transparent'} />
       </span>
-      <select aria-label={`Filamento de ${row.file.name}`} className={`${inputCls} pl-[38px]`} value={current} onChange={(e) => onChange(e.target.value)}>
+      <select aria-label={`Filamento de ${row.file.name}`} aria-describedby={describedBy} title={currentFilament ? `${currentFilament.type} ${currentFilament.colorName} (${currentFilament.brand})` : undefined} className={`${inputCls} pl-[38px]`} value={current} onChange={(e) => onChange(e.target.value)}>
         {ctx.filaments.filter((f) => !f.archived || f.id === current).map((f) => (
           <option key={f.id} value={f.id}>{f.type} {f.colorName} ({f.brand})</option>
         ))}
@@ -85,6 +92,7 @@ export function ImportFilesDialog({
   onCancel,
   onAdd,
   rowAction,
+  sliceBlocker = null,
   resolveRow = noop,
   onRowRemoved,
 }: {
@@ -95,7 +103,9 @@ export function ImportFilesDialog({
   onCancel: () => void
   onAdd: (rows: ImportRow[], mode: ImportMode, name: string) => void
   /** Ponto de extensão da Tarefa 6 ("Fatiar no agente" na linha). */
-  rowAction?: (row: ImportRow, canSlice: boolean) => ReactNode
+  rowAction?: (row: ImportRow, canSlice: boolean, blockerId: string) => ReactNode
+  /** Motivo (ja calculado) pelo qual "Fatiar no agente" esta bloqueado; mostrado uma vez acima da lista. */
+  sliceBlocker?: string | null
   /** Tarefa 6: a linha exata (valores do agente) no lugar da lida. */
   resolveRow?: (row: ImportRow) => ImportRow
   /** Tarefa 6: avisa que a linha foi removida (descarta o job). */
@@ -157,6 +167,8 @@ export function ImportFilesDialog({
   // O leitor de tela só ouve o progresso de 25% em 25% (e o resumo no fim), para não inundar.
   const announced = Math.round((Math.floor((loaded.length * 4) / Math.max(entries.length, 1)) * entries.length) / 4)
   const status = loading > 0 ? `Lendo ${announced} de ${entries.length}…` : importSummary(loaded)
+  const blockerId = `${titleId}-blocker`
+  const showBlocker = !!sliceBlocker && !!rowAction && canSlice && loaded.some((r) => r.kind === 'model')
   const noneValid = loading === 0 && entries.length > 0 && valid.length === 0
 
   return (
@@ -238,6 +250,9 @@ export function ImportFilesDialog({
               <span>Peso e tempo</span>
               <span />
             </div>
+            {showBlocker && (
+              <p id={blockerId} className="m-0 mb-2 text-[12.5px] text-amber-900 dark:text-amber-200">{blockerText(sliceBlocker)}</p>
+            )}
             <ul aria-label="Arquivos" className="m-0 list-none divide-y divide-zinc-300 rounded-xl border border-zinc-300 p-0 dark:divide-zinc-700 dark:border-zinc-700">
               {entries.map((e, i) => {
                 const row = rows[i]
@@ -280,7 +295,7 @@ export function ImportFilesDialog({
                     </div>
                     <div className="col-span-2 col-start-2 row-start-2 min-w-0 md:col-span-1 md:col-start-1 md:row-start-2 lg:col-start-3 lg:row-start-1">
                       <span className={captionCls}>Filamento</span>
-                      {row && <FilamentSelect row={row} ctx={ctx} onChange={(fid) => patchRow(e.id, (r) => reestimateRow(r, fid, ctx))} />}
+                      {row && <FilamentSelect row={row} ctx={ctx} describedBy={row.filamentUnmatched ? `${e.id}-nomatch` : undefined} onChange={(fid) => patchRow(e.id, (r) => reestimateRow(r, fid, ctx))} />}
                     </div>
                     <div className="num col-span-3 min-w-0 text-sm md:col-span-2 md:col-start-2 md:row-start-2 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:min-h-[42px] lg:leading-[42px]">
                       {row ? (
@@ -293,8 +308,9 @@ export function ImportFilesDialog({
                         <span className="text-zinc-500">Lendo…</span>
                       )}
                     </div>
+                    {row?.filamentUnmatched && <p id={`${e.id}-nomatch`} className="col-span-3 m-0 text-[12.5px] text-amber-900 md:col-span-2 md:col-start-1 lg:col-span-5 dark:text-amber-200">Filamento do arquivo não encontrado — confira.</p>}
                     {row && rowAction && (
-                      <div className="col-span-3 md:col-span-2 md:col-start-2 lg:col-start-4">{rowAction(row, canSlice)}</div>
+                      <div className="col-span-3 md:col-span-2 md:col-start-2 lg:col-start-4">{rowAction(row, canSlice, blockerId)}</div>
                     )}
                   </li>
                 )
@@ -306,7 +322,7 @@ export function ImportFilesDialog({
 
       <div className="flex flex-wrap items-center gap-2 border-t border-zinc-300 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] dark:border-zinc-700 md:flex-nowrap">
         <p id={`${titleId}-status`} role="status" className="m-0 w-full min-w-0 text-[13px] text-zinc-500 md:mr-auto md:w-auto md:flex-1">{status}</p>
-        <button type="button" className={`${secondaryButtonCls} max-md:flex-1`} onClick={onCancel}>Cancelar</button>
+        <button type="button" className={`${secondaryButtonCls} max-md:flex-none max-md:px-5`} onClick={onCancel}>Cancelar</button>
         <button
           type="button"
           className={`${buttonCls} max-md:flex-1`}

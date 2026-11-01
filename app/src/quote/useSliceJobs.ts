@@ -20,6 +20,9 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
   const [states, setStates] = useState<Record<string, SliceState>>({})
   const watchers = useRef(new Map<string, () => void>())
   const jobIds = useRef(new Map<string, string>())
+  /** Chaves em envio e chaves descartadas durante o envio: o job criado depois é cancelado. */
+  const sending = useRef(new Set<string>())
+  const discarded = useRef(new Set<string>())
   const doneRef = useRef(onDone)
   const agentsRef = useRef(agents)
   useEffect(() => {
@@ -51,6 +54,7 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
     (key: string) => {
       const id = jobIds.current.get(key)
       if (id) void cancelJob(id).catch(() => {})
+      else if (sending.current.has(key)) discarded.current.add(key)
       watchers.current.get(key)?.()
       watchers.current.delete(key)
       jobIds.current.delete(key)
@@ -69,6 +73,8 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
       watchers.current.get(key)?.()
       watchers.current.delete(key)
       set(key, { status: 'sending' })
+      discarded.current.delete(key)
+      sending.current.add(key)
       try {
         const presets = printer.slicePresets ?? {}
         const job = await createSliceJob(file, {
@@ -78,6 +84,11 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
           filaments: presets.filament ? [presets.filament] : [],
           plate: 0,
         })
+        sending.current.delete(key)
+        if (discarded.current.delete(key)) {
+          void cancelJob(job.id).catch(() => {})
+          return
+        }
         jobIds.current.set(key, job.id)
         set(key, { status: 'queued', jobId: job.id })
         watchers.current.set(
@@ -97,6 +108,8 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
           }),
         )
       } catch (e) {
+        sending.current.delete(key)
+        if (discarded.current.delete(key)) return
         set(key, { status: 'failed', message: e instanceof Error ? e.message : String(e) })
       }
     },

@@ -2,7 +2,7 @@ import { Mesh, Vector3, type BufferGeometry, type Object3D } from 'three'
 
 /**
  * Volume da malha em cm³ (arquivo em mm): soma dos volumes com sinal dos tetraedros de cada
- * triângulo com a origem, já com a matriz do mundo aplicada. Malha aberta ou corrompida dá 0, negativo
+ * triângulo com a origem, já com a matriz do mundo aplicada. Malha aberta ou corrompida dá 0
  * ou NaN: quem chama trata como "não deu para estimar".
  */
 export function meshVolumeCm3(object: Object3D): number {
@@ -30,5 +30,7 @@ export function meshVolumeCm3(object: Object3D): number {
       mm3 += a.dot(cross) / 6
     }
   })
-  return mm3 / 1000
+  // Malha inteira com normais invertidas da volume negativo: vale o modulo. 0 e NaN seguem como estao.
+  const cm3 = mm3 / 1000
+  return Number.isFinite(cm3) && cm3 !== 0 ? Math.abs(cm3) : cm3
 }

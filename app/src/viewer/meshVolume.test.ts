@@ -25,3 +25,14 @@ test('malha aberta (um triângulo solto) não dá volume utilizável', () => {
   const v = meshVolumeCm3(new Mesh(g))
   expect(Number.isFinite(v) && v > 0).toBe(false)
 })
+
+test('malha inteira com normais invertidas vale o módulo do volume', () => {
+  const g = new BoxGeometry(20, 20, 20).toNonIndexed()
+  const p = g.getAttribute('position')
+  for (let i = 0; i + 2 < p.count; i += 3) {
+    const bx = p.getX(i + 1), by = p.getY(i + 1), bz = p.getZ(i + 1)
+    p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2))
+    p.setXYZ(i + 2, bx, by, bz)
+  }
+  expect(meshVolumeCm3(new Mesh(g))).toBeCloseTo(8, 3)
+})

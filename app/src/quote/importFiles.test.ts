@@ -71,3 +71,13 @@ test('resumo da leitura', async () => {
   expect(importSummary([rows[0]])).toBe('1 arquivo lido.')
   expect(importSummary([rows[2]])).toBe('Nenhum arquivo pode entrar no orçamento. Remova os com erro ou escolha outros.')
 })
+
+test('rowFromParsed marca o filamento que não casou e a troca manual limpa a marca', async () => {
+  const none = { ...ctx, filaments: ctx.filaments.map((f) => ({ ...f, archived: true })) }
+  const model = await readImportFile(tetraFile(), ctx)
+  const parsed = { hours: 3, materials: [{ grams: 42 }], warnings: [] }
+  const row = rowFromParsed(model, parsed, none)
+  expect(row.filamentUnmatched).toBe(true)
+  expect(rowFromParsed(model, parsed, ctx).filamentUnmatched).toBeUndefined()
+  expect(reestimateRow(row, 'abs', ctx).filamentUnmatched).toBeUndefined()
+})

@@ -37,8 +37,16 @@ export function rowsToItems(rows: ImportRow[], mode: ImportMode, name: string, c
   }]
 }
 
-const isBlankItem = (it: ItemForm) =>
-  !it.name.trim() && !parseHoursInput(it.hoursText) && it.materials.every((m) => m.grams <= 0) && !it.image
+/** Vazio de verdade: sem nome, horas, gramas e imagem, e o resto no padrão (nada que a pessoa já preencheu). */
+const isBlankItem = (it: ItemForm, ctx: QuoteContext) =>
+  !it.name.trim() &&
+  !parseHoursInput(it.hoursText) &&
+  it.materials.every((m) => m.grams <= 0) &&
+  !it.image &&
+  it.printerId === (ctx.printers[0]?.id ?? '') &&
+  !it.laborHours &&
+  it.unitPriceCents === null &&
+  it.quantity === 1
 
 export function applyImport(
   form: QuoteForm,
@@ -50,7 +58,7 @@ export function applyImport(
   const created = rowsToItems(rows, mode, name, ctx)
   if (!created.length) return { form, firstItemId: null }
   const firstItemId = created[0].id
-  if (form.items.length === 1 && isBlankItem(form.items[0])) {
+  if (form.items.length === 1 && isBlankItem(form.items[0], ctx)) {
     const description = !form.description.trim() && created.length === 1 ? created[0].name : form.description
     return { form: { ...form, description, items: created }, firstItemId }
   }
