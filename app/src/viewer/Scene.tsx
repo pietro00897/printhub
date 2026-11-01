@@ -1,7 +1,59 @@
-import { Bounds, Grid, OrbitControls } from '@react-three/drei'
+import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Box3, Vector3, type Group, type PerspectiveCamera } from 'three'
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { downscaleDataUrl } from '../files/media'
+import { frameBox, gridFade, type Framing } from './framing'
+
+function applyFraming(camera: PerspectiveCamera, controls: OrbitControlsImpl | null, f: Framing) {
+  camera.position.set(...f.position)
+  camera.near = f.near
+  camera.far = f.far
+  camera.updateProjectionMatrix()
+  if (controls) {
+    controls.target.set(...f.target)
+    controls.minDistance = f.minDistance
+    controls.maxDistance = f.maxDistance
+    controls.update()
+  } else {
+    camera.lookAt(...f.target)
+  }
+}
+
+// Enquadra o conteúdo inteiro ao montar, quando a proporção da tela muda e quando refitKey
+// muda (ex.: depois de "Girar 90°"). Ajusta near/far e os limites de zoom ao tamanho da peça.
+function AutoFrame({
+  target,
+  refitKey,
+  onFramed,
+}: {
+  target: React.RefObject<Group | null>
+  refitKey?: string
+  onFramed: (cameraDistance: number) => void
+}) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera
+  const controls = useThree((s) => s.controls) as OrbitControlsImpl | null
+  const aspect = useThree((s) => s.size.width / Math.max(s.size.height, 1))
+  const invalidate = useThree((s) => s.invalidate)
+  useEffect(() => {
+    const group = target.current
+    if (!group) return
+    group.updateWorldMatrix(true, true)
+    const box = new Box3().setFromObject(group)
+    // STL corrompido pode ter vértices NaN: mantém a câmera como está
+    if (box.isEmpty() || ![...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite)) return
+    const f = frameBox(
+      { min: box.min.toArray(), max: box.max.toArray() },
+      camera.fov,
+      aspect,
+    )
+    applyFraming(camera, controls, f)
+    onFramed(new Vector3(...f.position).distanceTo(new Vector3(...f.target)))
+    invalidate()
+  }, [camera, controls, aspect, refitKey, target, invalidate, onFramed])
+  return null
+}
 
 // Captura uma vez, 2 frames depois de montar
 function ThumbnailCapture({ onThumbnail }: { onThumbnail: (dataUrl: string) => void }) {
@@ -17,7 +69,18 @@ function ThumbnailCapture({ onThumbnail }: { onThumbnail: (dataUrl: string) => v
   return null
 }
 
-export function Scene({ children, onThumbnail }: { children: ReactNode; onThumbnail?: (dataUrl: string) => void }) {
+export function Scene({
+  children,
+  onThumbnail,
+  refitKey,
+}: {
+  children: ReactNode
+  onThumbnail?: (dataUrl: string) => void
+  refitKey?: string
+}) {
+  const content = useRef<Group>(null)
+  const [fade, setFade] = useState(gridFade(0))
+  const onFramed = useCallback((d: number) => setFade(gridFade(d)), [])
   return (
     <Canvas
       camera={{ up: [0, 0, 1], position: [180, -180, 160], fov: 45 }}
@@ -32,13 +95,12 @@ export function Scene({ children, onThumbnail }: { children: ReactNode; onThumbn
         rotation={[Math.PI / 2, 0, 0]}
         cellSize={10}
         sectionSize={50}
-        fadeDistance={800}
+        fadeDistance={fade}
         infiniteGrid={false}
       />
-      <Bounds fit clip observe>
-        {children}
-      </Bounds>
+      <group ref={content}>{children}</group>
       <OrbitControls makeDefault />
+      <AutoFrame target={content} refitKey={refitKey} onFramed={onFramed} />
       {onThumbnail && <ThumbnailCapture onThumbnail={onThumbnail} />}
     </Canvas>
   )
