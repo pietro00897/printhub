@@ -96,6 +96,28 @@ describe('loadConfig', () => {
       expect((await load([{ printerId: 'p', driver: 'flashforge-readonly', host }])).printers[0]).toMatchObject({ host })
     })
 
+    it('moonraker aceita discover.hostname, com ou sem host', async () => {
+      const cfg = await load([
+        { printerId: 'p1', driver: 'moonraker', discover: { hostname: 'mkspi' } },
+        { printerId: 'p2', driver: 'moonraker', host: '192.168.3.20', discover: { hostname: 'mkspi' } },
+        { printerId: 'p3', driver: 'moonraker', host: '192.168.3.21' },
+      ])
+      expect(cfg.printers[0]).toMatchObject({ host: null, discover: { hostname: 'mkspi' } })
+      expect(cfg.printers[1]).toMatchObject({ host: '192.168.3.20', discover: { hostname: 'mkspi' } })
+      expect(cfg.printers[2]).toMatchObject({ host: '192.168.3.21', discover: null })
+    })
+
+    it('moonraker rejeita discover inválido e a falta de host e de discover', async () => {
+      await expect(load([{ printerId: 'p', driver: 'moonraker' }])).rejects.toThrow('"printers[0].host" é obrigatório')
+      await expect(load([{ printerId: 'p', driver: 'moonraker', discover: {} }])).rejects.toThrow('printers[0].discover.hostname')
+      await expect(load([{ printerId: 'p', driver: 'moonraker', host: 'h', discover: { hostname: '  ' } }])).rejects.toThrow('printers[0].discover.hostname')
+      await expect(load([{ printerId: 'p', driver: 'moonraker', host: 'h', discover: 'mkspi' }])).rejects.toThrow('printers[0].discover')
+    })
+
+    it('flashforge continua exigindo host mesmo com discover', async () => {
+      await expect(load([{ printerId: 'p', driver: 'flashforge-readonly', discover: { hostname: 'x' } }])).rejects.toThrow('"printers[0].host" é obrigatório')
+    })
+
     it('lightGcode null desliga a luz', async () => {
       const cfg = await load([{ printerId: 'p1', driver: 'moonraker', host: 'h', lightGcode: null }])
       expect((cfg.printers[0] as { lightGcode: unknown }).lightGcode).toBeNull()

@@ -6,7 +6,7 @@ describe('createPrinterRuntime', () => {
     const cloud = {} as never
     const rt = createPrinterRuntime(
       [
-        { printerId: 'a', driver: 'moonraker', host: '10.0.0.2', apiKey: 'SEGREDO', camera: { snapshotUrl: null, streamUrl: null }, lightGcode: null },
+        { printerId: 'a', driver: 'moonraker', host: '10.0.0.2', discover: null, apiKey: 'SEGREDO', camera: { snapshotUrl: null, streamUrl: null }, lightGcode: null },
         { printerId: 'b', driver: 'flashforge', host: '10.0.0.3', serialNumber: 'SN', checkCode: 'CHECK' },
       ],
       cloud,
@@ -23,6 +23,45 @@ describe('createDriver', () => {
   it('flashforge-readonly: só câmera, publicado com o nome do driver', () => {
     const rt = createPrinterRuntime([{ printerId: 'c', driver: 'flashforge-readonly', host: '10.0.0.9' }], {} as never, { info: vi.fn(), warn: vi.fn(), error: vi.fn() })
     expect(rt.published).toEqual([{ printerId: 'c', driver: 'flashforge-readonly', capabilities: ['camera'], cameraStreamUrl: 'http://10.0.0.9:8080/?action=stream' }])
+  })
+})
+
+describe('createDriver com discover', () => {
+  const cfg = { printerId: 'n', driver: 'moonraker' as const, host: null, discover: { hostname: 'mkspi' }, apiKey: null, camera: { snapshotUrl: null, streamUrl: '/webcam/?action=stream' }, lightGcode: null }
+  const log = () => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn() })
+
+  it('sem host: publica sem câmera até achar; capabilities do Moonraker', () => {
+    const rt = createPrinterRuntime([cfg], {} as never, log())
+    expect(rt.published[0]).toMatchObject({ printerId: 'n', driver: 'moonraker', cameraStreamUrl: null })
+    expect(rt.published[0].capabilities).toContain('homeAxes')
+  })
+
+  it('com host: a URL relativa da câmera é resolvida contra ele', () => {
+    const rt = createPrinterRuntime([{ ...cfg, host: '10.0.0.7' }], {} as never, log())
+    expect(rt.published[0].cameraStreamUrl).toBe('http://10.0.0.7/webcam/?action=stream')
+  })
+
+  it('ao achar a impressora, republica a URL da câmera no agente', async () => {
+    vi.useFakeTimers()
+    const updateAgentPrinters = vi.fn(async () => {})
+    const cloud = {
+      claim: vi.fn(async () => null), heartbeat: vi.fn(), finish: vi.fn(), fail: vi.fn(), release: vi.fn(), download: vi.fn(), removeFiles: vi.fn(),
+      onJobInserted: vi.fn(() => ({ unsubscribe: vi.fn() })),
+      upsertPrinterStatus: vi.fn(async () => {}), updateAgentPrinters, userId: vi.fn(async () => 'u1'),
+      insertHistory: vi.fn(), uploadSnapshot: vi.fn(), broadcast: vi.fn(), onBroadcast: vi.fn(() => ({ unsubscribe: vi.fn() })),
+      fetchRecords: vi.fn(async () => []),
+    }
+    const discover = vi.fn(async () => ({ host: '127.0.0.1:1', others: [] })) // porta fechada: o status falha, mas a descoberta já avisou
+    const l = log()
+    const rt = createPrinterRuntime([cfg], cloud as never, l, undefined, undefined, { discover })
+    expect(rt.published[0].cameraStreamUrl).toBeNull()
+    rt.start()
+    await vi.advanceTimersByTimeAsync(50)
+    expect(discover).toHaveBeenCalledWith({ hostname: 'mkspi' })
+    expect(l.info).toHaveBeenCalledWith('Impressora mkspi encontrada em 127.0.0.1:1.')
+    expect(updateAgentPrinters).toHaveBeenCalledWith([expect.objectContaining({ printerId: 'n', cameraStreamUrl: 'http://127.0.0.1:1/webcam/?action=stream' })])
+    await rt.stop()
+    vi.useRealTimers()
   })
 })
 

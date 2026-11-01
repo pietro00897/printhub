@@ -35,7 +35,10 @@ export const DEFAULT_MODEL_SHA256 = '0a6ebd8e30dbf6a450c50f9c0a5406f04ba7eb1c99f
 export interface MoonrakerPrinterConfig {
   printerId: string
   driver: 'moonraker'
-  host: string
+  /** null quando só há `discover`: o agente acha o IP pelo hostname. */
+  host: string | null
+  /** Procura a impressora na rede pelo hostname do Moonraker (`/printer/info`); com `host`, só entra quando ele falha. */
+  discover: { hostname: string } | null
   apiKey: string | null
   camera: { snapshotUrl: string | null; streamUrl: string | null }
   /** null desliga a capability de luz */
@@ -132,6 +135,33 @@ const DEFAULT_LIGHT_GCODE = {
   off: 'SET_LED LED=chamber_light WHITE=0',
 }
 
+function parseMoonraker(entry: Record<string, unknown>, printerId: string, f: string): MoonrakerPrinterConfig {
+  let discover: MoonrakerPrinterConfig['discover'] = null
+  if (entry.discover !== undefined && entry.discover !== null) {
+    if (!isObject(entry.discover)) fail(`${f}.discover`, 'deve ser um objeto com "hostname"')
+    discover = { hostname: requireString(entry.discover, 'hostname', `${f}.discover.hostname`).trim() }
+  }
+  const host = discover ? optionalString(entry, 'host', `${f}.host`) : requireString(entry, 'host', `${f}.host`)
+  let camera = { snapshotUrl: null as string | null, streamUrl: null as string | null }
+  if (entry.camera !== undefined && entry.camera !== null) {
+    if (!isObject(entry.camera)) fail(`${f}.camera`, 'deve ser um objeto')
+    camera = {
+      snapshotUrl: optionalString(entry.camera, 'snapshotUrl', `${f}.camera.snapshotUrl`),
+      streamUrl: optionalString(entry.camera, 'streamUrl', `${f}.camera.streamUrl`),
+    }
+  }
+  let lightGcode: MoonrakerPrinterConfig['lightGcode'] = DEFAULT_LIGHT_GCODE
+  if (entry.lightGcode === null) lightGcode = null
+  else if (entry.lightGcode !== undefined) {
+    if (!isObject(entry.lightGcode)) fail(`${f}.lightGcode`, 'deve ser um objeto com "on" e "off"')
+    lightGcode = {
+      on: requireString(entry.lightGcode, 'on', `${f}.lightGcode.on`),
+      off: requireString(entry.lightGcode, 'off', `${f}.lightGcode.off`),
+    }
+  }
+  return { printerId, driver: 'moonraker', host, discover, apiKey: optionalString(entry, 'apiKey', `${f}.apiKey`), camera, lightGcode }
+}
+
 function parsePrinters(raw: unknown): PrinterConfig[] {
   if (raw === undefined) return []
   if (!Array.isArray(raw)) fail('printers', 'deve ser uma lista')
@@ -142,6 +172,7 @@ function parsePrinters(raw: unknown): PrinterConfig[] {
     const printerId = requireString(entry, 'printerId', `${f}.printerId`)
     if (seen.has(printerId)) fail(`${f}.printerId`, 'está repetido')
     seen.add(printerId)
+    if (entry.driver === 'moonraker') return parseMoonraker(entry, printerId, f)
     const host = requireString(entry, 'host', `${f}.host`)
     if (entry.driver === 'flashforge') {
       return {
@@ -157,25 +188,7 @@ function parsePrinters(raw: unknown): PrinterConfig[] {
       if (!/^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(host)) fail(`${f}.host`, 'deve ser só o nome ou o IP da impressora, sem http://, porta nem caminho')
       return { printerId, driver: 'flashforge-readonly', host }
     }
-    if (entry.driver !== 'moonraker') fail(`${f}.driver`, 'deve ser "moonraker", "flashforge" ou "flashforge-readonly"')
-    let camera = { snapshotUrl: null as string | null, streamUrl: null as string | null }
-    if (entry.camera !== undefined && entry.camera !== null) {
-      if (!isObject(entry.camera)) fail(`${f}.camera`, 'deve ser um objeto')
-      camera = {
-        snapshotUrl: optionalString(entry.camera, 'snapshotUrl', `${f}.camera.snapshotUrl`),
-        streamUrl: optionalString(entry.camera, 'streamUrl', `${f}.camera.streamUrl`),
-      }
-    }
-    let lightGcode: MoonrakerPrinterConfig['lightGcode'] = DEFAULT_LIGHT_GCODE
-    if (entry.lightGcode === null) lightGcode = null
-    else if (entry.lightGcode !== undefined) {
-      if (!isObject(entry.lightGcode)) fail(`${f}.lightGcode`, 'deve ser um objeto com "on" e "off"')
-      lightGcode = {
-        on: requireString(entry.lightGcode, 'on', `${f}.lightGcode.on`),
-        off: requireString(entry.lightGcode, 'off', `${f}.lightGcode.off`),
-      }
-    }
-    return { printerId, driver: 'moonraker', host, apiKey: optionalString(entry, 'apiKey', `${f}.apiKey`), camera, lightGcode }
+    fail(`${f}.driver`, 'deve ser "moonraker", "flashforge" ou "flashforge-readonly"')
   })
 }
 

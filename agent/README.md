@@ -56,6 +56,9 @@ Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as im
 - **AD5X com zMod ou Neptune 4 Pro (`moonraker`):** use o IP da impressora. Coloque `apiKey` só se o Moonraker exigir.
   A luz usa por padrão `SET_LED LED=chamber_light WHITE=1/0`. Para trocar, use `"lightGcode": { "on": "...", "off": "..." }`. Com `"lightGcode": null`, o botão de luz some.
   A câmera é detectada em `/server/webcams/list`. Para forçar, use `"camera": { "snapshotUrl": "...", "streamUrl": "..." }`.
+  **Sem IP fixo:** troque o `host` por `"discover": { "hostname": "mkspi" }` (o `hostname` que o Moonraker informa em `/printer/info`; nas placas MKS costuma ser `mkspi`). O agente varre a rede local (interfaces IPv4 de `/22` a `/30`; maiores, só o `/24` do PC), nas portas 80 e 7125, só com `GET /printer/info` e sem API key. Se a impressora mudar de IP, ele a reencontra sozinho, no máximo uma vez por minuto. Com `host` e `discover` juntos, o `host` é a primeira tentativa e a busca só entra quando ele não responde. Se mais de uma impressora tiver o mesmo hostname, o agente usa a de menor IP e avisa no log.
+  As URLs de `camera` podem ser caminhos relativos ao host atual, por exemplo `"camera": { "snapshotUrl": "/webcam/?action=snapshot", "streamUrl": "/webcam/?action=stream" }`.
+  Para conferir na rede real sem subir o agente: `node scripts/moonraker-discover-check.mjs mkspi`.
 - O Check Code e a API key ficam **só** neste arquivo e nunca vão para a nuvem.
 - Para reduzir o tamanho das fotos ao vivo, o agente usa o `sharp`, se estiver instalado (`npm i sharp` na pasta do agente). Sem ele, as fotos grandes são puladas.
 

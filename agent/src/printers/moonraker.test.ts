@@ -221,6 +221,13 @@ describe('câmera', () => {
     expect(d.cameraStreamUrl()).toBe('http://x/stream')
   })
 
+  it('camera.streamUrl relativa vira URL do host; absoluta fica como está', () => {
+    expect(driver({ camera: { streamUrl: '/webcam/?action=stream' } }).cameraStreamUrl()).toBe(`http://${host}/webcam/?action=stream`)
+    expect(driver({ camera: { streamUrl: 'http://x:8080/?action=stream' } }).cameraStreamUrl()).toBe('http://x:8080/?action=stream')
+    // URL absoluta vai exatamente como na configuração
+    expect(driver({ camera: { streamUrl: 'http://cam:8080' } }).cameraStreamUrl()).toBe('http://cam:8080')
+  })
+
   it('sem webcam -> null; falha -> null', async () => {
     expect(await driver().snapshot()).toBeNull()
     expect(await driver({ camera: { snapshotUrl: `http://${host}/fail` } }).snapshot()).toBeNull()
