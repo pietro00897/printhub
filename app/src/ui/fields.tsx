@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { parseBRL } from '../domain/money'
 
 export const inputCls =
@@ -34,20 +34,25 @@ export function TextInput(props: { label: string; value: string; onChange: (v: s
 
 const toNumber = (text: string) => Number(text.replace(',', '.'))
 
-export function NumberInput(props: { label: string; value: number; onChange: (n: number) => void; highlight?: boolean }) {
+export function NumberInput(props: { label: string; value: number; onChange: (n: number) => void; highlight?: boolean; id?: string; help?: string; error?: string }) {
   const [text, setText] = useState(String(props.value))
   const [seen, setSeen] = useState(props.value)
+  const noteId = useId()
   if (seen !== props.value) {
     // Só ressincroniza quando o valor externo muda de fato (não apaga "4," enquanto digita).
     setSeen(props.value)
     if (toNumber(text) !== props.value) setText(String(props.value))
   }
-  return (
+  const note = props.error ?? props.help
+  const field = (
     <Field label={props.label} highlight={props.highlight}>
       <input
+        id={props.id}
         className={inputCls}
         inputMode="decimal"
         value={text}
+        aria-invalid={props.error ? true : undefined}
+        aria-describedby={note ? noteId : undefined}
         onChange={(e) => {
           setText(e.target.value)
           const n = toNumber(e.target.value)
@@ -55,6 +60,13 @@ export function NumberInput(props: { label: string; value: number; onChange: (n:
         }}
       />
     </Field>
+  )
+  if (!note) return field
+  return (
+    <div>
+      {field}
+      <p id={noteId} className={`mt-1 mb-0 text-[12.5px] ${props.error ? 'text-red-700 dark:text-red-400' : 'text-zinc-500'}`}>{note}</p>
+    </div>
   )
 }
 
