@@ -23,6 +23,7 @@ export interface ItemForm {
   materials: QuoteMaterial[]
   unitPriceCents: number | null
   image: ItemImage | null
+  estimated: boolean
 }
 
 export interface QuoteForm {
@@ -57,6 +58,7 @@ export function emptyItem(ctx: QuoteContext): ItemForm {
     materials: [{ filamentId: activeFilaments(ctx.filaments)[0]?.id ?? '', grams: 0 }],
     unitPriceCents: null,
     image: null,
+    estimated: false,
   }
 }
 
@@ -95,6 +97,7 @@ export function formFromQuote(q: Quote): QuoteForm {
       materials: item.materials,
       unitPriceCents: item.unitPriceCents,
       image: item.image ?? null,
+      estimated: item.estimated ?? false,
     })),
     showImages: q.showImages ?? null,
     pdfStyle: q.pdfStyle ?? null,

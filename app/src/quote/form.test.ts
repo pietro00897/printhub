@@ -136,3 +136,13 @@ test('formFromQuote traz imagem, showImages e pdfStyle', () => {
 function baseQuote() {
   return { id: 'q', updatedAt: '', deleted: false, customer: '', description: '', channelId: 'c', packagingCents: 0, shippingCents: 0, overrides: {}, status: 'draft', publicToken: 't', pdfUrl: null, snapshot: null, createdAt: '' }
 }
+
+test('estimated nasce falso e volta do orçamento gravado', () => {
+  expect(emptyItem(ctx).estimated).toBe(false)
+  const q = {
+    id: 'q1', customer: '', description: '', channelId: 'c', packagingCents: 0, shippingCents: 0, overrides: {},
+    items: [{ id: 'i1', name: 'A', printerId: 'p', printHours: 1, laborHours: 0, quantity: 1, materials: [], unitPriceCents: null, estimated: true }],
+    status: 'draft', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false, snapshot: null,
+  } as unknown as Quote
+  expect(formFromQuote(q).items[0].estimated).toBe(true)
+})

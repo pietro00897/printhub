@@ -99,6 +99,7 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
     materials: it.materials,
     unitPriceCents: it.unitPriceCents,
     image: it.image,
+    ...(it.estimated && { estimated: true }),
   }))
   return {
     id: existing?.id ?? form.id ?? newId(),
