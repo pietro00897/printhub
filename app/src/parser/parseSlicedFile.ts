@@ -5,7 +5,7 @@ import type { ParsedSlice } from './types'
 const HEAD_BYTES = 512 * 1024
 const TAIL_BYTES = 512 * 1024
 
-function readBytes(blob: Blob): Promise<ArrayBuffer> {
+export function readBytes(blob: Blob): Promise<ArrayBuffer> {
   if (typeof blob.arrayBuffer === 'function') return blob.arrayBuffer()
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
