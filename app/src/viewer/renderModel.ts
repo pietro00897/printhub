@@ -7,39 +7,22 @@ import {
   MeshStandardMaterial,
   PerspectiveCamera,
   Scene,
-  Vector3,
   WebGLRenderer,
 } from 'three'
+import { frameBox } from './framing'
 import type { LoadedModel } from './loadModel'
 
 type Vec3 = [number, number, number]
 
 const BACKGROUND = '#EEF0EC'
-const MARGIN = 1.15
 
-// Câmera 3/4 (mesma direção do Scene: [180,-180,160]) que enquadra a caixa inteira.
+// Câmera 3/4 (mesma direção do Scene) que enquadra a caixa inteira.
 export function cameraFor(
   box: { min: Vec3; max: Vec3 },
   fovDeg = 45,
 ): { position: Vec3; target: Vec3; up: [0, 0, 1] } {
-  const target: Vec3 = [
-    (box.min[0] + box.max[0]) / 2,
-    (box.min[1] + box.max[1]) / 2,
-    (box.min[2] + box.max[2]) / 2,
-  ]
-  const radius =
-    Math.hypot(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]) / 2
-  const distance = (radius / Math.sin((fovDeg * Math.PI) / 360)) * MARGIN
-  const dir = new Vector3(1, -1, 0.9).normalize()
-  return {
-    position: [
-      target[0] + dir.x * distance,
-      target[1] + dir.y * distance,
-      target[2] + dir.z * distance,
-    ],
-    target,
-    up: [0, 0, 1],
-  }
+  const { position, target } = frameBox(box, fovDeg, 1)
+  return { position, target, up: [0, 0, 1] }
 }
 
 export async function renderModelImage(

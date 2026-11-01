@@ -38,7 +38,7 @@ export function ModelViewer({ kind, data, onThumbnail }: Props) {
   return (
     <div className="flex h-full flex-col">
       <div className="min-h-0 flex-1">
-        <Scene onThumbnail={onThumbnail}>
+        <Scene onThumbnail={onThumbnail} refitKey={size.join('x')}>
           <primitive object={model.object} />
         </Scene>
       </div>
