@@ -89,7 +89,8 @@ export function parseM105(text: string): { nozzle: number | null; nozzleTarget: 
 }
 
 /**
- * Só `BUILDING` foi visto na impressora (firmware 3.1.7); os outros valores vêm da documentação do protocolo.
+ * Vistos na impressora (firmware 3.1.7): `BUILDING` (imprimindo, inclusive aquecendo no início), `PAUSED` e `READY`
+ * (sem trabalho, `CurrentFile` vazio). Os outros valores vêm da documentação do protocolo.
  * Desconhecido vira `idle` com mensagem: o driver não controla nada, então não precisa bloquear,
  * e uma impressão terminada não fica "imprimindo" para sempre.
  */
