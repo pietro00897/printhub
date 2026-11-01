@@ -37,3 +37,8 @@ test('texto inválido mostra erro', () => {
   const msg = screen.getByText('Não entendi. Use 4h20, 37min ou 1:22.')
   expect(msg).toHaveClass('text-red-600')
 })
+
+test("item estimado marca a origem na ajuda", () => {
+  render(<DurationInput value="4h32" estimated onChange={() => {}} />)
+  expect(screen.getByText("= 4h32 (estimado)")).toBeInTheDocument()
+})

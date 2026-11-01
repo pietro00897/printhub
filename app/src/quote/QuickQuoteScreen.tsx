@@ -69,6 +69,7 @@ export function QuickQuoteScreen() {
       key={existing ? `${existing.id}:${existing.status}` : 'new'}
       ctx={ctx}
       initial={existing}
+      agents={agents}
       onDuplicate={async () => {
         if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
       }}

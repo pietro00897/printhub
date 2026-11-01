@@ -1,6 +1,7 @@
 import { DurationInput } from '../ui/DurationInput'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
 import { CloseIcon, UploadIcon } from '../ui/icons'
+import { Chip } from '../ui/layout'
 import { formatBRL } from '../domain/money'
 import type { ItemBreakdown, ItemImage } from '../domain/types'
 import { itemColorHex, itemDisplayName } from './items'
@@ -8,6 +9,8 @@ import type { ItemForm, MissingField, QuoteContext } from './form'
 import { IMPORT_ACCEPT } from './importFiles'
 import { ItemImageField } from './ItemImageField'
 import { MaterialsEditor } from './MaterialsEditor'
+import { SliceControl } from './SliceControl'
+import type { SliceState } from './useSliceJobs'
 
 /**
  * Um item do orçamento. Com `single`, devolve só as células de impressora, tempo e quantidade
@@ -25,6 +28,8 @@ export function ItemEditor({
   onRemove,
   onFiles,
   shownImage,
+  slice,
+  sliceHint,
 }: {
   item: ItemForm
   index: number
@@ -39,6 +44,10 @@ export function ItemEditor({
   onFiles?: (files: File[]) => void
   /** Imagem mostrada no lugar da do item (orçamento congelado: vem do snapshot). */
   shownImage?: ItemImage | null
+  /** Controle "Fatiar no agente" do item estimado; ausente quando não há arquivo na memória. */
+  slice?: { state?: SliceState; blocker: string | null; onStart: () => void; onCancel: () => void } | null
+  /** Item criado de vários arquivos ("um item só"): sem fatiar, com a explicação. */
+  sliceHint?: 'kit'
 }) {
   const printer = (
     <div className="max-md:col-span-2">
@@ -51,14 +60,26 @@ export function ItemEditor({
   )
   const time = (
     <div className="max-md:col-span-2">
-      <DurationInput value={item.hoursText} highlight={missing.includes('hoursText')} onChange={(hoursText) => onChange({ hoursText })} />
+      <DurationInput value={item.hoursText} estimated={item.estimated} highlight={missing.includes('hoursText')} onChange={(hoursText) => onChange({ hoursText })} />
     </div>
   )
   const quantity = <NumberInput label="Quantidade" value={item.quantity} onChange={(n) => onChange({ quantity: Math.max(1, Math.round(n)) })} />
+  const strip = item.estimated ? (
+    <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-500">
+      <Chip tone="warn">estimado</Chip>
+      <span>Peso e tempo calculados pelo volume da malha.{sliceHint === 'kit' ? ' Para o valor exato, fatie o conjunto no fatiador.' : ''}</span>
+      {slice && (
+        <span className="md:ml-auto">
+          <SliceControl state={slice.state} blocker={slice.blocker} onStart={slice.onStart} onCancel={slice.onCancel} />
+        </span>
+      )}
+    </div>
+  ) : null
 
   if (single) {
     return (
       <>
+        {strip}
         {printer}
         {time}
         {quantity}
@@ -113,6 +134,7 @@ export function ItemEditor({
         <div className="col-span-2">
           <TextInput label="Nome do item" value={item.name} onChange={(v) => onChange({ name: v })} />
         </div>
+        {strip}
         {printer}
         {time}
         {quantity}

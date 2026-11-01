@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { Filament, Quote } from '../domain/types'
-import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
+import { applyParsedSlice, withEstimateCleared, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
 
 const white: Filament = { ...SEED_FILAMENTS[0], id: 'white', colorName: 'Branco', colorHex: '#FFFFFF' }
 const petgRed: Filament = { ...SEED_FILAMENTS[0], id: 'petg-red', type: 'PETG', colorName: 'Vermelho', colorHex: '#E01010', pricePaidCents: 15000 }
@@ -145,4 +145,20 @@ test('estimated nasce falso e volta do orçamento gravado', () => {
     status: 'draft', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false, snapshot: null,
   } as unknown as Quote
   expect(formFromQuote(q).items[0].estimated).toBe(true)
+})
+
+test('editar tempo ou gramas de item estimado tira o selo; trocar o filamento não', () => {
+  const item = { ...emptyItem(ctx), estimated: true, hoursText: '1h', materials: [{ filamentId: 'f', grams: 10 }] }
+  expect(withEstimateCleared(item, { hoursText: '2h' }).estimated).toBe(false)
+  expect(withEstimateCleared(item, { materials: [{ filamentId: 'f', grams: 11 }] }).estimated).toBe(false)
+  expect(withEstimateCleared(item, { materials: [{ filamentId: 'outro', grams: 10 }] }).estimated).toBeUndefined()
+  expect(withEstimateCleared(item, { name: 'x' })).toEqual({ name: 'x' })
+  expect(withEstimateCleared({ ...item, estimated: false }, { hoursText: '2h' })).toEqual({ hoursText: '2h' })
+})
+
+test('aplicar o fatiamento do agente tira o selo', () => {
+  const base = emptyForm(ctx)
+  const form = { ...base, items: [{ ...base.items[0], estimated: true }] }
+  const { form: next } = applyParsedSlice(form, form.items[0].id, { hours: 3, materials: [{ grams: 42 }], warnings: [] }, ctx)
+  expect(next.items[0].estimated).toBe(false)
 })
