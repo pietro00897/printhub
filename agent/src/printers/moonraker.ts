@@ -48,7 +48,17 @@ export function createMoonrakerDriver(opts: MoonrakerOptions): PrinterDriver {
   const base = baseUrl(opts.host)
   const timeoutMs = opts.timeoutMs ?? 10_000
   const light = opts.lightGcode ?? null
-  let streamUrl: string | null = opts.camera?.streamUrl ?? null
+  // caminho relativo na configuração vale para o host atual (sem host ainda, fica sem URL); URL absoluta vai como veio
+  let streamUrl: string | null = null
+  if (opts.camera?.streamUrl && /^[a-z][a-z0-9+.-]*:\/\//i.test(opts.camera.streamUrl)) {
+    streamUrl = opts.camera.streamUrl
+  } else if (opts.camera?.streamUrl) {
+    try {
+      streamUrl = resolveUrl(opts.camera.streamUrl)
+    } catch {
+      streamUrl = null
+    }
+  }
   let webcamsTried = false
 
   const capabilities: Capability[] = ['pause', 'upload', 'temp', 'home', 'homeAxes', 'jog', 'camera']
