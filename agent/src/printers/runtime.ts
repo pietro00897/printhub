@@ -13,6 +13,8 @@ import { createFlashforgeDriver } from './flashforge'
 import { createFlashforgeReadonlyDriver } from './flashforgeReadonly'
 import { createHistory } from './history'
 import { createMonitor } from './monitor'
+import { discoverMoonraker } from './discover'
+import { createDiscoveringDriver } from './discovering'
 import { createMoonrakerDriver } from './moonraker'
 import { createSnapshots } from './snapshots'
 
@@ -30,10 +32,29 @@ export interface PrinterRuntime {
   stop(): Promise<void>
 }
 
-export function createDriver(c: PrinterConfig): PrinterDriver {
+export interface DriverHooks {
+  log?: Pick<Logger, 'info' | 'warn'>
+  /** Chamado quando a descoberta acha a impressora num host novo. */
+  onHostChange?: () => void
+  // injetável nos testes
+  discover?: typeof discoverMoonraker
+}
+
+export function createDriver(c: PrinterConfig, hooks: DriverHooks = {}): PrinterDriver {
   switch (c.driver) {
-    case 'moonraker':
-      return createMoonrakerDriver({ host: c.host, apiKey: c.apiKey, camera: c.camera, lightGcode: c.lightGcode })
+    case 'moonraker': {
+      const make = (host: string) => createMoonrakerDriver({ host, apiKey: c.apiKey, camera: c.camera, lightGcode: c.lightGcode })
+      if (!c.discover) return make(c.host ?? '')
+      const find = hooks.discover ?? discoverMoonraker
+      return createDiscoveringDriver({
+        hostname: c.discover.hostname,
+        initialHost: c.host,
+        make,
+        discover: (hostname) => find({ hostname }),
+        onHostChange: hooks.onHostChange,
+        log: hooks.log,
+      })
+    }
     case 'flashforge-readonly':
       return createFlashforgeReadonlyDriver({ host: c.host })
     case 'flashforge':
@@ -132,8 +153,11 @@ export function createPrinterRuntime(
   log: Pick<Logger, 'info' | 'warn' | 'error'>,
   drivers?: Map<string, PrinterDriver>,
   ai?: RuntimeAi,
+  hooks: Pick<DriverHooks, 'discover'> = {},
 ): PrinterRuntime {
-  const list = configs.map((c) => ({ printerId: c.printerId, driver: drivers?.get(c.printerId) ?? createDriver(c), kind: c.driver }))
+  // definida mais abaixo: o driver só a chama depois de tudo montado
+  const onHostChange = () => republishIfChanged()
+  const list = configs.map((c) => ({ printerId: c.printerId, driver: drivers?.get(c.printerId) ?? createDriver(c, { ...hooks, log, onHostChange }), kind: c.driver }))
   const map = new Map(list.map((p) => [p.printerId, p.driver]))
   const current = (): PublishedPrinter[] =>
     list.map((p) => ({
