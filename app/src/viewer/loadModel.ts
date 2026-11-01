@@ -22,7 +22,19 @@ const INVALID = 'Arquivo 3D inválido ou corrompido.'
 const ORANGE = 0xf97316
 
 function ensureNormals(geometry: BufferGeometry) {
-  if (!geometry.getAttribute('normal')) geometry.computeVertexNormals()
+  const normal = geometry.getAttribute('normal')
+  if (!normal || !normalsUsable(normal.array)) geometry.computeVertexNormals()
+}
+
+// Alguns exportadores gravam normais zeradas (ou NaN); sem recalcular, o modelo fica sem sombreamento.
+function normalsUsable(array: ArrayLike<number>): boolean {
+  let nonZero = false
+  for (let i = 0; i < array.length; i++) {
+    const v = array[i]
+    if (!Number.isFinite(v)) return false
+    if (v !== 0) nonZero = true
+  }
+  return nonZero
 }
 
 function parse(kind: ModelKind, data: ArrayBuffer): Object3D {
