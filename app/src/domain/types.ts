@@ -16,6 +16,8 @@ export interface PrinterProfile extends Syncable {
   slicePresets?: SlicePresets
   /** Registros antigos não têm: use os padrões (ligada, média, 5 min). */
   ai?: PrinterAiSettings
+  /** Média de g/h para estimar o tempo pelo volume; ausente = 15. */
+  gramsPerHour?: number
 }
 
 export type AiSensitivity = 'baixa' | 'media' | 'alta'
@@ -69,6 +71,8 @@ export interface CostSettings extends Syncable {
   ntfyTopic?: string
   /** Estilo padrão do PDF dos orçamentos; ausente = 'placa'. */
   pdfStyle?: PdfStyle
+  /** Preenchimento efetivo da estimativa por volume (5 a 100); ausente = 40. */
+  estimateFillPercent?: number
 }
 
 export interface SalesChannel extends Syncable {
@@ -120,6 +124,8 @@ export interface QuoteItem {
   materials: QuoteMaterial[] // gramas por unidade
   unitPriceCents: number | null // null = usar o sugerido
   image?: ItemImage | null
+  /** Peso e tempo vêm da estimativa por volume; ausente = false. */
+  estimated?: boolean
 }
 
 export interface ItemBreakdown {
