@@ -1,5 +1,5 @@
 import { zipSync, strToU8 } from 'fflate'
-import { Box3 } from 'three'
+import { Box3, type Mesh } from 'three'
 import { describe, expect, it } from 'vitest'
 import { loadModel } from './loadModel'
 
@@ -46,6 +46,48 @@ endsolid t`
     const b = box(m.object)
     expect(b.min.z).toBeCloseTo(0)
     expect(b.min.x + b.max.x).toBeCloseTo(0)
+  })
+
+  function stlBinario(normal: [number, number, number]) {
+    const buf = new ArrayBuffer(84 + 50 * 2)
+    const dv = new DataView(buf)
+    dv.setUint32(80, 2, true)
+    const tris = [
+      [0, 0, 0, 10, 0, 0, 0, 10, 0],
+      [0, 0, 0, 0, 10, 0, 0, 0, 4],
+    ]
+    tris.forEach((t, i) => {
+      const base = 84 + i * 50
+      normal.forEach((v, j) => dv.setFloat32(base + j * 4, v, true))
+      t.forEach((v, j) => dv.setFloat32(base + 12 + j * 4, v, true))
+    })
+    return buf
+  }
+
+  function normais(o: ReturnType<typeof loadModel>['object']) {
+    const mesh = o.children[0] as Mesh
+    return mesh.geometry.getAttribute('normal')
+  }
+
+  it('recalcula normais de STL gravado com normais zero', () => {
+    const n = normais(loadModel('stl', stlBinario([0, 0, 0])).object)
+    for (let i = 0; i < n.count; i++) {
+      expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1)
+    }
+  })
+
+  it('recalcula normais de STL gravado com NaN', () => {
+    const n = normais(loadModel('stl', stlBinario([NaN, NaN, NaN])).object)
+    for (let i = 0; i < n.count; i++) {
+      expect(Math.hypot(n.getX(i), n.getY(i), n.getZ(i))).toBeCloseTo(1)
+    }
+  })
+
+  it('mantém as normais gravadas quando são válidas', () => {
+    const n = normais(loadModel('stl', stlBinario([0, 0, 1])).object)
+    for (let i = 0; i < n.count; i++) {
+      expect([n.getX(i), n.getY(i), n.getZ(i)]).toEqual([0, 0, 1])
+    }
   })
 
   it('lê OBJ cubo com 12 triângulos', () => {
