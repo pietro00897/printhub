@@ -5,6 +5,7 @@ import { formatBRL } from '../domain/money'
 import type { ItemBreakdown, ItemImage } from '../domain/types'
 import { itemColorHex, itemDisplayName } from './items'
 import type { ItemForm, MissingField, QuoteContext } from './form'
+import { IMPORT_ACCEPT } from './importFiles'
 import { ItemImageField } from './ItemImageField'
 import { MaterialsEditor } from './MaterialsEditor'
 
@@ -22,7 +23,7 @@ export function ItemEditor({
   missing,
   onChange,
   onRemove,
-  onFile,
+  onFiles,
   shownImage,
 }: {
   item: ItemForm
@@ -34,8 +35,8 @@ export function ItemEditor({
   missing: MissingField[]
   onChange: (patch: Partial<ItemForm>) => void
   onRemove: (() => void) | null
-  /** Link "Preencher com arquivo fatiado" do bloco (só com vários itens). */
-  onFile?: (file: File) => void
+  /** Link "Preencher com arquivo fatiado" do bloco (só com vários itens); aceita vários arquivos. */
+  onFiles?: (files: File[]) => void
   /** Imagem mostrada no lugar da do item (orçamento congelado: vem do snapshot). */
   shownImage?: ItemImage | null
 }) {
@@ -75,20 +76,21 @@ export function ItemEditor({
       <div className="mb-3.5 flex items-start justify-between gap-3">
         <h3 id={titleId} className="min-w-0 truncate text-[15px] [font-stretch:106%] [font-weight:650]">{name}</h3>
         <div className="flex shrink-0 items-center gap-3">
-          {onFile && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded py-1 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
+          {onFiles && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded min-h-11 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
               <UploadIcon size={16} stroke={2} />
               Preencher com arquivo fatiado
               <input
                 type="file"
-                aria-label={`Arquivo fatiado de ${name}`}
-                accept=".gcode,.gco,.3mf,.gx,.stl"
+                multiple
+                aria-label={`Arquivos de ${name}`}
+                accept={IMPORT_ACCEPT}
                 className="sr-only"
                 disabled={frozen}
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
+                  const picked = Array.from(e.target.files ?? [])
                   e.target.value = ''
-                  if (file) onFile(file)
+                  if (picked.length) onFiles(picked)
                 }}
               />
             </label>

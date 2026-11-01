@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import { CalcError } from '../calc/calculateQuote'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { WARNING_LABELS, findWarnings } from '../calc/warnings'
@@ -6,14 +6,16 @@ import { STATUS_LABELS, type CalcBreakdown, type ItemBreakdown, type ItemImage, 
 import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
-import { ConnectedSlicePanel } from '../slice/SlicePanel'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
+import { ImportFilesDialog } from './ImportFilesDialog'
+import { IMPORT_ACCEPT, type ImportRow } from './importFiles'
 import { ItemEditor } from './ItemEditor'
 import { ItemImageField } from './ItemImageField'
 import { itemColorHex, itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
+import { applyImport, type ImportMode } from './mergeImport'
 import { PricePlate } from './PricePlate'
 
 export interface EditorState {
@@ -54,7 +56,12 @@ export function QuickQuoteEditor({
   const [form, setForm] = useState<QuoteForm>(() => (initial ? formFromQuote(initial) : emptyForm(ctx)))
   const [missing, setMissing] = useState<Record<string, MissingField[]>>({})
   const [parseWarnings, setParseWarnings] = useState<string[]>([])
-  const [sliceFile, setSliceFile] = useState<{ file: File; itemId: string } | null>(null)
+  const [importing, setImporting] = useState<File[] | null>(null)
+  const [, setModelFiles] = useState<Record<string, File>>({}) // itemId -> arquivo 3D, só na memória da tela (a Tarefa 6 lê)
+  const [announce, setAnnounce] = useState('')
+  const [drag, setDrag] = useState<number | null>(null)
+  const dragDepth = useRef(0)
+  const descRef = useRef<HTMLDivElement>(null)
   const focusItemId = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
   const [duplicating, setDuplicating] = useState(false)
@@ -123,7 +130,7 @@ export function QuickQuoteEditor({
   const removeItem = (id: string) => {
     setForm((f) => ({ ...f, items: f.items.filter((it) => it.id !== id) }))
     setMissing(({ [id]: _gone, ...rest }) => rest)
-    setSliceFile((s) => (s?.itemId === id ? null : s))
+    setModelFiles(({ [id]: _gone, ...rest }) => rest)
   }
 
   // O item novo recebe o foco no campo de nome.
@@ -131,8 +138,9 @@ export function QuickQuoteEditor({
     const id = focusItemId.current
     if (!id) return
     focusItemId.current = null
-    listRef.current?.querySelector<HTMLInputElement>(`[data-item-id="${id}"] input:not([type="file"])`)?.focus()
-  }, [form.items.length])
+    const block = listRef.current?.querySelector<HTMLInputElement>(`[data-item-id="${id}"] input:not([type="file"])`)
+    ;(block ?? descRef.current?.querySelector<HTMLInputElement>('input'))?.focus()
+  }, [form.items])
 
   function applyParsed(parsed: ParsedSlice, itemId: string) {
     // `missing` depends only on the parsed file and ctx, not on the form, so it is safe to compute outside the updater.
@@ -143,25 +151,68 @@ export function QuickQuoteEditor({
     setParseWarnings(parsed.warnings)
   }
 
-  async function onFile(file: File, itemId: string) {
-    setSliceFile(null)
-    // STL e 3MF sem fatiamento seguem para o agente em vez de preencher o formulário.
-    if (file.name.toLowerCase().endsWith('.stl')) {
-      setSliceFile({ file, itemId })
-      setParseWarnings([])
-      return
+  const SLICED_EXT = /\.(gcode|gco|gx)$/i
+
+  /** `itemId` só vale para um único arquivo fatiado (preenche aquele item); o resto abre a janela. */
+  async function handleFiles(files: File[], itemId: string | null) {
+    if (!files.length) return
+    setParseWarnings([])
+    if (files.length === 1 && itemId) {
+      const file = files[0]
+      const lower = file.name.toLowerCase()
+      if (SLICED_EXT.test(lower) || lower.endsWith('.3mf')) {
+        const parsed = await parseSlicedFile(file)
+        if (!parsed.warnings.includes('not-sliced')) {
+          applyParsed(parsed, itemId)
+          return
+        }
+      }
     }
-    const parsed = await parseSlicedFile(file)
-    if (parsed.warnings.includes('not-sliced')) {
-      setSliceFile({ file, itemId })
-      setParseWarnings([])
-      return
-    }
-    applyParsed(parsed, itemId)
+    setImporting(files)
   }
 
-  const sliceItem = sliceFile ? form.items.find((it) => it.id === sliceFile.itemId) : undefined
-  const slicePrinter = ctx.printers.find((p) => p.id === (sliceItem ?? item).printerId) ?? ctx.printers[0]
+  function onImportAdd(rows: ImportRow[], mode: ImportMode, name: string) {
+    const { form: next, firstItemId } = applyImport(form, rows, mode, name, ctx)
+    const valid = rows.filter((r) => r.kind !== 'error')
+    setForm(next)
+    // Só o item de um arquivo (itens separados) guarda o arquivo 3D para "Fatiar no agente".
+    if (mode === 'separate' || valid.length === 1) {
+      setModelFiles((m) => ({ ...m, ...Object.fromEntries(valid.filter((r) => r.kind === 'model').map((r) => [r.id, r.file])) }))
+    }
+    setImporting(null)
+    const n = mode === 'separate' || valid.length === 1 ? valid.length : 1
+    setAnnounce(n === 1 ? '1 item adicionado.' : `${n} itens adicionados.`)
+    focusItemId.current = firstItemId
+  }
+
+  const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
+  const dropHandlers = {
+    onDragEnter: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      dragDepth.current += 1
+      if (!frozen) setDrag(e.dataTransfer.items?.length ?? 0)
+    },
+    onDragOver: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      e.dataTransfer.dropEffect = frozen ? 'none' : 'copy'
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      dragDepth.current = Math.max(0, dragDepth.current - 1)
+      if (dragDepth.current === 0) setDrag(null)
+    },
+    onDrop: (e: DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      dragDepth.current = 0
+      setDrag(null)
+      if (frozen) return
+      void handleFiles(Array.from(e.dataTransfer.files), multi ? null : item.id)
+    },
+  }
+
   const state: EditorState = { form, breakdown, calc, frozen }
   const footerNode = footer?.(state)
   const filamentColor = ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex
@@ -177,7 +228,14 @@ export function QuickQuoteEditor({
 
   return (
     <div className="grid gap-x-8 gap-y-6 max-md:pb-10 min-[1100px]:grid-cols-[minmax(0,1fr)_372px]">
-      <div className="min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-start-1">
+      <div {...dropHandlers} className="relative min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-start-1">
+        {drag !== null && !frozen && (
+          <div role="presentation" className="absolute inset-0 z-20 flex items-center justify-center gap-3 rounded-xl border-2 border-dashed border-orange-600 bg-orange-50/90 text-zinc-900 transition-opacity duration-150 motion-reduce:transition-none max-md:hidden dark:border-orange-300 dark:bg-zinc-950/85 dark:text-zinc-100">
+            <UploadIcon size={28} stroke={1.6} />
+            <strong className="font-semibold">{drag > 1 ? `Solte para importar ${drag} arquivos` : drag === 1 ? 'Solte para importar o arquivo' : 'Solte para importar'}</strong>
+          </div>
+        )}
+        <p aria-live="polite" className="sr-only">{announce}</p>
         <header className="mb-5 flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-4">
           <h1 className="text-[26px] leading-[1.1] tracking-[-0.02em] text-balance [font-stretch:112%] [font-weight:680] md:text-[30px]">{title}</h1>
           <p className="shrink-0 text-[13px] text-zinc-500">{statusLine}</p>
@@ -210,18 +268,19 @@ export function QuickQuoteEditor({
             <label className="mb-6 flex cursor-pointer items-center gap-3.5 rounded-xl border-[1.5px] border-dashed border-zinc-400 px-4 py-3.5 text-zinc-500 transition-[border-color,background-color] duration-150 focus-within:border-orange-600 hover:border-orange-600 hover:bg-orange-600/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:disabled]:hover:border-zinc-400 has-[:disabled]:hover:bg-transparent">
               <UploadIcon size={28} stroke={1.6} />
               <span>
-                <strong className="block font-semibold text-zinc-900 dark:text-zinc-100">Preencher com o arquivo fatiado</strong>
-                <small className="text-[13px]">.gcode, .3mf ou .gx traz tempo e gramas. Um .stl é fatiado pelo agente.</small>
+                <strong className="block font-semibold text-zinc-900 dark:text-zinc-100">Preencher com arquivos</strong>
+                <small className="text-[13px]">.gcode, .3mf e .gx trazem tempo e gramas exatos. .stl e .obj recebem uma estimativa.<span className="max-md:hidden"> Ou arraste os arquivos para cá.</span></small>
               </span>
               <input
                 type="file"
-                aria-label="Arquivo fatiado"
-                accept=".gcode,.gco,.3mf,.gx,.stl"
+                multiple
+                aria-label="Escolher arquivos"
+                accept={IMPORT_ACCEPT}
                 className="sr-only"
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
+                  const picked = Array.from(e.target.files ?? [])
                   e.target.value = ''
-                  if (file) void onFile(file, item.id)
+                  void handleFiles(picked, item.id)
                 }}
               />
             </label>
@@ -232,22 +291,14 @@ export function QuickQuoteEditor({
             </ul>
           )}
 
-          {sliceFile && slicePrinter && (
-            <div className="mb-6">
-              <ConnectedSlicePanel
-                key={`${sliceFile.file.name}-${sliceFile.file.size}`}
-                file={sliceFile.file}
-                printer={slicePrinter}
-                onResult={(r) => applyParsed(r.parsed, sliceFile.itemId)}
-              />
-            </div>
-          )}
 
           <section aria-labelledby="quote-part">
             <h2 id="quote-part" className={H2_CLS}>{multi ? 'Itens' : 'A peça'}</h2>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
               <TextInput label="Cliente" value={form.customer} onChange={(customer) => update({ customer })} />
-              <TextInput label="Descrição" value={form.description} onChange={(description) => update({ description })} />
+              <div ref={descRef}>
+                <TextInput label="Descrição" value={form.description} onChange={(description) => update({ description })} />
+              </div>
               {!multi && (
                 <ItemEditor
                   item={item}
@@ -285,7 +336,7 @@ export function QuickQuoteEditor({
                   missing={missing[it.id] ?? []}
                   onChange={(patch) => updateItem(it.id, patch)}
                   onRemove={() => removeItem(it.id)}
-                  onFile={(file) => void onFile(file, it.id)}
+                  onFiles={(picked) => void handleFiles(picked, picked.length === 1 ? it.id : null)}
                   shownImage={shownImages[i]}
                 />
               ))}
@@ -311,10 +362,20 @@ export function QuickQuoteEditor({
             </section>
           )}
 
-          <button type="button" className={`${secondaryButtonCls} mt-5`} onClick={addItem}>
-            <PlusIcon size={16} stroke={2} />
-            Adicionar item
-          </button>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button type="button" className={secondaryButtonCls} onClick={addItem}>
+              <PlusIcon size={16} stroke={2} />
+              Adicionar item
+            </button>
+            {multi && (
+              <label className={`${secondaryButtonCls} cursor-pointer has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40`}>
+                <UploadIcon size={16} stroke={2} />
+                Importar arquivos
+                <input type="file" multiple aria-label="Importar arquivos" accept={IMPORT_ACCEPT} className="sr-only" disabled={frozen}
+                  onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(picked, null) }} />
+              </label>
+            )}
+          </div>
         </fieldset>
 
         {error && <p role="alert" className="mt-5 text-[#b42318] dark:text-[#f2867b]">{error}</p>}
@@ -395,6 +456,10 @@ export function QuickQuoteEditor({
             actions={actions?.(state)}
           />
         </div>
+      )}
+
+      {importing && (
+        <ImportFilesDialog files={importing} ctx={ctx} defaultName={form.description} onCancel={() => setImporting(null)} onAdd={onImportAdd} />
       )}
 
       {footerNode && <div className="min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-start-2">{footerNode}</div>}
