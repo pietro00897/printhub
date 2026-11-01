@@ -22,11 +22,14 @@ function useNow(active: boolean): number {
 export function SliceControl({
   state,
   blocker,
+  describedById,
   onStart,
   onCancel,
 }: {
   state?: SliceState
   blocker: string | null
+  /** Quando o motivo ja aparece em outro lugar (janela de importar), o botao so aponta para ele. */
+  describedById?: string
   onStart: () => void
   onCancel: () => void
 }) {
@@ -48,10 +51,10 @@ export function SliceControl({
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3">
       {state?.status === 'failed' && <span role="alert" className="text-sm text-red-700 dark:text-red-400">O fatiamento falhou: {state.message}.</span>}
-      <button type="button" className={LINK_BTN_CLS} disabled={!!blocker} aria-describedby={blocker ? blockerId : undefined} onClick={onStart}>
+      <button type="button" className={LINK_BTN_CLS} disabled={!!blocker} aria-describedby={blocker ? (describedById ?? blockerId) : undefined} onClick={onStart}>
         {state?.status === 'failed' ? 'Tentar de novo' : 'Fatiar no agente'}
       </button>
-      {blocker && <span id={blockerId} className="text-[12.5px] text-amber-900 dark:text-amber-200">{blocker}</span>}
+      {blocker && !describedById && <span id={blockerId} className="text-[12.5px] text-amber-900 dark:text-amber-200">{blocker}</span>}
     </span>
   )
 }

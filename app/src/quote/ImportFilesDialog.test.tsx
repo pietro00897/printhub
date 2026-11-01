@@ -118,3 +118,28 @@ test('Cancelar, Fechar e Esc chamam onCancel', async () => {
   await userEvent.keyboard('{Escape}')
   expect(onCancel).toHaveBeenCalledTimes(3)
 })
+
+test('motivo do bloqueio aparece uma vez acima da lista e os botões apontam para ele', async () => {
+  render(
+    <ImportFilesDialog
+      files={[tetraFile('a.stl'), tetraFile('b.stl')]}
+      ctx={ctx}
+      defaultName=""
+      onAdd={vi.fn()}
+      onCancel={vi.fn()}
+      sliceBlocker="Nenhum agente com Orca-Flashforge visto nas últimas 24 h"
+      rowAction={(_r, _c, id) => <button type="button" disabled aria-describedby={id}>Fatiar</button>}
+    />,
+  )
+  await screen.findAllByText('estimado')
+  const texts = screen.getAllByText('Fatiar no agente indisponível: nenhum agente com Orca-Flashforge visto nas últimas 24 h.')
+  expect(texts).toHaveLength(1)
+  expect(screen.getAllByRole('button', { name: 'Fatiar' })[0]).toHaveAccessibleDescription(/indisponível/)
+})
+
+test('filamento do arquivo fatiado que não casou é avisado e ligado ao select', async () => {
+  const none = { ...ctx, filaments: ctx.filaments.map((f) => ({ ...f, archived: true })) }
+  render(<ImportFilesDialog files={[gcodeFile()]} ctx={none} defaultName="" onAdd={vi.fn()} onCancel={vi.fn()} />)
+  await screen.findByText('Filamento do arquivo não encontrado — confira.')
+  expect(screen.getByLabelText(/Filamento de/)).toHaveAccessibleDescription('Filamento do arquivo não encontrado — confira.')
+})

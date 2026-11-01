@@ -215,6 +215,25 @@ export function QuickQuoteEditor({
     return { state: slices.states[it.id], blocker: slices.blocker(printer), onStart: () => void slices.start(it.id, file, printer), onCancel: () => slices.cancel(it.id) }
   }
 
+  // Soltar arquivo fora da coluna (ou sobre a janela) não pode fazer o navegador abrir o arquivo e perder o orçamento.
+  useEffect(() => {
+    const has = (e: globalThis.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
+    const over = (e: globalThis.DragEvent) => {
+      if (!has(e)) return
+      if (e.dataTransfer && !e.defaultPrevented) e.dataTransfer.dropEffect = 'none'
+      e.preventDefault()
+    }
+    const drop = (e: globalThis.DragEvent) => {
+      if (has(e)) e.preventDefault()
+    }
+    window.addEventListener('dragover', over)
+    window.addEventListener('drop', drop)
+    return () => {
+      window.removeEventListener('dragover', over)
+      window.removeEventListener('drop', drop)
+    }
+  }, [])
+
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
   const dropHandlers = {
     onDragEnter: (e: DragEvent) => {
@@ -501,11 +520,12 @@ export function QuickQuoteEditor({
             const st = slices.states[row.id]
             return st?.status === 'done' ? rowFromParsed(row, st.parsed, ctx) : row
           }}
-          rowAction={(row, canSlice) => {
+          sliceBlocker={ctx.printers[0] ? slices.blocker(ctx.printers[0]) : null}
+          rowAction={(row, canSlice, blockerId) => {
             if (row.kind !== 'model' || !canSlice) return null
             const printer = ctx.printers[0]
             if (!printer) return null
-            return <SliceControl state={slices.states[row.id]} blocker={slices.blocker(printer)} onStart={() => void slices.start(row.id, row.file, printer)} onCancel={() => slices.cancel(row.id)} />
+            return <SliceControl state={slices.states[row.id]} blocker={slices.blocker(printer)} describedById={blockerId} onStart={() => void slices.start(row.id, row.file, printer)} onCancel={() => slices.cancel(row.id)} />
           }}
           onRowRemoved={(id) => slices.discard(id)}
           onCancel={() => {

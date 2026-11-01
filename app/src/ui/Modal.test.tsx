@@ -38,3 +38,13 @@ test('abre com foco dentro, prende o Tab, fecha com Esc e devolve o foco', async
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(opener).toHaveFocus()
 })
+
+test('trava a rolagem da página enquanto aberta e restaura ao fechar', async () => {
+  document.documentElement.style.overflow = 'scroll'
+  render(<Harness onClose={() => {}} />)
+  await userEvent.click(screen.getByRole('button', { name: 'abrir' }))
+  expect(document.documentElement.style.overflow).toBe('hidden')
+  await userEvent.keyboard('{Escape}')
+  expect(document.documentElement.style.overflow).toBe('scroll')
+  document.documentElement.style.overflow = ''
+})

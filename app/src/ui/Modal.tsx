@@ -37,6 +37,16 @@ export function Modal({
     return () => previous?.focus?.()
   }, [initialFocus])
 
+  // Trava a rolagem da página enquanto a janela está aberta.
+  useEffect(() => {
+    const root = document.documentElement
+    const previous = root.style.overflow
+    root.style.overflow = 'hidden'
+    return () => {
+      root.style.overflow = previous
+    }
+  }, [])
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const panel = panelRef.current

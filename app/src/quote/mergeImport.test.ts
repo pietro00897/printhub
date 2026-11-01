@@ -70,3 +70,16 @@ test('sem linhas válidas o formulário não muda', () => {
   expect(next).toBe(form)
   expect(firstItemId).toBeNull()
 })
+
+test.each([
+  ['impressora diferente', { printerId: 'outra' }],
+  ['mão de obra', { laborHours: 1 }],
+  ['preço manual', { unitPriceCents: 5000 }],
+  ['quantidade', { quantity: 3 }],
+])('item único com %s preenchido não é apagado pela importação', (_n, patch) => {
+  const base = emptyForm(ctx)
+  const filled = { ...base, items: [{ ...base.items[0], ...patch }] }
+  const { form: next } = applyImport(filled, [row({ id: 'a' })], 'separate', '', ctx)
+  expect(next.items).toHaveLength(2)
+  expect(next.items[0]).toMatchObject(patch)
+})

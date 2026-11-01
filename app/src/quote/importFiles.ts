@@ -27,6 +27,8 @@ export interface ImportRow {
   hours: number
   estimated: boolean
   message?: string
+  /** O filamento do arquivo fatiado nao casou com nenhum do estoque: usamos o padrao. */
+  filamentUnmatched?: boolean
 }
 
 const baseName = (name: string) => name.replace(/(\.gcode)?\.(gcode|gco|gx|3mf|stl|obj)$/i, '')
@@ -46,9 +48,14 @@ function estimateModel(volumeCm3: number | undefined, filamentId: string, ctx: Q
 /** A linha vira "sliced" com os valores exatos do arquivo fatiado (ou do agente). */
 export function rowFromParsed(row: ImportRow, parsed: ParsedSlice, ctx: QuoteContext): ImportRow {
   const fallback = defaultFilamentId(ctx)
+  let filamentUnmatched = false
   const materials = parsed.materials
     .filter((m) => (m.grams ?? 0) > 0)
-    .map((m) => ({ filamentId: matchFilament(m, ctx.filaments)?.id ?? fallback, grams: m.grams! }))
+    .map((m) => {
+      const match = matchFilament(m, ctx.filaments)
+      if (!match) filamentUnmatched = true
+      return { filamentId: match?.id ?? fallback, grams: m.grams! }
+    })
   return {
     ...row,
     kind: 'sliced',
@@ -57,6 +64,7 @@ export function rowFromParsed(row: ImportRow, parsed: ParsedSlice, ctx: QuoteCon
     hours: parsed.hours ?? 0,
     estimated: false,
     message: undefined,
+    filamentUnmatched: filamentUnmatched || undefined,
   }
 }
 
@@ -66,7 +74,7 @@ export function reestimateRow(row: ImportRow, filamentId: string, ctx: QuoteCont
     const est = estimateModel(row.volumeCm3, filamentId, ctx)
     return { ...row, materials: [{ filamentId, grams: est.grams }], hours: est.hours, message: est.message }
   }
-  if (row.materials.length === 1) return { ...row, materials: [{ ...row.materials[0], filamentId }] }
+  if (row.materials.length === 1) return { ...row, materials: [{ ...row.materials[0], filamentId }], filamentUnmatched: undefined }
   return row
 }
 

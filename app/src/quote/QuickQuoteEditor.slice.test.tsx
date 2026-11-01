@@ -157,3 +157,17 @@ test('orçamento congelado mostra o selo e não oferece fatiar', () => {
   expect(screen.queryByRole('button', { name: 'Fatiar no agente' })).toBeNull()
   expect(screen.getByLabelText('Gramas 1')).toBeDisabled()
 })
+
+test('cancelar a janela durante o envio cancela o job criado depois e não registra watcher', async () => {
+  let resolve!: (j: Job) => void
+  h.createSliceJob.mockReturnValue(new Promise<Job>((r) => { resolve = r }))
+  h.emit = null
+  render(<QuickQuoteEditor ctx={ctx} agents={[agent]} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+  await userEvent.click(await screen.findByRole('button', { name: 'Fatiar no agente' }))
+  await screen.findByText('Enviando…')
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  await act(async () => resolve(job()))
+  expect(h.cancelJob).toHaveBeenCalledWith('j1')
+  expect(h.emit).toBeNull()
+})
