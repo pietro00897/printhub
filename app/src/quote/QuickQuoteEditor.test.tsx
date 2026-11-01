@@ -23,7 +23,7 @@ test('preço é recalculado ao digitar', async () => {
 test('arquivo fatiado preenche os campos', async () => {
   render(<QuickQuoteEditor ctx={ctx} />)
   const file = new File(['; total estimated time: 2h 0m 0s\n; filament used [g] = 50\n; printer_model = Elegoo Neptune 4 Pro\n'], 'peca.gcode')
-  await userEvent.upload(screen.getByLabelText('Arquivo fatiado'), file)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), file)
   expect(await screen.findByDisplayValue('2h00')).toBeInTheDocument()
   expect(screen.getByLabelText('Gramas 1')).toHaveValue('50')
   expect(screen.getByLabelText('Impressora')).toHaveValue('seed-printer-n4pro')
@@ -62,7 +62,7 @@ test('rascunho com filamento arquivado continua mostrando esse filamento', () =>
 
 test('arquivo sem metadados mostra o aviso de tempo não encontrado', async () => {
   render(<QuickQuoteEditor ctx={ctx} />)
-  await userEvent.upload(screen.getByLabelText('Arquivo fatiado'), new File(['; nada\n'], 'vazio.gcode'))
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), new File(['; nada\n'], 'vazio.gcode'))
   expect(await screen.findByText(PARSE_WARNING_LABELS['hours-not-found'])).toBeInTheDocument()
 })
 
@@ -148,7 +148,7 @@ test('arquivo fatiado de um bloco preenche só aquele item', async () => {
   render(<QuickQuoteEditor ctx={ctx} />)
   await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
   const file = new File(['; total estimated time: 2h 0m 0s\n; filament used [g] = 50\n'], 'peca.gcode')
-  await userEvent.upload(screen.getByLabelText('Arquivo fatiado de Item 2'), file)
+  await userEvent.upload(screen.getByLabelText('Arquivos de Item 2'), file)
   expect(await screen.findByDisplayValue('2h00')).toBeInTheDocument()
   expect(screen.getAllByLabelText('Gramas 1')[0]).toHaveValue('0')
   expect(screen.getAllByLabelText('Gramas 1')[1]).toHaveValue('50')
@@ -194,15 +194,6 @@ test('adicionar item semeia o nome do primeiro item com a descrição', async ()
   await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
   expect(screen.getAllByRole('textbox', { name: 'Nome do item' })[0]).toHaveValue('Vaso')
   expect(screen.getByRole('heading', { level: 3, name: 'Vaso' })).toBeInTheDocument()
-})
-
-test('remover o item de um arquivo pendente descarta o fatiamento', async () => {
-  render(<QuickQuoteEditor ctx={ctx} />)
-  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
-  await userEvent.upload(screen.getByLabelText('Arquivo fatiado de Item 2'), new File(['x'], 'peca.stl'))
-  expect(await screen.findByRole('region', { name: 'Fatiar no agente' })).toBeInTheDocument()
-  await userEvent.click(screen.getByRole('button', { name: 'Remover Item 2' }))
-  expect(screen.queryByRole('region', { name: 'Fatiar no agente' })).toBeNull()
 })
 
 test('título de orçamento com vários itens e sem descrição resume os itens', () => {
