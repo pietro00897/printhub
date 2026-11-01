@@ -2,21 +2,23 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { CalcError } from '../calc/calculateQuote'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { WARNING_LABELS, findWarnings } from '../calc/warnings'
-import { STATUS_LABELS, type CalcBreakdown, type ItemBreakdown, type ItemImage, type PdfStyle, type Quote, type QuoteItemsBreakdown } from '../domain/types'
+import { STATUS_LABELS, type Agent, type CalcBreakdown, type ItemBreakdown, type ItemImage, type PdfStyle, type Quote, type QuoteItemsBreakdown } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
-import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
+import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, withEstimateCleared, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
-import { IMPORT_ACCEPT, type ImportRow } from './importFiles'
+import { IMPORT_ACCEPT, rowFromParsed, type ImportRow } from './importFiles'
 import { ItemEditor } from './ItemEditor'
 import { ItemImageField } from './ItemImageField'
 import { itemColorHex, itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
 import { applyImport, type ImportMode } from './mergeImport'
 import { PricePlate } from './PricePlate'
+import { SliceControl } from './SliceControl'
+import { useSliceJobs } from './useSliceJobs'
 
 export interface EditorState {
   form: QuoteForm
@@ -42,6 +44,7 @@ export function QuickQuoteEditor({
   footer,
   actions,
   onDuplicate,
+  agents = [],
 }: {
   ctx: QuoteContext
   initial?: Quote
@@ -51,13 +54,16 @@ export function QuickQuoteEditor({
   actions?: (s: EditorState) => ReactNode
   /** Orçamento congelado: "Duplicar para editar" no aviso. */
   onDuplicate?: () => Promise<void>
+  /** Agentes do usuário, para "Fatiar no agente". */
+  agents?: Agent[]
 }) {
   const frozen = !!initial && initial.status !== 'draft'
   const [form, setForm] = useState<QuoteForm>(() => (initial ? formFromQuote(initial) : emptyForm(ctx)))
   const [missing, setMissing] = useState<Record<string, MissingField[]>>({})
   const [parseWarnings, setParseWarnings] = useState<string[]>([])
   const [importing, setImporting] = useState<File[] | null>(null)
-  const [, setModelFiles] = useState<Record<string, File>>({}) // itemId -> arquivo 3D, só na memória da tela (a Tarefa 6 lê)
+  const [modelFiles, setModelFiles] = useState<Record<string, File>>({}) // itemId -> arquivo 3D, só na memória da tela
+  const [kitIds, setKitIds] = useState<Record<string, true>>({}) // itens criados por "um item só" (sem fatiar)
   const [announce, setAnnounce] = useState('')
   const [drag, setDrag] = useState<number | null>(null)
   const dragDepth = useRef(0)
@@ -108,13 +114,23 @@ export function QuickQuoteEditor({
   })
   const anyImage = shownImages.some((im) => !!im)
 
+  const itemsRef = useRef(form.items)
+  useEffect(() => {
+    itemsRef.current = form.items
+  })
+  const slices = useSliceJobs(agents, (key, parsed) => {
+    // Só aplica se a linha já virou item; senão o resultado fica no estado e entra exato no "Adicionar".
+    if (itemsRef.current.some((it) => it.id === key)) applyParsed(parsed, key)
+  })
+  const discardPending = () => Object.keys(slices.states).filter((k) => !form.items.some((it) => it.id === k)).forEach(slices.discard)
+
   const item = form.items[0]
   const update = (patch: Partial<Omit<QuoteForm, 'items'>>) => setForm((f) => ({ ...f, ...patch }))
   const updateItem = (id: string, patch: Partial<ItemForm>) => {
     setForm((f) => {
       // O primeiro item a ganhar imagem religa "Mostrar imagens no PDF" (volta ao automático).
       const firstImage = !!patch.image && !f.items.some((it) => it.image)
-      return { ...f, ...(firstImage && { showImages: null }), items: f.items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }
+      return { ...f, ...(firstImage && { showImages: null }), items: f.items.map((it) => (it.id === id ? { ...it, ...withEstimateCleared(it, patch) } : it)) }
     })
     setMissing((m) => (m[id] ? { ...m, [id]: m[id].filter((field) => !(field in patch)) } : m))
   }
@@ -131,6 +147,8 @@ export function QuickQuoteEditor({
     setForm((f) => ({ ...f, items: f.items.filter((it) => it.id !== id) }))
     setMissing(({ [id]: _gone, ...rest }) => rest)
     setModelFiles(({ [id]: _gone, ...rest }) => rest)
+    setKitIds(({ [id]: _gone, ...rest }) => rest)
+    slices.discard(id)
   }
 
   // O item novo recebe o foco no campo de nome.
@@ -172,17 +190,29 @@ export function QuickQuoteEditor({
   }
 
   function onImportAdd(rows: ImportRow[], mode: ImportMode, name: string) {
-    const { form: next, firstItemId } = applyImport(form, rows, mode, name, ctx)
-    const valid = rows.filter((r) => r.kind !== 'error')
+    const resolved = rows.map((r) => {
+      const st = slices.states[r.id]
+      return st?.status === 'done' ? rowFromParsed(r, st.parsed, ctx) : r
+    })
+    const valid = resolved.filter((r) => r.kind !== 'error')
+    const separate = mode === 'separate' || valid.length === 1
+    if (!separate) rows.forEach((r) => slices.discard(r.id)) // um item só: o fatiamento de uma linha não serve
+    const { form: next, firstItemId } = applyImport(form, resolved, mode, name, ctx)
     setForm(next)
     // Só o item de um arquivo (itens separados) guarda o arquivo 3D para "Fatiar no agente".
-    if (mode === 'separate' || valid.length === 1) {
-      setModelFiles((m) => ({ ...m, ...Object.fromEntries(valid.filter((r) => r.kind === 'model').map((r) => [r.id, r.file])) }))
-    }
+    if (separate) setModelFiles((m) => ({ ...m, ...Object.fromEntries(valid.filter((r) => r.kind === 'model').map((r) => [r.id, r.file])) }))
+    else if (firstItemId) setKitIds((k) => ({ ...k, [firstItemId]: true }))
     setImporting(null)
-    const n = mode === 'separate' || valid.length === 1 ? valid.length : 1
+    const n = separate ? valid.length : 1
     setAnnounce(n === 1 ? '1 item adicionado.' : `${n} itens adicionados.`)
     focusItemId.current = firstItemId
+  }
+
+  const sliceFor = (it: ItemForm) => {
+    const file = modelFiles[it.id]
+    const printer = ctx.printers.find((p) => p.id === it.printerId)
+    if (!it.estimated || !file || !printer) return null
+    return { state: slices.states[it.id], blocker: slices.blocker(printer), onStart: () => void slices.start(it.id, file, printer), onCancel: () => slices.cancel(it.id) }
   }
 
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes('Files')
@@ -310,6 +340,8 @@ export function QuickQuoteEditor({
                   missing={missing[item.id] ?? []}
                   onChange={(patch) => updateItem(item.id, patch)}
                   onRemove={null}
+                  slice={sliceFor(item)}
+                  sliceHint={kitIds[item.id] ? 'kit' : undefined}
                 />
               )}
               <div className="max-md:col-span-2">
@@ -338,6 +370,8 @@ export function QuickQuoteEditor({
                   onRemove={() => removeItem(it.id)}
                   onFiles={(picked) => void handleFiles(picked, picked.length === 1 ? it.id : null)}
                   shownImage={shownImages[i]}
+                  slice={sliceFor(it)}
+                  sliceHint={kitIds[it.id] ? 'kit' : undefined}
                 />
               ))}
             </div>
@@ -459,7 +493,27 @@ export function QuickQuoteEditor({
       )}
 
       {importing && (
-        <ImportFilesDialog files={importing} ctx={ctx} defaultName={form.description} onCancel={() => setImporting(null)} onAdd={onImportAdd} />
+        <ImportFilesDialog
+          files={importing}
+          ctx={ctx}
+          defaultName={form.description}
+          resolveRow={(row) => {
+            const st = slices.states[row.id]
+            return st?.status === 'done' ? rowFromParsed(row, st.parsed, ctx) : row
+          }}
+          rowAction={(row, canSlice) => {
+            if (row.kind !== 'model' || !canSlice) return null
+            const printer = ctx.printers[0]
+            if (!printer) return null
+            return <SliceControl state={slices.states[row.id]} blocker={slices.blocker(printer)} onStart={() => void slices.start(row.id, row.file, printer)} onCancel={() => slices.cancel(row.id)} />
+          }}
+          onRowRemoved={(id) => slices.discard(id)}
+          onCancel={() => {
+            discardPending()
+            setImporting(null)
+          }}
+          onAdd={onImportAdd}
+        />
       )}
 
       {footerNode && <div className="min-w-0 min-[1100px]:col-start-1 min-[1100px]:row-start-2">{footerNode}</div>}
