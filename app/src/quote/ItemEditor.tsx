@@ -1,12 +1,16 @@
 import { DurationInput } from '../ui/DurationInput'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
 import { CloseIcon, UploadIcon } from '../ui/icons'
+import { Chip } from '../ui/layout'
 import { formatBRL } from '../domain/money'
 import type { ItemBreakdown, ItemImage } from '../domain/types'
 import { itemColorHex, itemDisplayName } from './items'
 import type { ItemForm, MissingField, QuoteContext } from './form'
+import { IMPORT_ACCEPT } from './importFiles'
 import { ItemImageField } from './ItemImageField'
 import { MaterialsEditor } from './MaterialsEditor'
+import { SliceControl } from './SliceControl'
+import type { SliceState } from './useSliceJobs'
 
 /**
  * Um item do orçamento. Com `single`, devolve só as células de impressora, tempo e quantidade
@@ -22,8 +26,10 @@ export function ItemEditor({
   missing,
   onChange,
   onRemove,
-  onFile,
+  onFiles,
   shownImage,
+  slice,
+  sliceHint,
 }: {
   item: ItemForm
   index: number
@@ -34,10 +40,14 @@ export function ItemEditor({
   missing: MissingField[]
   onChange: (patch: Partial<ItemForm>) => void
   onRemove: (() => void) | null
-  /** Link "Preencher com arquivo fatiado" do bloco (só com vários itens). */
-  onFile?: (file: File) => void
+  /** Link "Preencher com arquivo fatiado" do bloco (só com vários itens); aceita vários arquivos. */
+  onFiles?: (files: File[]) => void
   /** Imagem mostrada no lugar da do item (orçamento congelado: vem do snapshot). */
   shownImage?: ItemImage | null
+  /** Controle "Fatiar no agente" do item estimado; ausente quando não há arquivo na memória. */
+  slice?: { state?: SliceState; blocker: string | null; onStart: () => void; onCancel: () => void } | null
+  /** Item criado de vários arquivos ("um item só"): sem fatiar, com a explicação. */
+  sliceHint?: 'kit'
 }) {
   const printer = (
     <div className="max-md:col-span-2">
@@ -50,14 +60,26 @@ export function ItemEditor({
   )
   const time = (
     <div className="max-md:col-span-2">
-      <DurationInput value={item.hoursText} highlight={missing.includes('hoursText')} onChange={(hoursText) => onChange({ hoursText })} />
+      <DurationInput value={item.hoursText} estimated={item.estimated} highlight={missing.includes('hoursText')} onChange={(hoursText) => onChange({ hoursText })} />
     </div>
   )
   const quantity = <NumberInput label="Quantidade" value={item.quantity} onChange={(n) => onChange({ quantity: Math.max(1, Math.round(n)) })} />
+  const strip = item.estimated ? (
+    <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-500">
+      <Chip tone="warn">estimado</Chip>
+      <span>Peso e tempo calculados pelo volume da malha.{sliceHint === 'kit' ? ' Para o valor exato, fatie o conjunto no fatiador.' : ''}</span>
+      {slice && (
+        <span className="md:ml-auto">
+          <SliceControl state={slice.state} blocker={slice.blocker} onStart={slice.onStart} onCancel={slice.onCancel} />
+        </span>
+      )}
+    </div>
+  ) : null
 
   if (single) {
     return (
       <>
+        {strip}
         {printer}
         {time}
         {quantity}
@@ -75,20 +97,21 @@ export function ItemEditor({
       <div className="mb-3.5 flex items-start justify-between gap-3">
         <h3 id={titleId} className="min-w-0 truncate text-[15px] [font-stretch:106%] [font-weight:650]">{name}</h3>
         <div className="flex shrink-0 items-center gap-3">
-          {onFile && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded py-1 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
+          {onFiles && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded min-h-11 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
               <UploadIcon size={16} stroke={2} />
               Preencher com arquivo fatiado
               <input
                 type="file"
-                aria-label={`Arquivo fatiado de ${name}`}
-                accept=".gcode,.gco,.3mf,.gx,.stl"
+                multiple
+                aria-label={`Arquivos de ${name}`}
+                accept={IMPORT_ACCEPT}
                 className="sr-only"
                 disabled={frozen}
                 onChange={(e) => {
-                  const file = e.target.files?.[0]
+                  const picked = Array.from(e.target.files ?? [])
                   e.target.value = ''
-                  if (file) onFile(file)
+                  if (picked.length) onFiles(picked)
                 }}
               />
             </label>
@@ -111,6 +134,7 @@ export function ItemEditor({
         <div className="col-span-2">
           <TextInput label="Nome do item" value={item.name} onChange={(v) => onChange({ name: v })} />
         </div>
+        {strip}
         {printer}
         {time}
         {quantity}

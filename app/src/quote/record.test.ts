@@ -164,3 +164,10 @@ test('duplicateQuote mantém imagens, showImages e pdfStyle', () => {
   expect(copy.showImages).toBe(true)
   expect(copy.pdfStyle).toBe('compacto')
 })
+
+test('grava estimated só quando verdadeiro', () => {
+  const f = { ...emptyForm(ctx), items: [{ ...item1, estimated: true }, { ...emptyItem(ctx), hoursText: '1h' }] }
+  const rec = buildQuoteRecord(f, ctx, calc(f))
+  expect(rec.items?.[0].estimated).toBe(true)
+  expect(rec.items?.[1].estimated).toBeUndefined()
+})
