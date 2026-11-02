@@ -57,3 +57,37 @@ describe('renderModelImage', () => {
     expect(calls).toEqual(['toDataURL', 'dispose', 'forceContextLoss'])
   })
 })
+
+describe('renderModelImage com câmera do usuário', () => {
+  it('usa a posição e o alvo dados, a cor do filamento e o fundo claro, sem mexer no modelo visível', async () => {
+    const three = await import('three')
+    const rendered: { scene: import('three').Scene; camera: import('three').PerspectiveCamera }[] = []
+    const proto = three.WebGLRenderer.prototype as unknown as { render: (s: unknown, c: unknown) => void }
+    const orig = proto.render
+    proto.render = (scene, camera) => rendered.push({ scene: scene as never, camera: camera as never })
+    try {
+      const mat = new MeshBasicMaterial()
+      const dispose = vi.spyOn(mat, 'dispose')
+      const group = new Group()
+      group.add(new Mesh(new BoxGeometry(10, 10, 10), mat))
+      const url = await renderModelImage({ object: group, triangles: 1, size: [10, 10, 10] }, '#00ff00', 800, {
+        position: [50, 0, 0],
+        target: [0, 0, 0],
+        fov: 30,
+      })
+      expect(url).toBe('data:image/jpeg;base64,AAAA')
+      const { scene, camera } = rendered[0]
+      expect(camera.position.toArray()).toEqual([50, 0, 0])
+      expect(camera.fov).toBe(30)
+      expect(camera.up.toArray()).toEqual([0, 0, 1])
+      expect((scene.background as import('three').Color).getHexString()).toBe('eef0ec')
+      const mesh = scene.children.flatMap((c) => c.children).find((c) => c instanceof Mesh) as import('three').Mesh
+      expect((mesh.material as import('three').MeshStandardMaterial).color.getHexString()).toBe('00ff00')
+      // o modelo do visualizador segue com o material e o pai originais
+      expect((group.children[0] as import('three').Mesh).material).toBe(mat)
+      expect(dispose).not.toHaveBeenCalled()
+    } finally {
+      proto.render = orig
+    }
+  })
+})
