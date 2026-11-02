@@ -37,7 +37,7 @@ export function MaterialsEditor(props: {
     if (total === undefined) return <p className="mt-1 text-[12.5px] text-zinc-500">Sem rolo no estoque</p>
     const short = m.grams * quantity > total
     return (
-      <p className={`mt-1 text-[12.5px] ${short ? 'text-[#b42318] dark:text-[#f2867b]' : 'text-zinc-500'}`}>
+      <p className={`mt-1 text-[12.5px] ${short ? 'text-danger' : 'text-zinc-500'}`}>
         {formatG(total)} no estoque
         {short && <span role="alert">, não dá para esta peça</span>}
       </p>
