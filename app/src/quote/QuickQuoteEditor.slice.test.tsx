@@ -136,8 +136,8 @@ test('remover o item descarta o job de fatiamento', async () => {
   expect(screen.queryByText('Na fila (aguardando agente)')).toBeNull()
 })
 
-async function importKit(agents: Agent[], files: File[], copies: Record<string, number> = {}) {
-  render(<QuickQuoteEditor ctx={ctx} agents={agents} />)
+async function importKit(agents: Agent[], files: File[], copies: Record<string, number> = {}, c: QuoteContext = ctx) {
+  render(<QuickQuoteEditor ctx={c} agents={agents} />)
   await userEvent.upload(screen.getByLabelText('Escolher arquivos'), files)
   await screen.findByRole('dialog', { name: 'Importar arquivos' })
   await userEvent.click(screen.getByRole('radio', { name: 'Um item só' }))
@@ -293,4 +293,18 @@ test('cancelar a janela durante o envio cancela o job criado depois e não regis
   await act(async () => resolve(job()))
   expect(h.cancelJob).toHaveBeenCalledWith('j1')
   expect(h.emit).toBeNull()
+})
+
+test('Separar em itens recalcula o tempo estimado pela impressora do conjunto, não pela primeira', async () => {
+  const slow = { ...SEED_PRINTERS[0], gramsPerHour: 10 }
+  const fast = { ...SEED_PRINTERS[1], gramsPerHour: 30 }
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')], {}, { ...ctx, printers: [slow, fast] })
+  await userEvent.selectOptions(screen.getByLabelText('Impressora'), fast.id)
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' }))
+  await screen.findByText('Na fila (aguardando agente)')
+  act(() => h.emit?.(job({ status: 'failed', error: 'nao-cabe: As peças não cabem numa mesa da impressora.' })))
+  await userEvent.click(await screen.findByRole('button', { name: 'Separar em itens' }))
+  const hours = screen.getAllByLabelText(/^Tempo de impressão/)
+  expect(hours).toHaveLength(2)
+  hours.forEach((el) => expect(el).toHaveValue('2h46')) // 83 g / 30 g/h
 })

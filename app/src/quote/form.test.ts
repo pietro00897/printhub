@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { Filament, Quote } from '../domain/types'
-import { applyParsedSlice, withEstimateCleared, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
+import { applyParsedSlice, reestimate, withEstimateCleared, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
 
 const white: Filament = { ...SEED_FILAMENTS[0], id: 'white', colorName: 'Branco', colorHex: '#FFFFFF' }
 const petgRed: Filament = { ...SEED_FILAMENTS[0], id: 'petg-red', type: 'PETG', colorName: 'Vermelho', colorHex: '#E01010', pricePaidCents: 15000 }
@@ -161,4 +161,60 @@ test('aplicar o fatiamento do agente tira o selo', () => {
   const form = { ...base, items: [{ ...base.items[0], estimated: true }] }
   const { form: next } = applyParsedSlice(form, form.items[0].id, { hours: 3, materials: [{ grams: 42 }], warnings: [] }, ctx)
   expect(next.items[0].estimated).toBe(false)
+})
+
+describe('reestimate', () => {
+  const slow = { ...SEED_PRINTERS[0], id: 'slow', gramsPerHour: 10 }
+  const fast = { ...SEED_PRINTERS[1], id: 'fast', gramsPerHour: 30 }
+  const bare = { ...SEED_PRINTERS[1], id: 'bare' }
+  const c: QuoteContext = { ...ctx, printers: [slow, fast, bare] }
+  const pla = SEED_FILAMENTS[0].id
+  const est = { ...emptyItem(c), printerId: 'slow', estimated: true, hoursText: '6h00', materials: [{ filamentId: pla, grams: 60 }] }
+
+  test('trocar a impressora recalcula o tempo pelo g/h da nova', () => {
+    expect(reestimate(est, { printerId: 'fast' }, c)).toEqual({ printerId: 'fast', hoursText: '2h00' })
+  })
+
+  test('impressora sem g/h usa o padrão de 15', () => {
+    expect(reestimate(est, { printerId: 'bare' }, c).hoursText).toBe('4h00')
+  })
+
+  test('PLA para PETG escala os gramas pela densidade e recalcula o tempo', () => {
+    const out = reestimate(est, { materials: [{ filamentId: 'petg-red', grams: 60 }] }, c)
+    expect(out.materials).toEqual([{ filamentId: 'petg-red', grams: 61 }]) // 60 × 1,27 / 1,24
+    expect(out.hoursText).toBe('6h06') // 61 / 10
+    expect(out.estimated).toBeUndefined()
+  })
+
+  test('filamento e impressora juntos usam o filamento novo e a impressora nova', () => {
+    const out = reestimate(est, { printerId: 'fast', materials: [{ filamentId: 'petg-red', grams: 60 }] }, c)
+    expect(out.materials?.[0].grams).toBe(61)
+    expect(out.hoursText).toBe('2h02')
+  })
+
+  test('item não estimado não muda com nenhuma das trocas', () => {
+    const fixed = { ...est, estimated: false }
+    expect(reestimate(fixed, { printerId: 'fast' }, c)).toEqual({ printerId: 'fast' })
+    const mat = [{ filamentId: 'petg-red', grams: 60 }]
+    expect(reestimate(fixed, { materials: mat }, c)).toEqual({ materials: mat })
+  })
+
+  test('mudar horas ou gramas tira o selo sem recalcular', () => {
+    expect(reestimate(est, { hoursText: '3h00' }, c)).toEqual({ hoursText: '3h00', estimated: false })
+    const out = reestimate(est, { printerId: 'fast', hoursText: '3h00' }, c)
+    expect(out).toEqual({ printerId: 'fast', hoursText: '3h00', estimated: false })
+  })
+
+  test('outros campos passam sem recalcular', () => {
+    expect(reestimate(est, { name: 'x' }, c)).toEqual({ name: 'x' })
+  })
+
+  test('mesa mista: a parte exata não escala e fica fora da conta de g/h', () => {
+    const mixed = { ...est, hoursText: '5h00', materials: [{ filamentId: pla, grams: 100 }] } // 40 g exatos em 2h + 60 g estimados
+    const exact = { hours: 2, materials: [{ filamentId: pla, grams: 40 }] }
+    const filament = reestimate(mixed, { materials: [{ filamentId: 'petg-red', grams: 100 }] }, c, exact)
+    expect(filament.materials).toEqual([{ filamentId: 'petg-red', grams: 101 }]) // 40 + round(60 × 1,27 / 1,24)
+    expect(filament.hoursText).toBe('8h06') // 2h + 61 g / 10
+    expect(reestimate(mixed, { printerId: 'fast' }, c, exact).hoursText).toBe('4h00') // 2h + 60 / 30
+  })
 })
