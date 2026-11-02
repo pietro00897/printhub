@@ -154,6 +154,7 @@ export async function handleSlice(job: JobRow, deps: SliceDeps): Promise<SliceRe
     const stem = table ? `${baseStem}-mesa` : baseStem
     const cmd = slicerCommand(payload.slicer, {
       exe: slicer.exe,
+      dataDir: slicer.dataDir,
       input,
       machine: machine.file,
       process: proc.file,

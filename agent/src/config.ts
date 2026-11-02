@@ -6,6 +6,8 @@ export type BrowserKind = 'msedge' | 'chromium' | 'chrome'
 export interface SlicerConfig {
   exe: string
   profilesDir: string
+  /** Pasta de dados do Orca (`--datadir`), para resolver a herança dos perfis do usuário. */
+  dataDir: string | null
 }
 
 export interface AgentConfig {
@@ -214,6 +216,7 @@ export function parseConfig(raw: unknown, platform: string = process.platform): 
       slicers[kind] = {
         exe: requireString(entry, 'exe', `slicers.${kind}.exe`),
         profilesDir: requireString(entry, 'profilesDir', `slicers.${kind}.profilesDir`),
+        dataDir: optionalString(entry, 'dataDir', `slicers.${kind}.dataDir`),
       }
     }
   }

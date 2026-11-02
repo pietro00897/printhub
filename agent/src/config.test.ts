@@ -25,13 +25,14 @@ describe('loadConfig', () => {
       fsWith({
         ...base,
         locationId: 'casa-a',
-        slicers: { orca: { exe: 'o.exe', profilesDir: 'p' } },
+        slicers: { orca: { exe: 'o.exe', profilesDir: 'p' }, 'orca-flashforge': { exe: 'f.exe', profilesDir: 'q', dataDir: 'd' } },
         market: { amazon: false, browser: 'chrome' },
       }),
       'win32',
     )
     expect(cfg.locationId).toBe('casa-a')
-    expect(cfg.slicers.orca).toEqual({ exe: 'o.exe', profilesDir: 'p' })
+    expect(cfg.slicers.orca).toEqual({ exe: 'o.exe', profilesDir: 'p', dataDir: null })
+    expect(cfg.slicers['orca-flashforge']?.dataDir).toBe('d')
     expect(cfg.market).toEqual({ amazon: false, shopee: true, browser: 'chrome' })
   })
 
@@ -47,6 +48,11 @@ describe('loadConfig', () => {
     await expect(
       loadConfig('a.json', fsWith({ ...base, slicers: { orca: { exe: 'x' } } })),
     ).rejects.toThrow('"slicers.orca.profilesDir"')
+    for (const dataDir of ['', '  ', 3]) {
+      await expect(
+        loadConfig('a.json', fsWith({ ...base, slicers: { orca: { exe: 'x', profilesDir: 'p', dataDir } } })),
+      ).rejects.toThrow('"slicers.orca.dataDir"')
+    }
   })
 
   it('falha com JSON inválido ou arquivo ausente', async () => {

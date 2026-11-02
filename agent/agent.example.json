@@ -4,7 +4,7 @@
   "supabaseUrl": "https://SEU-PROJETO.supabase.co",
   "supabaseAnonKey": "SUA-CHAVE-ANON",
   "slicers": {
-    "orca": { "exe": "C:\\Program Files\\OrcaSlicer\\orca-slicer.exe", "profilesDir": "C:\\PrintHub\\perfis\\orca" },
+    "orca": { "exe": "C:\\Program Files\\OrcaSlicer\\orca-slicer.exe", "profilesDir": "C:\\PrintHub\\perfis\\orca", "dataDir": null },
     "orca-flashforge": { "exe": "C:\\Program Files\\Orca-Flashforge\\orca-flashforge.exe", "profilesDir": "C:\\PrintHub\\perfis\\orca-flashforge" }
   },
   "market": { "amazon": true, "shopee": true, "browser": "msedge" },

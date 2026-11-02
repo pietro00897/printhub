@@ -38,6 +38,22 @@ No fatiador, exporte os perfis (máquina, processo e filamento) como `.json` par
 do `agent.json` (por exemplo `C:\PrintHub\perfis\orca` e `C:\PrintHub\perfis\orca-flashforge`). Reinicie o agente: os nomes
 aparecem no app, em Config → Agentes, e nos seletores de perfil.
 
+**Alternativa sem exportar:** aponte `profilesDir` direto para a pasta de perfis do próprio Orca
+(`%APPDATA%\OrcaSlicer\user\<id>`, que tem as subpastas `machine`, `process` e `filament`) e `dataDir` para a pasta de dados
+(`%APPDATA%\OrcaSlicer`). Os perfis do usuário herdam (`inherits`) de perfis do sistema, que o Orca guarda em formato binário;
+com `dataDir` o agente chama o fatiador com `--datadir` e a herança é resolvida. Assim os perfis ficam sempre iguais aos do Orca,
+sem exportar nada. Exemplo (barras duplas no JSON):
+
+```json
+"orca": {
+  "exe": "C:\Program Files\OrcaSlicer\orca-slicer.exe",
+  "profilesDir": "C:\Users\VOCE\AppData\Roaming\OrcaSlicer\user\<id>",
+  "dataDir": "C:\Users\VOCE\AppData\Roaming\OrcaSlicer"
+}
+```
+
+O `dataDir` é opcional; sem ele vale o modo de perfis exportados.
+
 ## Impressoras (Fase 3)
 
 Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as impressoras. O `printerId` é o id da impressora no app (Config → Impressoras):
