@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { JobRow } from '../cloud'
@@ -171,5 +172,89 @@ describe('handleSlice', () => {
   it('payload inválido', async () => {
     const { deps } = setup()
     await expect(handleSlice({ ...job, payload: {} }, deps)).rejects.toThrow('Trabalho inválido')
+  })
+
+  describe('trabalho da mesa (inputs)', () => {
+    const multiJob = (inputs: unknown): JobRow => ({
+      ...job,
+      requires: 'slice-multi:orca',
+      payload: { ...job.payload, inputs },
+    })
+    const inputs = [
+      { path: 'user1/job1/input-0.stl', fileName: 'a/peca.stl', copies: 2 },
+      { path: 'user1/job1/input-1.stl', fileName: 'outra.stl', copies: 1 },
+    ]
+    const plateOut = (n: number) =>
+      Object.fromEntries(Array.from({ length: n }, (_, i) => [`plate_${i + 1}.gcode`, strToU8('; x\n')]))
+
+    it('baixa cada entrada, repete as cópias, usa os flags da mesa e limpa todos os caminhos', async () => {
+      const { deps, files, runs } = setup()
+      const downloads: string[] = []
+      deps.cloud.download = async (p: string) => {
+        downloads.push(p)
+        return Buffer.from('STL')
+      }
+      const r = await handleSlice(multiJob(inputs), deps)
+      expect(downloads).toEqual(['user1/job1/input-0.stl', 'user1/job1/input-1.stl'])
+      expect(files.has(join('/tmp/printhub-XYZ', '0-peca.stl'))).toBe(true)
+      expect(files.has(join('/tmp/printhub-XYZ', '1-outra.stl'))).toBe(true)
+      const cmd = runs[0].cmd as { args: string[] }
+      const P0 = join('/tmp/printhub-XYZ', '0-peca.stl')
+      const P1 = join('/tmp/printhub-XYZ', '1-outra.stl')
+      expect(cmd.args).toEqual([
+        P0, P0, P1,
+        '--load-settings', '/p/machine/n4.json;/p/process/020.json',
+        '--load-filaments', '/p/filament/pla.json',
+        '--slice', '0',
+        '--export-3mf', 'peca-mesa.gcode.3mf',
+        '--outputdir', join('/tmp/printhub-XYZ', 'out'),
+        '--arrange', '1', '--allow-rotations',
+      ])
+      expect(r.cleanup).toEqual(['user1/job1/input-0.stl', 'user1/job1/input-1.stl'])
+    })
+
+    it.each([
+      ['sem entradas', []],
+      ['copies 0', [{ path: 'p', fileName: 'a.stl', copies: 0 }]],
+      ['copies 101', [{ path: 'p', fileName: 'a.stl', copies: 101 }]],
+      ['copies 1.5', [{ path: 'p', fileName: 'a.stl', copies: 1.5 }]],
+      ['caminho vazio', [{ path: '', fileName: 'a.stl', copies: 1 }]],
+      ['mais de 200 peças', [100, 100, 1].map((c, i) => ({ path: `p${i}`, fileName: 'a.stl', copies: c }))],
+      ['mais de 50 entradas', Array.from({ length: 51 }, (_, i) => ({ path: `p${i}`, fileName: 'a.stl', copies: 1 }))],
+    ])('rejeita payload inválido: %s', async (_n, bad) => {
+      const { deps, runs } = setup()
+      await expect(handleSlice(multiJob(bad), deps)).rejects.toThrow(/Trabalho inválido/)
+      expect(runs).toHaveLength(0)
+    })
+
+    it.each([-50, 4294967246, -52, 4294967244])('código %s vira nao-cabe', async (code) => {
+      const { deps } = setup({ code, log: ['No object is fully inside the print volume'] }, {})
+      await expect(handleSlice(multiJob(inputs), deps)).rejects.toThrow(/^nao-cabe: As peças não cabem numa mesa da impressora\./)
+    })
+
+    it('outro código de erro continua sendo erro comum', async () => {
+      const { deps } = setup({ code: 1 }, {})
+      await expect(handleSlice(multiJob(inputs), deps)).rejects.toThrow(/código 1/)
+    })
+
+    it('código 0 com duas placas vira nao-cabe e não sobe nada', async () => {
+      const { deps, uploads } = setup({}, plateOut(2))
+      await expect(handleSlice(multiJob(inputs), deps)).rejects.toThrow(
+        'nao-cabe: As peças não cabem todas numa mesa (o fatiador precisou de 2 mesas).',
+      )
+      expect(uploads).toHaveLength(0)
+    })
+
+    it('código 0 com uma placa é sucesso', async () => {
+      const { deps, uploads } = setup({}, { 'plate_1.gcode': strToU8('; estimated printing time (normal mode) = 1h 0m 0s\n') })
+      const r = await handleSlice(multiJob(inputs), deps)
+      expect(r.outputName).toBe('plate_1.gcode')
+      expect(uploads).toHaveLength(1)
+    })
+
+    it('trabalho de um arquivo ignora o código -50 da regra da mesa', async () => {
+      const { deps } = setup({ code: -50 }, {})
+      await expect(handleSlice(job, deps)).rejects.toThrow(/código -50/)
+    })
   })
 })
