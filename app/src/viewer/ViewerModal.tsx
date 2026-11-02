@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { FileRef } from '../domain/types'
 import { captureCanvas } from '../files/media'
 import { buttonCls, secondaryButtonCls } from '../ui/fields'
@@ -15,6 +15,8 @@ interface Props {
   onThumbnail?: (dataUrl: string) => void
   /** Com ela, mostra "Usar esta imagem": captura a cena atual (JPEG 0,8, até 800 px). */
   onCapture?: (dataUrl: string) => void
+  /** Cor do filamento: a captura de modelo sai com o mesmo visual de "Gerar do modelo". */
+  colorHex?: string
 }
 
 function Photo({ file, data }: { file: FileRef; data: ArrayBuffer }) {
@@ -24,7 +26,9 @@ function Photo({ file, data }: { file: FileRef; data: ArrayBuffer }) {
   return <img src={url} alt={file.name} className="mx-auto max-h-full max-w-full object-contain" />
 }
 
-function Body({ file, data, onThumbnail }: Pick<Props, 'file' | 'data' | 'onThumbnail'>) {
+function Body({ file, data, onThumbnail, renderRef }: Pick<Props, 'file' | 'data' | 'onThumbnail'> & {
+  renderRef?: MutableRefObject<((colorHex: string) => Promise<string>) | null>
+}) {
   if (file.kind === 'photo') return <Photo file={file} data={data} />
   if (file.kind === 'other') return <p className="p-4">Sem visualização para este tipo.</p>
   if (!hasWebGL()) return <p className="p-4">Este aparelho não suporta visualização 3D.</p>
@@ -33,17 +37,27 @@ function Body({ file, data, onThumbnail }: Pick<Props, 'file' | 'data' | 'onThum
       {file.kind === 'gcode' ? (
         <GcodeViewer data={data} latin1={file.name.toLowerCase().endsWith('.gx')} onThumbnail={onThumbnail} />
       ) : (
-        <ModelViewer kind={file.kind} data={data} onThumbnail={onThumbnail} />
+        <ModelViewer kind={file.kind} data={data} onThumbnail={onThumbnail} renderRef={renderRef} />
       )}
     </Suspense>
   )
 }
 
-export function ViewerModal({ file, data, onClose, onThumbnail, onCapture }: Props) {
+export function ViewerModal({ file, data, onClose, onThumbnail, onCapture, colorHex }: Props) {
   const bodyRef = useRef<HTMLDivElement>(null)
-  const capture = () => {
+  const renderRef = useRef<((colorHex: string) => Promise<string>) | null>(null)
+  const capture = async () => {
+    if (!onCapture) return
+    if (renderRef.current && colorHex) {
+      try {
+        onCapture(await renderRef.current(colorHex))
+        return
+      } catch {
+        // cai na captura da tela abaixo
+      }
+    }
     const canvas = bodyRef.current?.querySelector('canvas')
-    if (canvas && onCapture) onCapture(captureCanvas(canvas))
+    if (canvas) onCapture(captureCanvas(canvas))
   }
   return (
     <div
@@ -55,12 +69,12 @@ export function ViewerModal({ file, data, onClose, onThumbnail, onCapture }: Pro
       <div className="flex items-center justify-between gap-3 border-b border-zinc-200 p-3 dark:border-zinc-800">
         <span className="truncate font-medium">{file.name}</span>
         <div className="flex items-center gap-2">
-          {onCapture && <button type="button" className={buttonCls} onClick={capture}>Usar esta imagem</button>}
+          {onCapture && <button type="button" className={buttonCls} onClick={() => void capture()}>Usar esta imagem</button>}
           <button type="button" className={secondaryButtonCls} onClick={onClose}>Fechar</button>
         </div>
       </div>
       <div ref={bodyRef} className="min-h-0 flex-1">
-        <Body file={file} data={data} onThumbnail={onThumbnail} />
+        <Body file={file} data={data} onThumbnail={onThumbnail} renderRef={onCapture ? renderRef : undefined} />
       </div>
     </div>
   )

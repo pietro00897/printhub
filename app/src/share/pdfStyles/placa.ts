@@ -1,6 +1,6 @@
 import type { PdfCanvas } from '../pdfCanvas'
 import { wrapText } from '../pdfCanvas'
-import { drawCards, drawRows, drawTitle, drawTotalBand, ensureSpace, hasItemImages, infoRows } from './blocks'
+import { drawCards, drawRows, drawTitle, drawTotalBand, ensureSpace, hasItemImages, infoRows, TOTAL_BOTTOM } from './blocks'
 import { COLORS, drawFooter, drawLayersMark, money, MX, PAGE_W, type PdfData } from './shared'
 
 const C = COLORS
@@ -19,8 +19,9 @@ function drawHeader(doc: PdfCanvas, d: PdfData): void {
 /** Placa com imagens: um card por item. */
 function layoutPlacaCards(doc: PdfCanvas, d: PdfData): void {
   drawHeader(doc, d)
-  let y = drawCards(doc, d, drawRows(doc, infoRows(d), 82) + 6, 10 + 29) + 10
-  y = ensureSpace(doc, d, y, 29)
+  // a faixa (28,8 mm) termina antes do rodapé: usa TOTAL_BOTTOM em vez do limite dos itens
+  let y = drawCards(doc, d, drawRows(doc, infoRows(d), 82) + 6, 10 + 29, TOTAL_BOTTOM) + 10
+  y = ensureSpace(doc, d, y, 29, TOTAL_BOTTOM)
   drawTotalBand(doc, d, y)
   drawFooter(doc, d)
 }
