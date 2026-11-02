@@ -4,6 +4,7 @@ import { newId } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import type { CostSettings, Filament, ItemImage, PdfStyle, PrinterProfile, Quote, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
 import type { ParsedMaterial, ParsedSlice } from '../parser/types'
+import { densityFor, gramsPerHourOf } from './estimate'
 import { normalizeQuote } from './items'
 
 export interface QuoteContext {
@@ -198,4 +199,47 @@ export function withEstimateCleared(item: ItemForm, patch: Partial<ItemForm>): P
     patch.materials !== undefined &&
     (patch.materials.length !== item.materials.length || patch.materials.some((m, i) => m.grams !== item.materials[i].grams))
   return hoursChanged || gramsChanged ? { ...patch, estimated: false } : patch
+}
+
+/** Parte já fatiada de um item "mesa" misto: não escala pela densidade e não entra na conta de g/h. */
+export interface ExactPart {
+  hours: number
+  materials: QuoteMaterial[]
+}
+
+const sumGrams = (ms: QuoteMaterial[]) => ms.reduce((s, m) => s + m.grams, 0)
+
+/**
+ * Patch final de um item: tira o selo como `withEstimateCleared` e, se o item segue estimado,
+ * recalcula peso (troca de filamento) e tempo (troca de filamento ou de impressora) por razão,
+ * sem precisar do volume. Item não estimado não é tocado.
+ */
+export function reestimate(item: ItemForm, patch: Partial<ItemForm>, ctx: QuoteContext, exact?: ExactPart): Partial<ItemForm> {
+  const cleared = withEstimateCleared(item, patch)
+  if (!item.estimated || cleared.estimated === false || 'estimated' in patch) return cleared
+
+  const typeOf = (id: string) => ctx.filaments.find((f) => f.id === id)?.type
+  let materials = patch.materials ?? item.materials
+  const swapped =
+    !!patch.materials &&
+    patch.materials.length === item.materials.length &&
+    patch.materials.some((m, i) => m.filamentId !== item.materials[i].filamentId)
+  if (swapped) {
+    materials = patch.materials!.map((m, i) => {
+      const old = item.materials[i]
+      if (m.filamentId === old.filamentId) return m
+      const fixed = Math.min(old.grams, exact?.materials.find((e) => e.filamentId === old.filamentId)?.grams ?? 0)
+      const ratio = densityFor(typeOf(m.filamentId)) / densityFor(typeOf(old.filamentId))
+      return { ...m, grams: fixed + Math.round((old.grams - fixed) * ratio) }
+    })
+  }
+  const printerChanged = patch.printerId !== undefined && patch.printerId !== item.printerId
+  if (!swapped && !printerChanged) return cleared
+
+  const printerId = patch.printerId ?? item.printerId
+  const gph = gramsPerHourOf(ctx.printers.find((p) => p.id === printerId))
+  const total = sumGrams(materials)
+  const fixedGrams = exact ? Math.min(total, sumGrams(exact.materials)) : 0
+  const hours = (exact?.hours ?? 0) + (total - fixedGrams) / gph
+  return { ...cleared, ...(swapped && { materials }), hoursText: hours > 0 ? formatHours(hours) : '' }
 }

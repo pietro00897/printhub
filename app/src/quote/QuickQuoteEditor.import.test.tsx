@@ -130,3 +130,26 @@ test('soltar arquivo fora da coluna não deixa o navegador abrir o arquivo (e n�
   expect(drop).toBe(false)
   expect(screen.queryByRole('dialog')).toBeNull()
 })
+
+const slow = { ...SEED_PRINTERS[0], gramsPerHour: 10 }
+const fast = { ...SEED_PRINTERS[1], gramsPerHour: 30 }
+const twoPrinters: QuoteContext = { ...ctx, printers: [slow, fast] }
+
+test('trocar a impressora de um item estimado recalcula o tempo', async () => {
+  render(<QuickQuoteEditor ctx={twoPrinters} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+  await screen.findByText('estimado')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+  expect(screen.getByLabelText(/^Tempo de impressão/)).toHaveValue('8h18') // 83 g / 10 g/h
+  await userEvent.selectOptions(screen.getByLabelText('Impressora'), fast.id)
+  expect(screen.getByLabelText(/^Tempo de impressão/)).toHaveValue('2h46') // 83 g / 30 g/h
+  expect(screen.getByText('estimado')).toBeInTheDocument()
+})
+
+test('trocar a impressora de um item fatiado mantém o tempo', async () => {
+  render(<QuickQuoteEditor ctx={twoPrinters} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), gcodeFile())
+  expect(await screen.findByDisplayValue('2h00')).toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('Impressora'), fast.id)
+  expect(screen.getByLabelText(/^Tempo de impressão/)).toHaveValue('2h00')
+})
