@@ -51,7 +51,8 @@ function keepsPdf(existing: Quote, form: QuoteForm, breakdown: QuoteItemsBreakdo
   if (existing.customer !== form.customer || existing.description !== form.description) return false
   const oldQuote = normalizeQuote(existing)
   if (showImagesOf(oldQuote) !== showImagesOf(form)) return false
-  if ((existing.pdfStyle ?? null) !== form.pdfStyle) return false
+  // Sem imagem visível todo estilo gera o mesmo PDF (placa): só compara o estilo quando há imagem.
+  if (showImagesOf(form) && (existing.pdfStyle ?? null) !== form.pdfStyle) return false
   if (form.items.some((it, i) => (oldQuote.items[i]?.image?.dataUrl ?? null) !== (it.image?.dataUrl ?? null))) return false
   const old = existing.snapshot?.items
   if (old) {
