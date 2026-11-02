@@ -157,6 +157,24 @@ test('trocar a imagem, o estilo ou showImages invalida o PDF', () => {
   expect(again({ ...base, showImages: false })).toBeNull()
 })
 
+test('sem imagem visível, trocar o estilo não invalida o PDF', () => {
+  const firstOf = (f: QuoteForm) => ({ ...buildQuoteRecord(f, ctx, calc(f)), pdfUrl: 'https://x.pdf' })
+  const again = (f: QuoteForm, first: Quote) => buildQuoteRecord(f, ctx, calc(f), first).pdfUrl
+  const semImagem: QuoteForm = { ...form, pdfStyle: null }
+  expect(again({ ...semImagem, pdfStyle: 'vitrine' }, firstOf(semImagem))).toBe('https://x.pdf')
+  const vitrine: QuoteForm = { ...form, pdfStyle: 'vitrine' }
+  expect(again({ ...vitrine, pdfStyle: 'claro' }, firstOf(vitrine))).toBe('https://x.pdf')
+  const oculta: QuoteForm = { ...form, showImages: false, pdfStyle: null, items: [{ ...item1, image: img }] }
+  expect(again({ ...oculta, pdfStyle: 'claro' }, firstOf(oculta))).toBe('https://x.pdf')
+})
+
+test('trocar o estilo padrão das Config não invalida o PDF', () => {
+  const base: QuoteForm = { ...form, pdfStyle: null, items: [{ ...item1, image: img }] }
+  const first = { ...buildQuoteRecord(base, ctx, calc(base)), pdfUrl: 'https://x.pdf' }
+  const ctx2 = { ...ctx, settings: { ...ctx.settings, pdfStyle: 'claro' as const } }
+  expect(buildQuoteRecord(base, ctx2, calc(base), first).pdfUrl).toBe('https://x.pdf')
+})
+
 test('duplicateQuote mantém imagens, showImages e pdfStyle', () => {
   const f: QuoteForm = { ...form, pdfStyle: 'compacto', showImages: true, items: [{ ...item1, image: img }] }
   const copy = duplicateQuote(buildQuoteRecord(f, ctx, calc(f)))
