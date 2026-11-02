@@ -1,10 +1,11 @@
 import { Grid, OrbitControls } from '@react-three/drei'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { Box3, Vector3, type Group, type PerspectiveCamera } from 'three'
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { downscaleDataUrl } from '../files/media'
 import { frameBox, gridFade, type Framing } from './framing'
+import type { CameraPose } from './renderModel'
 
 function applyFraming(camera: PerspectiveCamera, controls: OrbitControlsImpl | null, f: Framing) {
   camera.position.set(...f.position)
@@ -69,14 +70,31 @@ function ThumbnailCapture({ onThumbnail }: { onThumbnail: (dataUrl: string) => v
   return null
 }
 
+// Expõe a câmera atual (posição, alvo dos controles e fov) para quem quiser reproduzi-la fora da tela.
+function PoseProbe({ poseRef }: { poseRef: MutableRefObject<(() => CameraPose) | null> }) {
+  const camera = useThree((s) => s.camera) as PerspectiveCamera
+  const controls = useThree((s) => s.controls) as OrbitControlsImpl | null
+  useEffect(() => {
+    poseRef.current = () => ({
+      position: camera.position.toArray(),
+      target: controls ? controls.target.toArray() : [0, 0, 0],
+      fov: camera.fov,
+    })
+    return () => { poseRef.current = null }
+  }, [camera, controls, poseRef])
+  return null
+}
+
 export function Scene({
   children,
   onThumbnail,
   refitKey,
+  poseRef,
 }: {
   children: ReactNode
   onThumbnail?: (dataUrl: string) => void
   refitKey?: string
+  poseRef?: MutableRefObject<(() => CameraPose) | null>
 }) {
   const content = useRef<Group>(null)
   const [fade, setFade] = useState(gridFade(0))
@@ -101,6 +119,7 @@ export function Scene({
       <group ref={content}>{children}</group>
       <OrbitControls makeDefault />
       <AutoFrame target={content} refitKey={refitKey} onFramed={onFramed} />
+      {poseRef && <PoseProbe poseRef={poseRef} />}
       {onThumbnail && <ThumbnailCapture onThumbnail={onThumbnail} />}
     </Canvas>
   )

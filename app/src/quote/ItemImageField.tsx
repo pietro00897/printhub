@@ -141,6 +141,7 @@ export function ItemImageField({
           <ViewerModal
             file={model.ref}
             data={model.data}
+            colorHex={colorHex}
             onClose={() => setAdjusting(false)}
             onCapture={(dataUrl) => {
               setAdjusting(false)

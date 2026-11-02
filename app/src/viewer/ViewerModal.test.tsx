@@ -5,7 +5,16 @@ import { ViewerModal } from './ViewerModal'
 
 const webgl = vi.hoisted(() => ({ ok: true }))
 vi.mock('./webgl', () => ({ hasWebGL: () => webgl.ok }))
-vi.mock('./ModelViewer', () => ({ ModelViewer: ({ kind }: { kind: string }) => <div>modelo-{kind}<canvas /></div> }))
+const mv = vi.hoisted(() => ({ renderer: null as null | ((c: string) => Promise<string>) }))
+vi.mock('./ModelViewer', async () => {
+  const React = await import('react')
+  return {
+    ModelViewer: ({ kind, renderRef }: { kind: string; renderRef?: { current: ((c: string) => Promise<string>) | null } }) => {
+      React.useEffect(() => { if (renderRef && mv.renderer) renderRef.current = mv.renderer }, [renderRef])
+      return <div>modelo-{kind}<canvas /></div>
+    },
+  }
+})
 vi.mock('../files/media', async (orig) => ({ ...(await orig<typeof import('../files/media')>()), captureCanvas: () => 'data:image/jpeg;base64,CAP' }))
 vi.mock('./GcodeViewer', () => ({ GcodeViewer: ({ latin1 }: { latin1?: boolean }) => <div>gcode-{String(!!latin1)}</div> }))
 
@@ -68,5 +77,17 @@ describe('ViewerModal', () => {
     await screen.findByText('modelo-stl')
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta imagem' }))
     expect(onCapture).toHaveBeenCalledWith('data:image/jpeg;base64,CAP')
+  })
+
+  it('com colorHex, Usar esta imagem renderiza o ângulo atual com a cor do filamento', async () => {
+    const renderer = vi.fn(async () => 'data:image/jpeg;base64,RENDER')
+    mv.renderer = renderer
+    const onCapture = vi.fn()
+    render(<ViewerModal file={file('stl')} data={data} onClose={() => {}} onCapture={onCapture} colorHex="#12ab34" />)
+    await screen.findByText('modelo-stl')
+    fireEvent.click(screen.getByRole('button', { name: 'Usar esta imagem' }))
+    await vi.waitFor(() => expect(onCapture).toHaveBeenCalledWith('data:image/jpeg;base64,RENDER'))
+    expect(renderer).toHaveBeenCalledWith('#12ab34')
+    mv.renderer = null
   })
 })
