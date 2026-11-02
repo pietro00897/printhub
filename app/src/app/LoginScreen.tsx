@@ -10,10 +10,10 @@ export function LoginScreen({ signIn }: { signIn: (email: string, password: stri
   const [busy, setBusy] = useState(false)
 
   return (
-    <div className="grid min-h-dvh place-items-center bg-zinc-50 p-4 text-zinc-900 dark:bg-[#191d22] dark:text-zinc-100">
+    <div className="grid min-h-dvh place-items-center bg-zinc-50 p-4 text-zinc-900 dark:bg-graphite-deep dark:text-zinc-100">
       <main className="w-full max-w-sm space-y-6 rounded-2xl border border-zinc-300 bg-white p-6 shadow-sm sm:p-8 dark:border-zinc-700 dark:bg-zinc-900">
         <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight [font-stretch:118%]">
-          <span className="grid size-9 place-items-center rounded-lg bg-[#20262c]">
+          <span className="grid size-9 place-items-center rounded-lg bg-graphite">
             <LayersMark size={22} />
           </span>
           PrintHub
@@ -37,7 +37,7 @@ export function LoginScreen({ signIn }: { signIn: (email: string, password: stri
           <Field label="Senha">
             <input type="password" autoComplete="current-password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          {error && <p role="alert" className="text-sm text-red-700 dark:text-[#f2867b]">{error}</p>}
+          {error && <p role="alert" className="text-sm text-red-700 dark:text-danger">{error}</p>}
           <button className={`${buttonCls} w-full`} disabled={busy}>Entrar</button>
         </form>
       </main>

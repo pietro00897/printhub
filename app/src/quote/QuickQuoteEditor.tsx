@@ -370,7 +370,7 @@ export function QuickQuoteEditor({
         {frozen && initial && (
           <div
             role="status"
-            className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-[#FBF1D9] px-3 py-2.5 text-sm text-[#6B4E0E] dark:bg-[#3A3220] dark:text-[#EBCB80]"
+            className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-notice px-3 py-2.5 text-sm text-notice-ink"
           >
             <span>Orçamento {STATUS_LABELS[initial.status].toLowerCase()}: valores congelados. Duplique para editar.</span>
             {onDuplicate && (
@@ -508,11 +508,11 @@ export function QuickQuoteEditor({
           </div>
         </fieldset>
 
-        {error && <p role="alert" className="mt-5 text-[#b42318] dark:text-[#f2867b]">{error}</p>}
+        {error && <p role="alert" className="mt-5 text-danger">{error}</p>}
         {warnings.length > 0 && (
           <ul aria-label="Avisos" className="mt-5 grid list-none gap-1.5 p-0">
             {warnings.map((w, i) => (
-              <li key={i} className="flex items-center gap-2 text-sm text-[#b42318] dark:text-[#f2867b]">
+              <li key={i} className="flex items-center gap-2 text-sm text-danger">
                 <AlertIcon size={16} stroke={2} />
                 {w}
               </li>
