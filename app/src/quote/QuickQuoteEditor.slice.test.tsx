@@ -6,21 +6,23 @@ import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../
 import type { Agent, Job, Quote } from '../domain/types'
 import type { QuoteContext } from './form'
 
-const h = vi.hoisted(() => ({ emit: null as ((job: unknown) => void) | null, createSliceJob: vi.fn(), cancelJob: vi.fn() }))
+const h = vi.hoisted(() => ({ emit: null as ((job: unknown) => void) | null, createSliceJob: vi.fn(), createSliceSetJob: vi.fn(), cancelJob: vi.fn() }))
 vi.mock('../agents/jobsClient', () => ({
   createSliceJob: h.createSliceJob,
+  createSliceSetJob: h.createSliceSetJob,
   cancelJob: h.cancelJob,
   downloadUrl: vi.fn(),
   getJob: vi.fn(),
   watchJob: vi.fn((_id: string, cb: (job: unknown) => void) => { h.emit = cb; return () => {} }),
 }))
 import { QuickQuoteEditor } from './QuickQuoteEditor'
-import { tetraFile } from './testFixtures'
+import { gcodeFile, tetraFile } from './testFixtures'
 
 const agent: Agent = {
   id: 'a1', name: 'PC-Oficina', locationId: null, platform: 'win32', version: '1', capabilities: ['slice:orca', 'slice:orca-flashforge'],
   presets: {}, paused: false, lastSeen: new Date().toISOString(), createdAt: '',
 }
+const agentMulti: Agent = { ...agent, id: 'a2', name: 'PC-Nova', capabilities: ['slice:orca', 'slice:orca-flashforge', 'slice-multi:orca', 'slice-multi:orca-flashforge'] }
 const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const job = (patch: Partial<Job> = {}): Job => ({
   id: 'j1', kind: 'slice', status: 'queued', requires: 'slice:orca-flashforge',
@@ -32,6 +34,7 @@ const done = job({ status: 'done', result: { parsed: { hours: 3, materials: [{ g
 beforeEach(() => {
   vi.clearAllMocks()
   h.createSliceJob.mockResolvedValue(job())
+  h.createSliceSetJob.mockResolvedValue(job({ requires: 'slice-multi:orca-flashforge' }))
   h.cancelJob.mockResolvedValue(undefined)
 })
 
@@ -133,16 +136,136 @@ test('remover o item descarta o job de fatiamento', async () => {
   expect(screen.queryByText('Na fila (aguardando agente)')).toBeNull()
 })
 
-test('um item só com vários arquivos não tem Fatiar no agente e explica', async () => {
-  render(<QuickQuoteEditor ctx={ctx} agents={[agent]} />)
-  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), [tetraFile('a.stl'), tetraFile('b.stl')])
+async function importKit(agents: Agent[], files: File[], copies: Record<string, number> = {}) {
+  render(<QuickQuoteEditor ctx={ctx} agents={agents} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), files)
   await screen.findByRole('dialog', { name: 'Importar arquivos' })
   await userEvent.click(screen.getByRole('radio', { name: 'Um item só' }))
+  await userEvent.clear(screen.getByLabelText('Nome do item'))
+  await userEvent.type(screen.getByLabelText('Nome do item'), 'Kit')
+  for (const [name, n] of Object.entries(copies)) {
+    await userEvent.clear(screen.getByLabelText(`Quantidade de ${name}`))
+    await userEvent.type(screen.getByLabelText(`Quantidade de ${name}`), String(n))
+  }
   await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
   expect(screen.queryByRole('dialog')).toBeNull()
+}
+const mesaDone = job({ status: 'done', requires: 'slice-multi:orca-flashforge', result: { parsed: { hours: 5, materials: [{ grams: 100 }], warnings: [] }, outputPath: 'o', outputName: 'o.gcode.3mf', log: [] } })
+
+test('um item só: mostra arquivos e peças, lista as peças e oferece Fatiar a mesa', async () => {
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')], { 'b.stl': 2 })
   expect(screen.getByText('estimado')).toBeInTheDocument()
+  expect(screen.getByText('2 arquivos, 3 peças numa mesa')).toBeInTheDocument()
+  expect(screen.getByText('Ver peças (3)')).toBeInTheDocument()
+  expect(screen.getByText('a ×1')).toBeInTheDocument()
+  expect(screen.getByText('b ×2')).toBeInTheDocument()
+  expect(screen.queryByText(/fatie o conjunto no fatiador/)).toBeNull()
   expect(screen.queryByRole('button', { name: 'Fatiar no agente' })).toBeNull()
-  expect(screen.getByText(/Para o valor exato, fatie o conjunto no fatiador\./)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (3 peças)' })).toBeEnabled()
+})
+
+test('Fatiar a mesa manda todas as peças com as cópias e o resultado tira o selo', async () => {
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')], { 'b.stl': 2 })
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (3 peças)' }))
+  expect(h.createSliceSetJob).toHaveBeenCalledOnce()
+  const parts = h.createSliceSetJob.mock.calls[0][0] as { file: File; copies: number }[]
+  expect(parts.map((p) => [p.file.name, p.copies])).toEqual([['a.stl', 1], ['b.stl', 2]])
+  expect(h.createSliceJob).not.toHaveBeenCalled()
+  await screen.findByText('Na fila (aguardando agente)')
+  expect(screen.getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+  act(() => h.emit?.(job({ status: 'running', agentId: 'a2', claimedAt: new Date().toISOString() })))
+  expect(await screen.findByText(/Fatiando 3 peças no PC-Nova… 0:0\d/)).toBeInTheDocument()
+  act(() => h.emit?.(mesaDone))
+  expect(await screen.findByDisplayValue('5h00')).toBeInTheDocument()
+  expect(screen.getByLabelText('Gramas 1')).toHaveValue('100')
+  expect(screen.queryByText('estimado')).toBeNull()
+  expect(screen.getByText('Peso e tempo da mesa com 3 peças, pelo fatiamento.')).toHaveFocus()
+})
+
+test('conjunto com linha já fatiada: o resultado soma o exato da linha com a mesa', async () => {
+  await importKit([agentMulti], [gcodeFile('pronto.gcode'), tetraFile('a.stl'), tetraFile('b.stl')])
+  expect(screen.getByText('2 arquivos, 2 peças numa mesa')).toBeInTheDocument()
+  expect(screen.queryByText('pronto ×1')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' }))
+  expect((h.createSliceSetJob.mock.calls[0][0] as { file: File }[]).map((p) => p.file.name)).toEqual(['a.stl', 'b.stl'])
+  await screen.findByText('Na fila (aguardando agente)')
+  act(() => h.emit?.(mesaDone))
+  expect(await screen.findByDisplayValue('7h00')).toBeInTheDocument() // 2h do G-code + 5h da mesa
+  expect(screen.getByLabelText('Gramas 1')).toHaveValue('150') // 50 + 100
+  expect(screen.queryByText('estimado')).toBeNull()
+})
+
+test('conjunto só de arquivos fatiados não tem botão de fatiar', async () => {
+  await importKit([agentMulti], [gcodeFile('a.gcode'), gcodeFile('b.gcode')])
+  expect(screen.queryByText('estimado')).toBeNull()
+  expect(screen.queryByRole('button', { name: /Fatiar/ })).toBeNull()
+})
+
+test('agente só com slice:<k> pede atualização e bloqueia a mesa', async () => {
+  await importKit([agent], [tetraFile('a.stl'), tetraFile('b.stl')])
+  expect(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' })).toBeDisabled()
+  expect(screen.getByText('Atualize o agente para fatiar a mesa.')).toBeInTheDocument()
+})
+
+test('sem nenhum agente a mesa usa o motivo de sempre', async () => {
+  await importKit([], [tetraFile('a.stl'), tetraFile('b.stl')])
+  expect(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' })).toBeDisabled()
+  expect(screen.getByText(/Nenhum agente com Orca-Flashforge visto nas últimas 24 h/)).toBeInTheDocument()
+})
+
+test('nao-cabe: avisa com a mensagem própria e Separar em itens gera itens fatiáveis', async () => {
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')], { 'b.stl': 2 })
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (3 peças)' }))
+  await screen.findByText('Na fila (aguardando agente)')
+  act(() => h.emit?.(job({ status: 'failed', error: 'nao-cabe: As peças não cabem numa mesa da impressora.' })))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent(/^As 3 peças não cabem numa mesa da .+\. Separe em itens ou escolha outra impressora\.$/)
+  expect(screen.getByRole('button', { name: 'Tentar de novo' })).toHaveFocus()
+  expect(screen.getByText('estimado')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Separar em itens' }))
+  expect(screen.getByRole('heading', { level: 3, name: 'a' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { level: 3, name: 'b' })).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { level: 3, name: 'Kit' })).toBeNull()
+  expect(screen.queryByText(/numa mesa/)).toBeNull()
+  const buttons = screen.getAllByRole('button', { name: 'Fatiar no agente' })
+  expect(buttons).toHaveLength(2)
+  await userEvent.click(buttons[1])
+  expect(h.createSliceJob).toHaveBeenCalledOnce()
+  expect(h.createSliceJob.mock.calls[0][0].name).toBe('b.stl')
+})
+
+test('outro erro na mesa continua como O fatiamento falhou', async () => {
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')])
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' }))
+  await screen.findByText('Na fila (aguardando agente)')
+  act(() => h.emit?.(job({ status: 'failed', error: 'Orca fechou' })))
+  expect(await screen.findByRole('alert')).toHaveTextContent('O fatiamento falhou: Orca fechou.')
+  expect(screen.queryByRole('button', { name: 'Separar em itens' })).toBeNull()
+})
+
+test('depois de 60 s na fila aparece o aviso âmbar', async () => {
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')])
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' }))
+    await screen.findByText('Na fila (aguardando agente)')
+    expect(screen.queryByText(/Nenhum agente pegou o trabalho ainda/)).toBeNull()
+    await act(async () => { await vi.advanceTimersByTimeAsync(61_000) })
+    expect(screen.getByText('Nenhum agente pegou o trabalho ainda. Confira se o agente está ligado.')).toBeInTheDocument()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('trocar a impressora do item descarta o fatiamento da mesa em curso', async () => {
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')])
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' }))
+  await screen.findByText('Na fila (aguardando agente)')
+  const select = screen.getByLabelText('Impressora') as HTMLSelectElement
+  const other = SEED_PRINTERS.find((p) => p.id !== select.value)!
+  await userEvent.selectOptions(select, other.id)
+  expect(h.cancelJob).toHaveBeenCalledWith('j1')
+  expect(screen.queryByText('Na fila (aguardando agente)')).toBeNull()
 })
 
 test('item estimado de um orçamento reaberto mostra o selo, mas sem Fatiar no agente', () => {
