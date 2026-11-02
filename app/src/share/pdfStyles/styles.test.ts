@@ -131,7 +131,7 @@ describe('generateQuotePdf', () => {
   })
 
   test.each(['placa', 'claro', 'vitrine', 'compacto'] as const)('PDF real %s contém nomes e total', async (s) => {
-    const buf = await generateQuotePdf(samplePdfData(), s).arrayBuffer()
+    const buf = await (await generateQuotePdf(samplePdfData(), s)).arrayBuffer()
     const t = new TextDecoder('latin1').decode(buf)
     expect(t).toContain('Tampo redondo')
     expect(t).toContain('Puxador')

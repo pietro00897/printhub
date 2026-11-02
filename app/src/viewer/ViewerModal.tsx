@@ -1,14 +1,18 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { Suspense, useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { FileRef } from '../domain/types'
 import { captureCanvas } from '../files/media'
 import { buttonCls, secondaryButtonCls } from '../ui/fields'
+import { ViewerBoundary } from './lazyViewer'
+import { retryableLazy } from './retryableLazy'
+import type { GcodeViewer as GcodeViewerType } from './GcodeViewer'
+import type { ModelViewer as ModelViewerType } from './ModelViewer'
 import { hasWebGL } from './webgl'
 
 // three/fiber só entram por aqui, em chunks separados
-const ModelViewer = lazy(() => import('./ModelViewer').then((m) => ({ default: m.ModelViewer })))
-const GcodeViewer = lazy(() => import('./GcodeViewer').then((m) => ({ default: m.GcodeViewer })))
+const ModelViewer = retryableLazy<Parameters<typeof ModelViewerType>[0]>(() => import('./ModelViewer').then((m) => ({ default: m.ModelViewer })))
+const GcodeViewer = retryableLazy<Parameters<typeof GcodeViewerType>[0]>(() => import('./GcodeViewer').then((m) => ({ default: m.GcodeViewer })))
 
-interface Props {
+export interface ViewerModalProps {
   file: FileRef
   data: ArrayBuffer
   onClose: () => void
@@ -26,24 +30,26 @@ function Photo({ file, data }: { file: FileRef; data: ArrayBuffer }) {
   return <img src={url} alt={file.name} className="mx-auto max-h-full max-w-full object-contain" />
 }
 
-function Body({ file, data, onThumbnail, renderRef }: Pick<Props, 'file' | 'data' | 'onThumbnail'> & {
+function Body({ file, data, onThumbnail, renderRef }: Pick<ViewerModalProps, 'file' | 'data' | 'onThumbnail'> & {
   renderRef?: MutableRefObject<((colorHex: string) => Promise<string>) | null>
 }) {
   if (file.kind === 'photo') return <Photo file={file} data={data} />
   if (file.kind === 'other') return <p className="p-4">Sem visualização para este tipo.</p>
   if (!hasWebGL()) return <p className="p-4">Este aparelho não suporta visualização 3D.</p>
   return (
-    <Suspense fallback={<p className="p-4">Carregando visualizador…</p>}>
-      {file.kind === 'gcode' ? (
-        <GcodeViewer data={data} latin1={file.name.toLowerCase().endsWith('.gx')} onThumbnail={onThumbnail} />
-      ) : (
-        <ModelViewer kind={file.kind} data={data} onThumbnail={onThumbnail} renderRef={renderRef} />
-      )}
-    </Suspense>
+    <ViewerBoundary>
+      <Suspense fallback={<p role="status" className="p-4">Carregando visualizador…</p>}>
+        {file.kind === 'gcode' ? (
+          <GcodeViewer data={data} latin1={file.name.toLowerCase().endsWith('.gx')} onThumbnail={onThumbnail} />
+        ) : (
+          <ModelViewer kind={file.kind} data={data} onThumbnail={onThumbnail} renderRef={renderRef} />
+        )}
+      </Suspense>
+    </ViewerBoundary>
   )
 }
 
-export function ViewerModal({ file, data, onClose, onThumbnail, onCapture, colorHex }: Props) {
+export function ViewerModal({ file, data, onClose, onThumbnail, onCapture, colorHex }: ViewerModalProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
   const renderRef = useRef<((colorHex: string) => Promise<string>) | null>(null)
   const capture = async () => {

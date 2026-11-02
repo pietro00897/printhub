@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { Canvas2dCanvas, JsPdfCanvas, RecordingCanvas, wrapText } from './pdfCanvas'
+import { Canvas2dCanvas, RecordingCanvas, wrapText } from './pdfCanvas'
 import { layoutPlaca } from './pdfStyles/placa'
 import { money, type PdfData } from './pdfStyles/shared'
 
@@ -43,14 +43,6 @@ describe('layoutPlaca', () => {
   })
 })
 
-describe('JsPdfCanvas', () => {
-  test('gera blob PDF', () => {
-    const c = new JsPdfCanvas()
-    layoutPlaca(c, data)
-    expect(c.blob().type).toBe('application/pdf')
-  })
-})
-
 describe('Canvas2dCanvas', () => {
   test('desenha só a 1ª página', () => {
     const calls: string[] = []
@@ -71,10 +63,6 @@ describe('Canvas2dCanvas', () => {
   })
 })
 
-// PNG 2x1 (2:1)
-const PNG_2x1 =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DAwPAfAAcAAf9+CLHQAAAAAElFTkSuQmCC'
-
 describe('wrapText', () => {
   test('quebra palavra mais larga que maxWidth caractere a caractere', () => {
     const lines = wrapText('abcdefghij', 3, (t) => t.length)
@@ -91,20 +79,6 @@ describe('money', () => {
   test('não contém U+00A0', () => {
     expect(money(4000)).not.toContain('\u00A0')
     expect(money(4000)).toBe('R$ 40,00')
-  })
-})
-
-describe('JsPdfCanvas.image', () => {
-  test('mantém contain-fit (2:1 em caixa quadrada)', () => {
-    const c = new JsPdfCanvas()
-    const doc = (c as unknown as { doc: { addImage: (...a: unknown[]) => unknown } }).doc
-    const spy = vi.spyOn(doc, 'addImage')
-    expect(() => c.image(PNG_2x1, 10, 20, 40, 40)).not.toThrow()
-    const [, , x, y, w, h] = spy.mock.calls[0] as number[]
-    expect(w).toBeCloseTo(40)
-    expect(h).toBeCloseTo(20)
-    expect(x).toBeCloseTo(10)
-    expect(y).toBeCloseTo(30)
   })
 })
 

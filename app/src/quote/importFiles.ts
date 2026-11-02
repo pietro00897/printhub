@@ -2,13 +2,14 @@ import { newId } from '../domain/ids'
 import type { QuoteMaterial } from '../domain/types'
 import { readBytes, parseSlicedFile } from '../parser/parseSlicedFile'
 import type { ParsedSlice } from '../parser/types'
-import { loadModel, type ModelKind } from '../viewer/loadModel'
-import { meshVolumeCm3 } from '../viewer/meshVolume'
+import { ChunkLoadError, loadChunk } from '../platform/loadChunk'
+import type { ModelKind } from '../viewer/loadModel'
 import { densityFor, estimateFromVolume, fillPercentOf, gramsPerHourOf } from './estimate'
 import { matchFilament, type QuoteContext } from './form'
 
 export const IMPORT_ACCEPT = '.gcode,.gco,.gx,.3mf,.stl,.obj'
 
+const CHUNK_ERROR = 'Não foi possível calcular o volume. Verifique a conexão e tente de novo.'
 const READ_ERROR = 'Não consegui ler este arquivo.'
 const UNSUPPORTED = 'Este tipo de arquivo não é aceito.'
 const NO_ESTIMATE = 'Não deu para estimar — informe o peso.'
@@ -79,6 +80,8 @@ export function reestimateRow(row: ImportRow, filamentId: string, ctx: QuoteCont
 }
 
 async function readModel(row: ImportRow, kind: ModelKind, ctx: QuoteContext): Promise<ImportRow> {
+  // three só baixa aqui, na primeira importação de modelo
+  const [{ loadModel }, { meshVolumeCm3 }] = await loadChunk(() => Promise.all([import('../viewer/loadModel'), import('../viewer/meshVolume')]))
   const loaded = loadModel(kind, await readBytes(row.file))
   const volumeCm3 = meshVolumeCm3(loaded.object)
   const filamentId = defaultFilamentId(ctx)
@@ -101,8 +104,8 @@ export async function readImportFile(file: File, ctx: QuoteContext, id: string =
       return rowFromParsed(base, parsed, ctx)
     }
     return fail(UNSUPPORTED)
-  } catch {
-    return fail(READ_ERROR)
+  } catch (e) {
+    return fail(e instanceof ChunkLoadError ? CHUNK_ERROR : READ_ERROR)
   }
 }
 
