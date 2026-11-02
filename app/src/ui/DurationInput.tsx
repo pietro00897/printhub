@@ -7,11 +7,13 @@ export function DurationInput({
   value,
   onChange,
   highlight,
+  estimated,
 }: {
   label?: string
   value: string
   onChange: (text: string) => void
   highlight?: boolean
+  estimated?: boolean
 }) {
   const helpId = useId()
   const empty = value.trim() === ''
@@ -38,7 +40,7 @@ export function DurationInput({
           ? 'Também vale 37min ou 1:22'
           : invalid
             ? 'Não entendi. Use 4h20, 37min ou 1:22.'
-            : `= ${formatHours(hours as number)}`}
+            : `= ${formatHours(hours as number)}${estimated ? ' (estimado)' : ''}`}
       </p>
     </div>
   )

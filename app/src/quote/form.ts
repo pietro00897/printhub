@@ -23,6 +23,7 @@ export interface ItemForm {
   materials: QuoteMaterial[]
   unitPriceCents: number | null
   image: ItemImage | null
+  estimated: boolean
 }
 
 export interface QuoteForm {
@@ -57,6 +58,7 @@ export function emptyItem(ctx: QuoteContext): ItemForm {
     materials: [{ filamentId: activeFilaments(ctx.filaments)[0]?.id ?? '', grams: 0 }],
     unitPriceCents: null,
     image: null,
+    estimated: false,
   }
 }
 
@@ -95,6 +97,7 @@ export function formFromQuote(q: Quote): QuoteForm {
       materials: item.materials,
       unitPriceCents: item.unitPriceCents,
       image: item.image ?? null,
+      estimated: item.estimated ?? false,
     })),
     showImages: q.showImages ?? null,
     pdfStyle: q.pdfStyle ?? null,
@@ -168,7 +171,7 @@ export function applyParsedSlice(
   const missing: MissingField[] = []
   const found = form.items.find((i) => i.id === itemId)
   if (!found) return { form, missing }
-  const next = { ...found }
+  const next = { ...found, estimated: false }
 
   const model = parsed.printerModel ? normalize(parsed.printerModel) : ''
   const printer = model ? ctx.printers.find((p) => model.includes(normalize(p.name)) || normalize(p.name).includes(model)) : undefined
@@ -185,4 +188,14 @@ export function applyParsedSlice(
   else missing.push('materials')
 
   return { form: { ...form, items: form.items.map((i) => (i.id === itemId ? next : i)) }, missing }
+}
+
+/** Editar o tempo ou os gramas de um item estimado tira o selo "estimado"; trocar só o filamento não. */
+export function withEstimateCleared(item: ItemForm, patch: Partial<ItemForm>): Partial<ItemForm> {
+  if (!item.estimated || 'estimated' in patch) return patch
+  const hoursChanged = patch.hoursText !== undefined && patch.hoursText !== item.hoursText
+  const gramsChanged =
+    patch.materials !== undefined &&
+    (patch.materials.length !== item.materials.length || patch.materials.some((m, i) => m.grams !== item.materials[i].grams))
+  return hoursChanged || gramsChanged ? { ...patch, estimated: false } : patch
 }

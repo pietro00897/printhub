@@ -10,6 +10,7 @@ import { PageHeader, SectionTitle, surfaceCls } from '../ui/layout'
 import { presetOptions, printerSlicer } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
 import { AgentsSection } from './AgentsSection'
+import { DEFAULT_FILL_PERCENT, DEFAULT_GRAMS_PER_HOUR } from '../quote/estimate'
 import { PdfStylePicker } from './PdfStylePicker'
 import { LocationsSection } from './LocationsSection'
 import { PasswordSection } from './PasswordSection'
@@ -25,11 +26,17 @@ function CostForm({ initial }: { initial: CostSettings }) {
     setS({ ...s, ...patch })
     setSaved(false)
   }
+  const fill = s.estimateFillPercent ?? DEFAULT_FILL_PERCENT
+  const fillOk = Number.isInteger(fill) && fill >= 5 && fill <= 100
   return (
     <form
       className={grid}
       onSubmit={async (e) => {
         e.preventDefault()
+        if (!fillOk) {
+          document.getElementById('estimate-fill')?.focus()
+          return
+        }
         await repo.settings.save(s)
         setSaved(true)
       }}
@@ -41,6 +48,14 @@ function CostForm({ initial }: { initial: CostSettings }) {
       <MoneyInput label="Embalagem padrão" cents={s.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
       <NumberInput label="Validade do orçamento (dias)" value={s.quoteValidityDays} onChange={(quoteValidityDays) => set({ quoteValidityDays })} />
       <NumberInput label="Estoque baixo abaixo de (g)" value={s.lowStockG ?? 150} onChange={(lowStockG) => set({ lowStockG })} />
+      <NumberInput
+        id="estimate-fill"
+        label="Preenchimento efetivo da estimativa (%)"
+        value={fill}
+        onChange={(estimateFillPercent) => set({ estimateFillPercent })}
+        help="Inclui paredes e preenchimento. Calibre comparando com peças que você já fatiou."
+        error={fillOk ? undefined : 'Use um número de 5 a 100.'}
+      />
       <TextInput label="Nome no orçamento" value={s.headerName} onChange={(headerName) => set({ headerName })} />
       <TextInput label="Contato no orçamento" value={s.headerContact} onChange={(headerContact) => set({ headerContact })} />
       <div className="space-y-3 md:col-span-2">
@@ -80,13 +95,34 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
   const ai = { ...DEFAULT_PRINTER_AI, ...p.ai }
   const setAi = (patch: Partial<typeof ai>) => setP({ ...p, ai: { ...ai, ...patch } })
   const setPreset = (key: keyof SlicePresets, value: string) => setP({ ...p, slicer, slicePresets: { ...p.slicePresets, [key]: value || undefined } })
+  const speed = p.gramsPerHour ?? DEFAULT_GRAMS_PER_HOUR
+  const speedOk = speed >= 1 && speed <= 200
   return (
-    <form aria-label={`Impressora ${printer.name}`} className={card} onSubmit={(e) => { e.preventDefault(); void repo.printers.save(p) }}>
+    <form
+      aria-label={`Impressora ${printer.name}`}
+      className={card}
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!speedOk) {
+          document.getElementById(`printer-gph-${p.id}`)?.focus()
+          return
+        }
+        void repo.printers.save(p)
+      }}
+    >
       <TextInput label="Nome" value={p.name} onChange={(name) => setP({ ...p, name })} />
       <NumberInput label="Potência média (W)" value={p.powerW} onChange={(powerW) => setP({ ...p, powerW })} />
       <MoneyInput label="Valor de compra" cents={p.purchaseCents} onChange={(purchaseCents) => setP({ ...p, purchaseCents })} />
       <NumberInput label="Vida útil (h)" value={p.lifeHours} onChange={(lifeHours) => setP({ ...p, lifeHours })} />
       <MoneyInput label="Manutenção por hora" cents={p.maintenanceCentsPerHour} onChange={(maintenanceCentsPerHour) => setP({ ...p, maintenanceCentsPerHour })} />
+      <NumberInput
+        id={`printer-gph-${p.id}`}
+        label="Velocidade média (g/h)"
+        value={speed}
+        onChange={(gramsPerHour) => setP({ ...p, gramsPerHour })}
+        help="Quantos gramas ela imprime por hora, em média. Serve para estimar o tempo de .stl e .obj."
+        error={speedOk ? undefined : 'Use um número de 1 a 200.'}
+      />
       <Field label="Fatiador">
         <select className={inputCls} value={slicer} onChange={(e) => setP({ ...p, slicer: e.target.value as SlicerKind })}>
           <option value="orca">Orca Slicer</option>
