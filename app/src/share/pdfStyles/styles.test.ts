@@ -170,3 +170,24 @@ test('placa sem imagem: rodapé em cada página', () => {
   expect(c.pages).toBeGreaterThan(1)
   expect(c.texts().filter((t) => t.startsWith('Orçamento válido por'))).toHaveLength(c.pages)
 })
+
+describe('2 itens com imagem cabem em 1 página (sem espaço sobrando)', () => {
+  const two = (): PdfData => {
+    const d = samplePdfData()
+    d.items = d.items.slice(0, 2)
+    d.finalPriceCents = d.items.reduce((s, i) => s + i.subtotalCents, 0)
+    return d
+  }
+  test.each([['placa', layoutPlaca], ['claro', layoutClaro]] as const)('%s', (_n, layout) => {
+    const c = run(layout, two())
+    expect(c.pages).toBe(1)
+  })
+
+  test('vitrine: imagens de 90 mm, o 2º item não cabe mesmo na página 1', () => {
+    const c = run(layoutVitrine, two())
+    expect(c.pages).toBe(2)
+    const first = images(c)[0].args as number[]
+    // sobra na página 1 menos que um item (a imagem sozinha tem 90 mm)
+    expect(262 - (first[2] + 90 + 4 + 5.5 + 7 + 6)).toBeLessThan(90 + 4 + 5.5 + 7 + 6)
+  })
+})
