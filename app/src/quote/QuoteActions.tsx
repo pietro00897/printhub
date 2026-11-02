@@ -9,7 +9,7 @@ const SAVED_MS = 1800
 
 // As ações moram dentro da placa grafite de preço, então os botões são escuros nos dois temas.
 const secondaryCls =
-  'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-[#46505A] px-3.5 py-2.5 font-semibold text-[#EEF0EC] transition-[background-color,border-color,transform] duration-150 hover:border-[#A9B1B8] hover:bg-white/6 focus-visible:outline-[#E0B04F] active:translate-y-px disabled:opacity-45'
+  'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-graphite-line px-3.5 py-2.5 font-semibold text-graphite-ink transition-[background-color,border-color,transform] duration-150 hover:border-graphite-muted hover:bg-white/6 focus-visible:outline-orange-300 active:translate-y-px disabled:opacity-45'
 
 function SavedCheck() {
   const path = useRef<SVGPathElement>(null)
@@ -66,7 +66,7 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
         ) : (
           <button
             type="button"
-            className={`${secondaryCls} ${saved ? 'border-[#2F7D4F] text-[#9FDDB7]' : ''}`}
+            className={`${secondaryCls} ${saved ? 'border-success-strong text-graphite-ok' : ''}`}
             disabled={busy}
             onClick={run(props.onSave, () => setSaved(true))}
           >
@@ -85,9 +85,9 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
         )}
       </div>
       {!props.online && (
-        <p className="text-xs text-[#A9B1B8]">Offline: o WhatsApp vai só com o texto. PDF e link ficam para quando houver internet.</p>
+        <p className="text-xs text-graphite-muted">Offline: o WhatsApp vai só com o texto. PDF e link ficam para quando houver internet.</p>
       )}
-      {error && <p role="alert" className="text-sm text-[#F2867B]">{error}</p>}
+      {error && <p role="alert" className="text-sm text-graphite-loss">{error}</p>}
     </div>
   )
 }

@@ -98,10 +98,10 @@ export const FileIcon = (p: P) => (
 export function LayersMark({ size = 22 }: P) {
   return (
     <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden="true" className="shrink-0">
-      <rect x="5" y="3" width="12" height="3" rx="1" fill="#E0B04F" />
-      <rect x="3" y="8" width="16" height="3" rx="1" fill="#E8EBE6" />
-      <rect x="4" y="13" width="14" height="3" rx="1" fill="#A9B1B8" />
-      <rect x="1" y="18" width="20" height="2" rx="1" fill="#9C7428" />
+      <rect x="5" y="3" width="12" height="3" rx="1" fill="var(--color-orange-300)" />
+      <rect x="3" y="8" width="16" height="3" rx="1" fill="var(--color-rail-ink)" />
+      <rect x="4" y="13" width="14" height="3" rx="1" fill="var(--color-graphite-muted)" />
+      <rect x="1" y="18" width="20" height="2" rx="1" fill="var(--color-bed-top)" />
     </svg>
   )
 }

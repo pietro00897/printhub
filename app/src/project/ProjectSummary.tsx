@@ -4,12 +4,12 @@ import type { QuoteContext } from '../quote/form'
 import { Field, MoneyInput, NumberInput, inputCls } from '../ui/fields'
 import { h2Cls } from '../ui/layout'
 
-// A placa grafite é escura nos dois temas, por isso as cores internas são fixas.
+// A placa grafite é escura nos dois temas, por isso as cores internas usam os tokens fixos graphite-*.
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'profit' | 'loss' }) {
-  const color = tone === 'profit' ? 'text-[#E0B04F]' : tone === 'loss' ? 'text-[#F2867B]' : 'text-[#EEF0EC]'
+  const color = tone === 'profit' ? 'text-orange-300' : tone === 'loss' ? 'text-graphite-loss' : 'text-graphite-ink'
   return (
     <div>
-      <div className="text-[13px] text-[#A9B1B8]">{label}</div>
+      <div className="text-[13px] text-graphite-muted">{label}</div>
       <div className={`num text-xl font-[650] ${color}`} data-testid={`stat-${label}`}>{value}</div>
     </div>
   )
@@ -31,13 +31,13 @@ export function ProjectSummary(props: {
     <div className="space-y-5">
       <section
         aria-label="Resumo"
-        className="rounded-2xl border border-[#3A434C] bg-[#20262C] p-5 text-[#EEF0EC] shadow-[0_1px_2px_rgb(30_35_40/0.06),0_8px_24px_-12px_rgb(30_35_40/0.18)] dark:border-[#46505A] dark:bg-zinc-900"
+        className="rounded-2xl border border-plate-edge bg-plate p-5 text-graphite-ink shadow-plate"
       >
         {b ? (
           <>
-            <div className="text-[13px] text-[#A9B1B8]">Preço combinado</div>
+            <div className="text-[13px] text-graphite-muted">Preço combinado</div>
             <div className="num text-[44px] leading-none font-[720] md:text-[52px]" data-testid="stat-Preço combinado">{formatBRL(b.finalPriceCents)}</div>
-            <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-[#3A434C] pt-4 dark:border-[#46505A]">
+            <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-plate-edge pt-4">
               <Stat label="Custo" value={formatBRL(b.totalCostCents)} />
               <Stat label="Preço sugerido" value={formatBRL(b.suggestedPriceCents)} />
               <Stat
@@ -48,7 +48,7 @@ export function ProjectSummary(props: {
             </div>
           </>
         ) : (
-          <p role="alert" className="text-[#F2867B]">Não foi possível calcular: cadastre um canal de venda em Config e confira a comissão.</p>
+          <p role="alert" className="text-graphite-loss">Não foi possível calcular: cadastre um canal de venda em Config e confira a comissão.</p>
         )}
       </section>
 
