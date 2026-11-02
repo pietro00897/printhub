@@ -28,7 +28,7 @@ test('estados: enviando, na fila, fatiando e falha', () => {
   expect(screen.getByText(/Fatiando no PC-Oficina… 0:0\d/)).toBeInTheDocument()
   rerender(<SliceControl {...base} state={{ status: 'failed', message: 'sem Orca' }} />)
   expect(screen.getByRole('alert')).toHaveTextContent('O fatiamento falhou: sem Orca.')
-  expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Tentar de novo/ })).toBeInTheDocument()
 })
 
 test('com describedById o botão aponta para o aviso externo e não desenha o motivo', () => {
@@ -56,7 +56,7 @@ test('mesa: nao-cabe mostra o alerta com Tentar de novo e Separar em itens', asy
   const onSeparate = vi.fn()
   render(<SliceControl {...base} multi={multi} onSeparate={onSeparate} state={{ status: 'failed', message: 'nao-cabe: x' }} />)
   expect(screen.getByRole('alert')).toHaveTextContent('As 5 peças não cabem numa mesa da AD5X. Separe em itens ou escolha outra impressora.')
-  expect(screen.getByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: /^Tentar de novo/ })).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Separar em itens' }))
   expect(onSeparate).toHaveBeenCalledOnce()
 })
@@ -90,5 +90,5 @@ test('foco: falha leva a Tentar de novo', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Fatiar no agente' }))
   rerender(<SliceControl {...base} state={{ status: 'running', jobId: 'j', agentName: 'PC', since: Date.now() }} />)
   rerender(<SliceControl {...base} state={{ status: 'failed', message: 'x' }} />)
-  expect(screen.getByRole('button', { name: 'Tentar de novo' })).toHaveFocus()
+  expect(screen.getByRole('button', { name: /^Tentar de novo/ })).toHaveFocus()
 })

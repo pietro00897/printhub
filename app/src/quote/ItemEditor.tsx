@@ -82,7 +82,7 @@ export function ItemEditor({
       {item.estimated && table && (
         <details className="mt-1 text-[13px] text-zinc-500">
           <summary className="min-h-11 cursor-pointer py-2.5">Ver peças ({parts})</summary>
-          <ul className="m-0 list-none space-y-0.5 p-0 pb-2">
+          <ul className="m-0 list-none space-y-0.5 p-0 pb-2 pl-4">
             {table.parts.map((p, n) => <li key={n} className="break-words">{p.name} ×{p.copies}</li>)}
           </ul>
         </details>

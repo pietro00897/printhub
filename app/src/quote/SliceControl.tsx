@@ -123,7 +123,7 @@ export function SliceControl({
         type="button"
         className={LINK_BTN_CLS}
         disabled={!!blocker}
-        aria-label={multi && state?.status !== 'failed' ? `Fatiar a mesa de ${multi.itemName} (${pecas(multi.parts)})` : undefined}
+        aria-label={multi ? (state?.status === 'failed' ? `Tentar de novo: fatiar a mesa de ${multi.itemName}` : `Fatiar a mesa de ${multi.itemName} (${pecas(multi.parts)})`) : undefined}
         aria-describedby={blocker ? (describedById ?? blockerId) : undefined}
         onClick={start}
       >
