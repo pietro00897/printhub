@@ -14,7 +14,7 @@ export interface PrinterProfile extends Syncable {
   maintenanceCentsPerHour: number
   slicer?: SlicerKind
   slicePresets?: SlicePresets
-  /** Registros antigos não têm: use os padrões (ligada, média, 5 min). */
+  /** Registros antigos não têm: use os padrões (ligada, média, só avisar). */
   ai?: PrinterAiSettings
   /** Média de g/h para estimar o tempo pelo volume; ausente = 15. */
   gramsPerHour?: number
@@ -29,7 +29,7 @@ export interface PrinterAiSettings {
   autoPauseMin: number
 }
 
-export const DEFAULT_PRINTER_AI: PrinterAiSettings = { enabled: true, sensitivity: 'media', autoPauseMin: 5 }
+export const DEFAULT_PRINTER_AI: PrinterAiSettings = { enabled: true, sensitivity: 'media', autoPauseMin: 0 }
 
 export type SlicerKind = 'orca' | 'orca-flashforge'
 

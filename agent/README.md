@@ -89,6 +89,15 @@ Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as im
 - Sem modelo, o agente continua funcionando, e o app mostra "IA: com erro" com a dica para rodar `--download-model`.
 - As notificações saem pelo **ntfy**. O tópico é gerado no app (Config → Notificações), e o agente lê sozinho.
 
+### Autorização de pausa automática (GOAL 02)
+
+- Monitoramento e pausa são permissões distintas. Sem opções explícitas na impressora, o padrão é **só avisar**. Para permitir pausa, salve `ai.enabled: true` e `ai.autoPauseMin > 0` em Config → Impressoras. Opções positivas explicitamente persistidas continuam válidas; nenhum registro é migrado. Um bloco antigo/incompleto não concede permissão por padrão.
+- Salvar no app grava primeiro no aparelho. Offline, a alteração ainda não chegou ao agente. A revogação torna-se efetiva para o agente quando uma consulta aplica a nova configuração do Supabase. O agente consulta periodicamente (60 s) e novamente antes de cada pausa automática. O disco mantém monitoramento e notificações durante indisponibilidade, mas não autoriza sozinho uma nova pausa. Falha na consulta ou alerta não verificável impede a ação física.
+- Cada alerta fica vinculado à revisão de autorização e à impressão observada (impressora, início e arquivo). Revogação, mudança de prazo, perda de confirmação ou identidade incompatível invalida a pausa anterior, inclusive em callbacks atrasados. Reativar a opção não rearma esse alerta: resolva-o e permita um novo ciclo de detecção. Reiniciar o watcher descarta timers e esperas antigos; não recupera autorização de alertas antigos.
+- Antes do envio, são conferidos configuração explícita vigente, capacidade `pause`, estado `printing`, identidade observada, status fresco do driver e alerta confirmado `open`. Logs distinguem autorização, revogação e envio, sem incluir tokens ou credenciais. Não há fila de comandos automáticos: o watcher chama o driver diretamente. A fila de pausas manuais do app/ntfy mantém seu comportamento; mudar para só avisar não cancela pedidos manuais já confirmados pelo usuário.
+- Não existe transação atômica entre Supabase e firmware. Uma alteração remota ocorrida depois da última leitura só pode ser conhecida em consulta posterior; um comando já entregue ao driver não pode ser recolhido. A identidade disponível não é um UUID universal do firmware: um reinício do mesmo arquivo inteiramente entre observações pode ser indistinguível. Nome/início ausentes impedem pausa automática; regressão do tempo decorrido, quando informado pelo driver, também bloqueia a ação.
+- A implantação exige atualizar o agente de cada local, além do aplicativo. App atualizado com agente antigo não oferece as novas garantias. Os testes de regressão usam drivers simulados e relógio virtual; não constituem validação em equipamento físico.
+
 ## Logs
 
 - Windows: pasta `logs\` ao lado do `agent.json` (menu da bandeja → Abrir pasta de logs).
