@@ -8,7 +8,7 @@ import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
-import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, withEstimateCleared, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
+import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, reestimate, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
 import { IMPORT_ACCEPT, rowFromParsed, type ImportRow } from './importFiles'
 import { formatHours } from '../domain/duration'
@@ -140,10 +140,12 @@ export function QuickQuoteEditor({
   const updateItem = (id: string, patch: Partial<ItemForm>) => {
     // Outra impressora: o fatiamento em curso (ou o aviso dele) era da anterior.
     if (patch.printerId !== undefined && patch.printerId !== itemsRef.current.find((it) => it.id === id)?.printerId) slices.discard(id)
+    const table = tables[id]
+    const exact = table && { hours: table.exactHours, materials: table.exactMaterials }
     setForm((f) => {
       // O primeiro item a ganhar imagem religa "Mostrar imagens no PDF" (volta ao automático).
       const firstImage = !!patch.image && !f.items.some((it) => it.image)
-      return { ...f, ...(firstImage && { showImages: null }), items: f.items.map((it) => (it.id === id ? { ...it, ...withEstimateCleared(it, patch) } : it)) }
+      return { ...f, ...(firstImage && { showImages: null }), items: f.items.map((it) => (it.id === id ? { ...it, ...reestimate(it, patch, ctx, exact) } : it)) }
     })
     setMissing((m) => (m[id] ? { ...m, [id]: m[id].filter((field) => !(field in patch)) } : m))
   }
@@ -200,7 +202,12 @@ export function QuickQuoteEditor({
     const old = form.items.find((it) => it.id === itemId)
     if (!t || !old) return
     slices.discard(itemId)
-    const created = rowsToItems(t.rows, 'separate', '', ctx).map((n) => ({ ...n, printerId: old.printerId, quantity: n.quantity * old.quantity }))
+    // As horas das linhas estimadas vieram da impressora padrão; recalcula pela do conjunto.
+    const created = rowsToItems(t.rows, 'separate', '', ctx).map((n) => ({
+      ...n,
+      ...reestimate(n, { printerId: old.printerId }, ctx),
+      quantity: n.quantity * old.quantity,
+    }))
     setForm((f) => ({ ...f, items: f.items.flatMap((it) => (it.id === itemId ? created : [it])) }))
     setModelFiles(({ [itemId]: _gone, ...rest }) => ({ ...rest, ...Object.fromEntries(t.rows.filter((r) => r.kind === 'model').map((r) => [r.id, r.file])) }))
     setTables(({ [itemId]: _gone, ...rest }) => rest)
