@@ -9,7 +9,7 @@ import type { ItemForm, MissingField, QuoteContext } from './form'
 import { IMPORT_ACCEPT } from './importFiles'
 import { ItemImageField } from './ItemImageField'
 import { MaterialsEditor } from './MaterialsEditor'
-import { SliceControl } from './SliceControl'
+import { SliceControl, type SliceMulti } from './SliceControl'
 import type { SliceState } from './useSliceJobs'
 
 /**
@@ -29,7 +29,7 @@ export function ItemEditor({
   onFiles,
   shownImage,
   slice,
-  sliceHint,
+  table,
 }: {
   item: ItemForm
   index: number
@@ -45,9 +45,9 @@ export function ItemEditor({
   /** Imagem mostrada no lugar da do item (orçamento congelado: vem do snapshot). */
   shownImage?: ItemImage | null
   /** Controle "Fatiar no agente" do item estimado; ausente quando não há arquivo na memória. */
-  slice?: { state?: SliceState; blocker: string | null; onStart: () => void; onCancel: () => void } | null
-  /** Item criado de vários arquivos ("um item só"): sem fatiar, com a explicação. */
-  sliceHint?: 'kit'
+  slice?: { state?: SliceState; blocker: string | null; onStart: () => void; onCancel: () => void; onSeparate?: () => void } | null
+  /** Item criado de vários arquivos ("um item só") com modelos crus: o fatiamento é da mesa inteira. */
+  table?: { files: number; parts: { name: string; copies: number }[]; printerName: string } | null
 }) {
   const printer = (
     <div className="max-md:col-span-2">
@@ -64,14 +64,28 @@ export function ItemEditor({
     </div>
   )
   const quantity = <NumberInput label="Quantidade" value={item.quantity} onChange={(n) => onChange({ quantity: Math.max(1, Math.round(n)) })} />
-  const strip = item.estimated ? (
-    <div className="col-span-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-500">
-      <Chip tone="warn">estimado</Chip>
-      <span>Peso e tempo calculados pelo volume da malha.{sliceHint === 'kit' ? ' Para o valor exato, fatie o conjunto no fatiador.' : ''}</span>
-      {slice && (
-        <span className="md:ml-auto">
-          <SliceControl state={slice.state} blocker={slice.blocker} onStart={slice.onStart} onCancel={slice.onCancel} />
-        </span>
+  const parts = table ? table.parts.reduce((sum, p) => sum + p.copies, 0) : 0
+  const multi: SliceMulti | undefined = table ? { parts, itemName: itemDisplayName(item, index), printerName: table.printerName } : undefined
+  const showStrip = item.estimated || slice?.state?.status === 'done'
+  const strip = showStrip ? (
+    <div className="col-span-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-zinc-500">
+        {item.estimated && <Chip tone="warn">estimado</Chip>}
+        {item.estimated && <span>Peso e tempo calculados pelo volume da malha.</span>}
+        {item.estimated && table && <span>{table.files} {table.files === 1 ? 'arquivo' : 'arquivos'}, {parts} {parts === 1 ? 'peça' : 'peças'} numa mesa</span>}
+        {slice && (
+          <span className="md:ml-auto">
+            <SliceControl state={slice.state} blocker={slice.blocker} multi={multi} onStart={slice.onStart} onCancel={slice.onCancel} onSeparate={slice.onSeparate} />
+          </span>
+        )}
+      </div>
+      {item.estimated && table && (
+        <details className="mt-1 text-[13px] text-zinc-500">
+          <summary className="min-h-11 cursor-pointer py-2.5">Ver peças ({parts})</summary>
+          <ul className="m-0 list-none space-y-0.5 p-0 pb-2">
+            {table.parts.map((p, n) => <li key={n} className="break-words">{p.name} ×{p.copies}</li>)}
+          </ul>
+        </details>
       )}
     </div>
   ) : null

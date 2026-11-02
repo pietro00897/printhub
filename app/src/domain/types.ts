@@ -381,10 +381,19 @@ export interface Agent {
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
 
+/** Uma peça da mesa: arquivo no storage e quantas cópias vão juntas. */
+export interface SliceInput {
+  path: string
+  fileName: string
+  copies: number
+}
+
 export interface SlicePayload {
   slicer: SlicerKind
   inputPath: string
   fileName: string
+  /** Só no trabalho da mesa (capacidade `slice-multi:<slicer>`); inputPath/fileName repetem o primeiro. */
+  inputs?: SliceInput[]
   machine: string
   process: string
   filaments: string[]

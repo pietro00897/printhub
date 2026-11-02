@@ -37,11 +37,19 @@ test('item estimado mostra o selo, a ajuda do tempo e o Fatiar no agente', async
   expect(onStart).toHaveBeenCalledOnce()
 })
 
-test('item de vários arquivos não tem Fatiar no agente e explica', () => {
+test('item de vários arquivos: texto, peças, botão da mesa com nome acessível', async () => {
+  const onStart = vi.fn()
   const item = { ...emptyItem(ctx), name: 'Kit', hoursText: '2h', estimated: true }
-  render(<ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} sliceHint="kit" />)
-  expect(screen.queryByRole('button', { name: 'Fatiar no agente' })).toBeNull()
-  expect(screen.getByText(/Para o valor exato, fatie o conjunto no fatiador\./)).toBeInTheDocument()
+  render(
+    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null}
+      slice={{ blocker: null, onStart, onCancel: () => {} }} table={{ files: 2, parts: [{ name: 'a.stl', copies: 1 }, { name: 'b.stl', copies: 4 }], printerName: 'X' }} />,
+  )
+  expect(screen.getByText('2 arquivos, 5 peças numa mesa')).toBeInTheDocument()
+  expect(screen.getByText('Ver peças (5)')).toBeInTheDocument()
+  expect(screen.getByText('b.stl ×4')).toBeInTheDocument()
+  expect(screen.queryByText(/fatie o conjunto no fatiador/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (5 peças)' }))
+  expect(onStart).toHaveBeenCalledOnce()
 })
 
 test('item sem estimated não mostra o selo', () => {
