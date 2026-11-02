@@ -1,7 +1,8 @@
 import { supabase } from '../cloud/supabase'
-import type { Job, JobStatus, MarketPayload, SlicePayload } from '../domain/types'
+import type { Job, JobStatus, MarketPayload, SliceInput, SlicePayload } from '../domain/types'
 
 export const MAX_FILE_BYTES = 50 * 1024 * 1024
+export const MAX_SET_BYTES = 150 * 1024 * 1024
 export const POLL_MS = 5000
 const TERMINAL: JobStatus[] = ['done', 'failed', 'cancelled']
 
@@ -70,6 +71,35 @@ export async function createSliceJob(file: File, payload: Omit<SlicePayload, 'in
   if (file.size > MAX_FILE_BYTES) throw new Error('Arquivo grande demais para fatiar pela nuvem (máx. 50 MB)')
   const { id, path: inputPath } = await uploadJobFile(file)
   return insertJob({ id, kind: 'slice', requires: `slice:${payload.slicer}`, payload: { ...payload, inputPath, fileName: file.name } })
+}
+
+/** Trabalho da mesa: vários arquivos num único fatiamento (`slice-multi:<slicer>`). */
+export async function createSliceSetJob(
+  parts: { file: File; copies: number }[],
+  payload: Omit<SlicePayload, 'inputPath' | 'fileName' | 'inputs'>,
+): Promise<Job> {
+  if (!parts.length) throw new Error('Nenhuma peça para fatiar')
+  for (const p of parts) {
+    if (p.file.size > MAX_FILE_BYTES) throw new Error(`O arquivo ${p.file.name} é grande demais para fatiar pela nuvem (máx. 50 MB por arquivo)`)
+  }
+  if (parts.reduce((sum, p) => sum + p.file.size, 0) > MAX_SET_BYTES) throw new Error('Os arquivos somam mais de 150 MB; não dá para fatiar a mesa pela nuvem')
+  const { data: auth } = await supabase.auth.getSession()
+  const uid = auth.session?.user.id
+  if (!uid) throw new Error('Sem sessão ativa')
+  const id = crypto.randomUUID()
+  const inputs: SliceInput[] = []
+  for (const [n, p] of parts.entries()) {
+    const path = `${uid}/${id}/input-${n}.${storageExt(p.file.name)}`
+    const { error } = await supabase.storage.from('job-files').upload(path, p.file, { upsert: true })
+    if (error) throw new Error(error.message)
+    inputs.push({ path, fileName: p.file.name, copies: p.copies })
+  }
+  return insertJob({
+    id,
+    kind: 'slice',
+    requires: `slice-multi:${payload.slicer}`,
+    payload: { ...payload, inputs, inputPath: inputs[0].path, fileName: inputs[0].fileName },
+  })
 }
 
 export function createMarketJob(source: MarketPayload['source'], keywords: string): Promise<Job> {

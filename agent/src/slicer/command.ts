@@ -2,7 +2,8 @@ import type { SlicerKind } from '../config'
 
 export interface SlicerArgs {
   exe: string
-  input: string
+  /** Um caminho, ou vários (trabalho da mesa: o mesmo caminho repetido por cópia). */
+  input: string | string[]
   /** Caminho do JSON do perfil de impressora. */
   machine: string
   /** Caminho do JSON do perfil de processo. */
@@ -11,6 +12,8 @@ export interface SlicerArgs {
   filaments: string[]
   outDir: string
   outName: string
+  /** Trabalho da mesa: arranjo automático com rotações. */
+  table?: boolean
 }
 
 export interface SlicerCommand {
@@ -23,9 +26,10 @@ export interface SlicerCommand {
  * CLI, mas a função continua separada por `kind` porque os flags mudam entre versões.
  */
 export function slicerCommand(kind: SlicerKind, a: SlicerArgs): SlicerCommand {
-  const args = [a.input, '--load-settings', `${a.machine};${a.process}`]
+  const args = [...(Array.isArray(a.input) ? a.input : [a.input]), '--load-settings', `${a.machine};${a.process}`]
   if (a.filaments.length > 0) args.push('--load-filaments', a.filaments.join(';'))
   args.push('--slice', '0', '--export-3mf', a.outName, '--outputdir', a.outDir)
+  if (a.table) args.push('--arrange', '1', '--allow-rotations')
   switch (kind) {
     case 'orca':
     case 'orca-flashforge':

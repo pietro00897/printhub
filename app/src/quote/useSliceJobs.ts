@@ -1,16 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { hasCapability, printerSlicer } from '../agents/agentsClient'
-import { cancelJob, createSliceJob, watchJob } from '../agents/jobsClient'
+import { cancelJob, createSliceJob, createSliceSetJob, watchJob } from '../agents/jobsClient'
 import { useOnline } from '../app/useOnline'
 import type { Agent, PrinterProfile, SliceResult, SlicerKind } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 
 export type SliceState =
   | { status: 'sending' }
-  | { status: 'queued'; jobId: string }
+  | { status: 'queued'; jobId: string; since?: number }
   | { status: 'running'; jobId: string; agentName: string; since: number }
   | { status: 'done'; parsed: ParsedSlice }
   | { status: 'failed'; message: string }
+
+/** Uma peça da mesa: o arquivo e quantas cópias vão juntas. */
+export interface SlicePart {
+  file: File
+  copies: number
+}
 
 const SLICER_LABELS: Record<SlicerKind, string> = { orca: 'OrcaSlicer', 'orca-flashforge': 'Orca-Flashforge' }
 
@@ -42,9 +48,13 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
   }, [])
 
   const blocker = useCallback(
-    (printer: PrinterProfile): string | null => {
+    (printer: PrinterProfile, multi = false): string | null => {
       if (!online) return 'Fatiar precisa de internet'
       const slicer = printerSlicer(printer)
+      if (multi) {
+        if (hasCapability(agents, `slice-multi:${slicer}`)) return null
+        if (hasCapability(agents, `slice:${slicer}`)) return 'Atualize o agente para fatiar a mesa.'
+      }
       return hasCapability(agents, `slice:${slicer}`) ? null : `Nenhum agente com ${SLICER_LABELS[slicer]} visto nas últimas 24 h`
     },
     [online, agents],
@@ -69,7 +79,7 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
   }, [])
 
   const start = useCallback(
-    async (key: string, file: File, printer: PrinterProfile) => {
+    async (key: string, input: File | SlicePart[], printer: PrinterProfile) => {
       watchers.current.get(key)?.()
       watchers.current.delete(key)
       set(key, { status: 'sending' })
@@ -77,24 +87,26 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
       sending.current.add(key)
       try {
         const presets = printer.slicePresets ?? {}
-        const job = await createSliceJob(file, {
+        const payload = {
           slicer: printerSlicer(printer),
           machine: presets.machine ?? '',
           process: presets.process ?? '',
           filaments: presets.filament ? [presets.filament] : [],
           plate: 0,
-        })
+        }
+        const job = Array.isArray(input) ? await createSliceSetJob(input, payload) : await createSliceJob(input, payload)
         sending.current.delete(key)
         if (discarded.current.delete(key)) {
           void cancelJob(job.id).catch(() => {})
           return
         }
         jobIds.current.set(key, job.id)
-        set(key, { status: 'queued', jobId: job.id })
+        const since = Date.now()
+        set(key, { status: 'queued', jobId: job.id, since })
         watchers.current.set(
           key,
           watchJob(job.id, (j) => {
-            if (j.status === 'queued') set(key, { status: 'queued', jobId: j.id })
+            if (j.status === 'queued') set(key, { status: 'queued', jobId: j.id, since })
             else if (j.status === 'running') {
               const agentName = agentsRef.current.find((a) => a.id === j.agentId)?.name ?? 'agente'
               set(key, { status: 'running', jobId: j.id, agentName, since: new Date(j.claimedAt ?? j.createdAt).getTime() })
