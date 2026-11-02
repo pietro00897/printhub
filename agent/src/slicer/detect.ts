@@ -61,7 +61,7 @@ export async function detectCapabilities(config: AgentConfig, deps: DetectDeps):
       deps.log.warn(`Fatiador ${kind} não respondeu ao --help.`)
       continue
     }
-    capabilities.push(`slice:${kind}`)
+    capabilities.push(`slice:${kind}`, `slice-multi:${kind}`)
     presets[kind] = presetNames(await deps.scanProfiles(s.profilesDir))
   }
 

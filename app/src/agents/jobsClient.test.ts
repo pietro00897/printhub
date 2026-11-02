@@ -26,7 +26,7 @@ vi.mock('../cloud/supabase', () => ({
   },
 }))
 
-import { cancelJob, createMarketJob, createSliceJob, downloadUrl, getJob, storageExt, uploadJobFile, watchJob } from './jobsClient'
+import { cancelJob, createMarketJob, createSliceJob, createSliceSetJob, downloadUrl, getJob, storageExt, uploadJobFile, watchJob } from './jobsClient'
 
 const row = (patch: Record<string, unknown> = {}) => ({
   id: 'j1', kind: 'slice', status: 'queued', requires: 'slice:orca', payload: {}, result: null, error: null, agent_id: null,
@@ -173,4 +173,37 @@ test('uploadJobFile sobe em <uid>/<id>/input.<ext> e devolve id e caminho', asyn
 test('uploadJobFile propaga erro de upload', async () => {
   h.upload.mockResolvedValueOnce({ error: { message: 'cota' } })
   await expect(uploadJobFile(new Blob(['x']), 'a.gcode')).rejects.toThrow('cota')
+})
+
+test('createSliceSetJob sobe cada arquivo em input-<n> e insere um job slice-multi', async () => {
+  const parts = [
+    { file: new File(['a'], 'base.stl'), copies: 1 },
+    { file: new File(['b'], 'Suporte ção.3MF'), copies: 2 },
+  ]
+  await createSliceSetJob(parts, { slicer: 'orca', machine: 'M', process: 'P', filaments: ['F'], plate: 0 })
+  const paths = h.upload.mock.calls.map((c) => (c as unknown as [string])[0])
+  expect(paths[0]).toMatch(/^u1\/[0-9a-f-]{36}\/input-0\.stl$/)
+  expect(paths[1]).toMatch(/^u1\/[0-9a-f-]{36}\/input-1\.3mf$/)
+  const inserted = h.chain.insert.mock.calls[0][0]
+  expect(paths[0].split('/')[1]).toBe(inserted.id)
+  expect(inserted).toMatchObject({
+    kind: 'slice',
+    requires: 'slice-multi:orca',
+    payload: {
+      machine: 'M',
+      inputPath: paths[0],
+      fileName: 'base.stl',
+      inputs: [{ path: paths[0], fileName: 'base.stl', copies: 1 }, { path: paths[1], fileName: 'Suporte ção.3MF', copies: 2 }],
+    },
+  })
+})
+
+test('createSliceSetJob recusa arquivo acima de 50 MB e total acima de 150 MB sem subir nada', async () => {
+  const big = (name: string, size: number) => { const f = new File(['x'], name); Object.defineProperty(f, 'size', { value: size }); return f }
+  const payload = { slicer: 'orca' as const, machine: '', process: '', filaments: [] as string[], plate: 0 }
+  await expect(createSliceSetJob([{ file: big('a.stl', 51 * 1024 * 1024), copies: 1 }, { file: big('b.stl', 1), copies: 1 }], payload)).rejects.toThrow(/a\.stl.*50 MB/)
+  const mb = 50 * 1024 * 1024
+  await expect(createSliceSetJob([1, 2, 3, 4].map((i) => ({ file: big(`p${i}.stl`, mb), copies: 1 })), payload)).rejects.toThrow(/150 MB/)
+  expect(h.upload).not.toHaveBeenCalled()
+  expect(h.chain.insert).not.toHaveBeenCalled()
 })

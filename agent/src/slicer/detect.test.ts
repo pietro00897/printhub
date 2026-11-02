@@ -40,7 +40,7 @@ describe('detectCapabilities', () => {
   it('detecta fatiadores, mercado e presets', async () => {
     const { d, execs } = deps()
     const r = await detectCapabilities(config, d)
-    expect(r.capabilities).toEqual(['slice:orca', 'slice:orca-flashforge', 'market:amazon'])
+    expect(r.capabilities).toEqual(['slice:orca', 'slice-multi:orca', 'slice:orca-flashforge', 'slice-multi:orca-flashforge', 'market:amazon'])
     expect(r.presets.orca).toEqual({ machine: ['m-/p/orca'], process: [], filament: ['PLA'] })
     expect(execs[0]).toEqual(['/o/orca', '--help', '20000'])
   })
@@ -59,12 +59,12 @@ describe('detectCapabilities', () => {
         if (f === '/f/ff') throw new Error('timeout')
       },
     })
-    expect((await detectCapabilities(config, d)).capabilities).toEqual(['slice:orca', 'market:amazon'])
+    expect((await detectCapabilities(config, d)).capabilities).toEqual(['slice:orca', 'slice-multi:orca', 'market:amazon'])
   })
 
   it('sem navegador, sem capabilities de mercado', async () => {
     const { d, warns } = deps({ browserCheck: async () => false })
-    expect((await detectCapabilities(config, d)).capabilities).toEqual(['slice:orca', 'slice:orca-flashforge'])
+    expect((await detectCapabilities(config, d)).capabilities).toEqual(['slice:orca', 'slice-multi:orca', 'slice:orca-flashforge', 'slice-multi:orca-flashforge'])
     expect(warns.some((w) => w.includes('navegador'))).toBe(true)
   })
 

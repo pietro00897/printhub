@@ -57,6 +57,18 @@ describe('createJobLoop', () => {
     await s.loop.stop()
   })
 
+  it('trabalho da mesa é descrito como N arquivos (M peças)', async () => {
+    const inputs = [
+      { path: 'o/j1/input-0.stl', fileName: 'a.stl', copies: 2 },
+      { path: 'o/j1/input-1.stl', fileName: 'b.stl', copies: 3 },
+    ]
+    const s = setup({ claims: [job('j1', 'slice', { fileName: 'a.stl', inputs })] })
+    s.loop.start()
+    await flush()
+    expect(s.states[0].job).toBe('2 arquivos (5 peças)')
+    await s.loop.stop()
+  })
+
   it('despacha market e usa as palavras-chave como nome', async () => {
     const s = setup({ claims: [job('j1', 'market', { keywords: 'pla branco' })] })
     s.loop.start()

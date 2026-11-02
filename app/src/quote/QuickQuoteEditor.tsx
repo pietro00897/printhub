@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } 
 import { CalcError } from '../calc/calculateQuote'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { WARNING_LABELS, findWarnings } from '../calc/warnings'
-import { STATUS_LABELS, type Agent, type CalcBreakdown, type ItemBreakdown, type ItemImage, type PdfStyle, type Quote, type QuoteItemsBreakdown } from '../domain/types'
+import { STATUS_LABELS, type Agent, type CalcBreakdown, type ItemBreakdown, type ItemImage, type PdfStyle, type Quote, type QuoteItemsBreakdown, type QuoteMaterial } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
@@ -11,14 +11,23 @@ import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, withEstimateCleared, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
 import { IMPORT_ACCEPT, rowFromParsed, type ImportRow } from './importFiles'
+import { formatHours } from '../domain/duration'
 import { ItemEditor } from './ItemEditor'
 import { ItemImageField } from './ItemImageField'
 import { itemColorHex, itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
-import { applyImport, type ImportMode } from './mergeImport'
+import { applyImport, rowsToItems, type ImportMode } from './mergeImport'
 import { PricePlate } from './PricePlate'
 import { SliceControl } from './SliceControl'
 import { useSliceJobs } from './useSliceJobs'
+
+/** Conjunto de "Um item só": os modelos crus que vão juntos para a mesa e o que já veio exato das linhas fatiadas. */
+interface TableSet {
+  parts: { file: File; copies: number; name: string }[]
+  rows: ImportRow[]
+  exactHours: number
+  exactMaterials: QuoteMaterial[]
+}
 
 export interface EditorState {
   form: QuoteForm
@@ -63,7 +72,7 @@ export function QuickQuoteEditor({
   const [parseWarnings, setParseWarnings] = useState<string[]>([])
   const [importing, setImporting] = useState<File[] | null>(null)
   const [modelFiles, setModelFiles] = useState<Record<string, File>>({}) // itemId -> arquivo 3D, só na memória da tela
-  const [kitIds, setKitIds] = useState<Record<string, true>>({}) // itens criados por "um item só" (sem fatiar)
+  const [tables, setTables] = useState<Record<string, TableSet>>({}) // itemId -> conjunto de "um item só" com modelos crus, só na memória
   const [announce, setAnnounce] = useState('')
   const [drag, setDrag] = useState<number | null>(null)
   const dragDepth = useRef(0)
@@ -120,13 +129,17 @@ export function QuickQuoteEditor({
   })
   const slices = useSliceJobs(agents, (key, parsed) => {
     // Só aplica se a linha já virou item; senão o resultado fica no estado e entra exato no "Adicionar".
-    if (itemsRef.current.some((it) => it.id === key)) applyParsed(parsed, key)
+    if (!itemsRef.current.some((it) => it.id === key)) return
+    if (tables[key]) applyTable(parsed, key, tables[key])
+    else applyParsed(parsed, key)
   })
   const discardPending = () => Object.keys(slices.states).filter((k) => !form.items.some((it) => it.id === k)).forEach(slices.discard)
 
   const item = form.items[0]
   const update = (patch: Partial<Omit<QuoteForm, 'items'>>) => setForm((f) => ({ ...f, ...patch }))
   const updateItem = (id: string, patch: Partial<ItemForm>) => {
+    // Outra impressora: o fatiamento em curso (ou o aviso dele) era da anterior.
+    if (patch.printerId !== undefined && patch.printerId !== itemsRef.current.find((it) => it.id === id)?.printerId) slices.discard(id)
     setForm((f) => {
       // O primeiro item a ganhar imagem religa "Mostrar imagens no PDF" (volta ao automático).
       const firstImage = !!patch.image && !f.items.some((it) => it.image)
@@ -147,7 +160,7 @@ export function QuickQuoteEditor({
     setForm((f) => ({ ...f, items: f.items.filter((it) => it.id !== id) }))
     setMissing(({ [id]: _gone, ...rest }) => rest)
     setModelFiles(({ [id]: _gone, ...rest }) => rest)
-    setKitIds(({ [id]: _gone, ...rest }) => rest)
+    setTables(({ [id]: _gone, ...rest }) => rest)
     slices.discard(id)
   }
 
@@ -167,6 +180,32 @@ export function QuickQuoteEditor({
     const found = applyParsedSlice(blank, blank.items[0].id, parsed, ctx).missing
     setMissing((m) => ({ ...m, [itemId]: found }))
     setParseWarnings(parsed.warnings)
+  }
+
+  /** Exatos das linhas já fatiadas + o resultado da mesa. */
+  function applyTable(parsed: ParsedSlice, itemId: string, t: TableSet) {
+    const mesa = rowFromParsed(t.rows[0], parsed, ctx)
+    const grams = new Map<string, number>()
+    for (const m of [...t.exactMaterials, ...mesa.materials]) grams.set(m.filamentId, (grams.get(m.filamentId) ?? 0) + m.grams)
+    const materials = [...grams].map(([filamentId, g]) => ({ filamentId, grams: g }))
+    const patch: Partial<ItemForm> = { hoursText: formatHours(t.exactHours + mesa.hours), estimated: false }
+    if (materials.some((m) => m.grams > 0)) patch.materials = materials
+    updateItem(itemId, patch)
+    setParseWarnings(parsed.warnings)
+  }
+
+  /** "Separar em itens": o conjunto vira um item por linha, como o modo "Itens separados" da importação. */
+  function separateTable(itemId: string) {
+    const t = tables[itemId]
+    const old = form.items.find((it) => it.id === itemId)
+    if (!t || !old) return
+    slices.discard(itemId)
+    const created = rowsToItems(t.rows, 'separate', '', ctx).map((n) => ({ ...n, printerId: old.printerId, quantity: n.quantity * old.quantity }))
+    setForm((f) => ({ ...f, items: f.items.flatMap((it) => (it.id === itemId ? created : [it])) }))
+    setModelFiles(({ [itemId]: _gone, ...rest }) => ({ ...rest, ...Object.fromEntries(t.rows.filter((r) => r.kind === 'model').map((r) => [r.id, r.file])) }))
+    setTables(({ [itemId]: _gone, ...rest }) => rest)
+    setAnnounce(`Conjunto separado em ${created.length} ${created.length === 1 ? 'item' : 'itens'}.`)
+    focusItemId.current = created[0]?.id ?? null
   }
 
   const SLICED_EXT = /\.(gcode|gco|gx)$/i
@@ -201,7 +240,18 @@ export function QuickQuoteEditor({
     setForm(next)
     // Só o item de um arquivo (itens separados) guarda o arquivo 3D para "Fatiar no agente".
     if (separate) setModelFiles((m) => ({ ...m, ...Object.fromEntries(valid.filter((r) => r.kind === 'model').map((r) => [r.id, r.file])) }))
-    else if (firstItemId) setKitIds((k) => ({ ...k, [firstItemId]: true }))
+    else if (firstItemId && valid.some((r) => r.kind === 'model')) {
+      const sliced = valid.filter((r) => r.kind === 'sliced')
+      const grams = new Map<string, number>()
+      for (const r of sliced) for (const m of r.materials) grams.set(m.filamentId, (grams.get(m.filamentId) ?? 0) + m.grams * r.quantity)
+      const table: TableSet = {
+        parts: valid.filter((r) => r.kind === 'model').map((r) => ({ file: r.file, copies: r.quantity, name: r.name })),
+        rows: valid,
+        exactHours: sliced.reduce((sum, r) => sum + r.hours * r.quantity, 0),
+        exactMaterials: [...grams].map(([filamentId, g]) => ({ filamentId, grams: g })),
+      }
+      setTables((t) => ({ ...t, [firstItemId]: table }))
+    }
     setImporting(null)
     const n = separate ? valid.length : 1
     setAnnounce(n === 1 ? '1 item adicionado.' : `${n} itens adicionados.`)
@@ -209,10 +259,30 @@ export function QuickQuoteEditor({
   }
 
   const sliceFor = (it: ItemForm) => {
-    const file = modelFiles[it.id]
     const printer = ctx.printers.find((p) => p.id === it.printerId)
-    if (!it.estimated || !file || !printer) return null
-    return { state: slices.states[it.id], blocker: slices.blocker(printer), onStart: () => void slices.start(it.id, file, printer), onCancel: () => slices.cancel(it.id) }
+    const state = slices.states[it.id]
+    const table = tables[it.id]
+    const file = modelFiles[it.id]
+    if (!printer || (!table && !file)) return null
+    // Pronto: o item deixa de ser estimado, mas a mensagem do resultado continua visível.
+    if (!it.estimated) return state?.status === 'done' ? { state, blocker: null, onStart: noop, onCancel: noop } : null
+    if (table) {
+      const parts = table.parts.map(({ file, copies }) => ({ file, copies }))
+      return {
+        state,
+        blocker: slices.blocker(printer, true),
+        onStart: () => void slices.start(it.id, parts, printer),
+        onCancel: () => slices.cancel(it.id),
+        onSeparate: () => separateTable(it.id),
+      }
+    }
+    return { state, blocker: slices.blocker(printer), onStart: () => void slices.start(it.id, file, printer), onCancel: () => slices.cancel(it.id) }
+  }
+
+  const tableFor = (it: ItemForm) => {
+    const t = tables[it.id]
+    const printer = ctx.printers.find((p) => p.id === it.printerId)
+    return t && printer ? { files: t.parts.length, parts: t.parts.map(({ name, copies }) => ({ name, copies })), printerName: printer.name } : null
   }
 
   // Soltar arquivo fora da coluna (ou sobre a janela) não pode fazer o navegador abrir o arquivo e perder o orçamento.
@@ -360,7 +430,7 @@ export function QuickQuoteEditor({
                   onChange={(patch) => updateItem(item.id, patch)}
                   onRemove={null}
                   slice={sliceFor(item)}
-                  sliceHint={kitIds[item.id] ? 'kit' : undefined}
+                  table={tableFor(item)}
                 />
               )}
               <div className="max-md:col-span-2">
@@ -390,7 +460,7 @@ export function QuickQuoteEditor({
                   onFiles={(picked) => void handleFiles(picked, picked.length === 1 ? it.id : null)}
                   shownImage={shownImages[i]}
                   slice={sliceFor(it)}
-                  sliceHint={kitIds[it.id] ? 'kit' : undefined}
+                  table={tableFor(it)}
                 />
               ))}
             </div>

@@ -56,6 +56,13 @@ function message(e: unknown): string {
 
 function describeJob(job: JobRow): string {
   const p = job.payload
+  if (job.kind === 'slice' && Array.isArray(p.inputs) && p.inputs.length > 0) {
+    const pieces = (p.inputs as Array<{ copies?: unknown }>).reduce(
+      (n, i) => n + (typeof i?.copies === 'number' ? i.copies : 1),
+      0,
+    )
+    return `${p.inputs.length} arquivos (${pieces} peças)`
+  }
   const name = job.kind === 'slice' ? p.fileName : p.keywords
   return typeof name === 'string' && name !== '' ? name : job.kind
 }
