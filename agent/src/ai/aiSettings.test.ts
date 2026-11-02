@@ -17,9 +17,9 @@ function setup(printers: unknown[], settings: unknown) {
 describe('aiSettings', () => {
   it('usa os padrões antes de carregar e para impressoras sem bloco ai', async () => {
     const t = setup([{ id: 'p1', data: { name: 'Ender' } }], [])
-    expect(t.s.printer('p1')).toEqual({ name: 'p1', enabled: true, sensitivity: 'media', autoPauseMin: 5 })
+    expect(t.s.printer('p1')).toEqual({ name: 'p1', enabled: true, sensitivity: 'media', autoPauseMin: 0 })
     await t.s.refresh()
-    expect(t.s.printer('p1')).toEqual({ name: 'Ender', enabled: true, sensitivity: 'media', autoPauseMin: 5 })
+    expect(t.s.printer('p1')).toEqual({ name: 'Ender', enabled: true, sensitivity: 'media', autoPauseMin: 0 })
     expect(t.s.ntfy()).toBeNull()
   })
 
@@ -36,7 +36,7 @@ describe('aiSettings', () => {
   it('valores inválidos caem no padrão', async () => {
     const t = setup([{ id: 'p1', data: { ai: { sensitivity: 'xx', autoPauseMin: -1 } } }], [])
     await t.s.refresh()
-    expect(t.s.printer('p1')).toMatchObject({ sensitivity: 'media', autoPauseMin: 5 })
+    expect(t.s.printer('p1')).toMatchObject({ sensitivity: 'media', autoPauseMin: 0 })
   })
 
   it('erro de rede mantém o último valor; recarrega a cada 60 s', async () => {
@@ -108,7 +108,7 @@ describe('aiSettings: persistência em disco', () => {
     b.s.start()
     await vi.advanceTimersByTimeAsync(0)
     expect(b.s.known()).toBe(true)
-    expect(b.s.printer('p1')).toEqual({ name: 'Ender', enabled: false, sensitivity: 'baixa', autoPauseMin: 5 })
+    expect(b.s.printer('p1')).toEqual({ name: 'Ender', enabled: false, sensitivity: 'baixa', autoPauseMin: 0 })
     expect(b.s.ntfy()).toEqual({ server: 'https://ntfy.sh', topic: 't1' })
     b.s.stop()
   })

@@ -18,7 +18,7 @@ function setup(over: { score?: number; autoPauseMin?: number; startedAgoMs?: num
     openRows: [] as Array<{ id: string; createdAt: number }> | null,
     startedAt: Date.now() - (over.startedAgoMs ?? 5 * 60_000),
   }
-  const driver = { capabilities: (over.noPause ? ['camera'] : ['pause', 'camera']) as Capability[], snapshot: vi.fn(async () => Buffer.from('jpg')), pause: vi.fn(async () => {}) }
+  const driver = { capabilities: (over.noPause ? ['camera'] : ['pause', 'camera']) as Capability[], status: vi.fn(async () => status(t.state)), snapshot: vi.fn(async () => Buffer.from('jpg')), pause: vi.fn(async () => {}) }
   const ai: Array<{ state: string; score: number | null }> = []
   const monitor = {
     statusOf: () => status(t.state),
@@ -48,6 +48,8 @@ function setup(over: { score?: number; autoPauseMin?: number; startedAgoMs?: num
     printerId: 'p1', driver, monitor, alerts,
     settings: {
       known: () => t.known,
+      refresh: async () => true,
+      pauseAuthorization: () => t.known ? 1 : null,
       printer: () => ({ name: 'Ender', enabled: over.enabled ?? true, sensitivity: 'media' as const, autoPauseMin: over.autoPauseMin ?? 5 }),
     },
     detector: async () => ({ detect }), log, intervalMs: INTERVAL, recycleDetector: recycle,
@@ -136,12 +138,12 @@ describe('watcher', () => {
     s.w.stop()
   })
 
-  it('auto-pause sem rede: o status da nuvem é null e vale o estado local', async () => {
+  it('sem confirmação do alerta na nuvem: só avisa, não pausa', async () => {
     const s = setup()
     s.t.cloudStatus = null
     s.w.start()
     await run(5 * 60_000 + INTERVAL * 4)
-    expect(s.driver.pause).toHaveBeenCalledTimes(1)
+    expect(s.driver.pause).not.toHaveBeenCalled()
     s.w.stop()
   })
 
@@ -201,7 +203,7 @@ describe('watcher', () => {
     const s = setup()
     const w = createWatcher({
       printerId: 'p1', driver: s.driver, monitor: s.monitor, alerts: s.alerts, detector: async () => null,
-      settings: { known: () => true, printer: () => ({ name: 'Ender', enabled: true, sensitivity: 'media', autoPauseMin: 5 }) }, log: s.log, intervalMs: INTERVAL,
+      settings: { known: () => true, refresh: async () => true, pauseAuthorization: () => 1, printer: () => ({ name: 'Ender', enabled: true, sensitivity: 'media', autoPauseMin: 5 }) }, log: s.log, intervalMs: INTERVAL,
     })
     w.start()
     await run(INTERVAL * 2)
