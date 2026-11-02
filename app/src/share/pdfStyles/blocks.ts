@@ -5,6 +5,8 @@ import { COLORS, drawFooter, money, MX, PAGE_W, type PdfData, type PdfItem, vali
 /** Limite inferior do conteúdo; o rodapé começa em 276. */
 export const PAGE_BOTTOM = 262
 export const PAGE_TOP = 20
+/** Limite da faixa do total (o filete do rodapé está em 276): a faixa pode descer além de PAGE_BOTTOM. */
+export const TOTAL_BOTTOM = 271
 
 /** Há imagens a desenhar? Senão todo estilo cai na tabela do Placa. */
 export function hasItemImages(d: PdfData): boolean {
@@ -47,14 +49,14 @@ export function nextPage(doc: PdfCanvas, d: PdfData): number {
  * Se item + total não couberem, o item vai junto com o total para a página nova
  * (a menos que já seja o primeiro da página).
  */
-export function ensureSpaceKeep(doc: PdfCanvas, d: PdfData, y: number, h: number, tail: number): number {
-  if (y > PAGE_TOP && y + h + tail > PAGE_BOTTOM) return nextPage(doc, d)
+export function ensureSpaceKeep(doc: PdfCanvas, d: PdfData, y: number, h: number, tail: number, bottom = PAGE_BOTTOM): number {
+  if (y > PAGE_TOP && y + h + tail > bottom) return nextPage(doc, d)
   return ensureSpace(doc, d, y, h)
 }
 
 /** Se o bloco de altura h não couber, vai para a página seguinte. */
-export function ensureSpace(doc: PdfCanvas, d: PdfData, y: number, h: number): number {
-  return y + h > PAGE_BOTTOM ? nextPage(doc, d) : y
+export function ensureSpace(doc: PdfCanvas, d: PdfData, y: number, h: number, bottom = PAGE_BOTTOM): number {
+  return y + h > bottom ? nextPage(doc, d) : y
 }
 
 const NAME_OPTS = { size: 12, bold: true, color: COLORS.grafite }
@@ -95,10 +97,10 @@ export function drawCard(doc: PdfCanvas, it: PdfItem, y: number): number {
 }
 
 /** Cards de todos os itens com paginação; `tail` = espaço que o total exige após o último. Devolve o y final. */
-export function drawCards(doc: PdfCanvas, d: PdfData, y: number, tail = 0): number {
+export function drawCards(doc: PdfCanvas, d: PdfData, y: number, tail = 0, bottom = PAGE_BOTTOM): number {
   const last = d.items.length - 1
   for (const [i, it] of d.items.entries()) {
-    y = i === last ? ensureSpaceKeep(doc, d, y, cardHeight(doc, it), tail) : ensureSpace(doc, d, y, cardHeight(doc, it))
+    y = i === last ? ensureSpaceKeep(doc, d, y, cardHeight(doc, it), tail, bottom) : ensureSpace(doc, d, y, cardHeight(doc, it))
     y += drawCard(doc, it, y)
   }
   return y
