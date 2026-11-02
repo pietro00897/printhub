@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChunkLoadError } from '../platform/loadChunk'
 import { FileIcon, WhatsAppIcon } from '../ui/icons'
 import { buttonCls } from '../ui/fields'
 import { canAnimate, EASE_OUT, flashUntil, prefersReducedMotion } from './motion'
@@ -6,6 +7,9 @@ import { canAnimate, EASE_OUT, flashUntil, prefersReducedMotion } from './motion
 type Handler = () => Promise<void>
 
 const SAVED_MS = 1800
+const PDF_LOAD_ERROR = 'Não foi possível gerar o PDF. Verifique a conexão e tente de novo.'
+
+type Action = 'save' | 'whatsapp' | 'pdf' | 'duplicate' | 'project'
 
 // As ações moram dentro da placa grafite de preço, então os botões são escuros nos dois temas.
 const secondaryCls =
@@ -25,7 +29,8 @@ function SavedCheck() {
 }
 
 export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: Handler; onWhatsApp: Handler; onPdf: Handler; onDuplicate: Handler; project?: { label: string; onClick: Handler } }) {
-  const [busy, setBusy] = useState(false)
+  const [running, setRunning] = useState<Action | null>(null)
+  const busy = running !== null
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(() => Date.now() < flashUntil())
 
@@ -37,38 +42,39 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
     return () => clearTimeout(timer)
   }, [saved])
 
-  const run = (fn: Handler, afterOk?: () => void) => async () => {
-    setBusy(true)
+  const run = (action: Action, fn: Handler, afterOk?: () => void) => async () => {
+    setRunning(action)
     setError(null)
     try {
       await fn()
       afterOk?.()
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Algo deu errado.')
+      if (e instanceof ChunkLoadError && action === 'pdf') setError(PDF_LOAD_ERROR)
+      else setError(e instanceof Error ? e.message : 'Algo deu errado.')
     } finally {
-      setBusy(false)
+      setRunning(null)
     }
   }
 
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2.5">
-        <button type="button" className={`${buttonCls} col-span-2`} disabled={busy} onClick={run(props.onWhatsApp)}>
+        <button type="button" className={`${buttonCls} col-span-2`} disabled={busy} aria-busy={running === 'whatsapp' || undefined} onClick={run('whatsapp', props.onWhatsApp)}>
           <WhatsAppIcon />
-          Enviar WhatsApp
+          {running === 'whatsapp' ? 'Preparando envio…' : 'Enviar WhatsApp'}
         </button>
-        <button type="button" className={secondaryCls} disabled={busy || !props.online} onClick={run(props.onPdf)}>
+        <button type="button" className={secondaryCls} disabled={busy || !props.online} aria-busy={running === 'pdf' || undefined} onClick={run('pdf', props.onPdf)}>
           <FileIcon size={17} />
-          PDF
+          {running === 'pdf' ? 'Gerando PDF…' : 'PDF'}
         </button>
         {props.frozen ? (
-          <button type="button" className={secondaryCls} disabled={busy} onClick={run(props.onDuplicate)}>Duplicar</button>
+          <button type="button" className={secondaryCls} disabled={busy} onClick={run('duplicate', props.onDuplicate)}>Duplicar</button>
         ) : (
           <button
             type="button"
             className={`${secondaryCls} ${saved ? 'border-success-strong text-graphite-ok' : ''}`}
             disabled={busy}
-            onClick={run(props.onSave, () => setSaved(true))}
+            onClick={run('save', props.onSave, () => setSaved(true))}
           >
             {saved ? (
               <>
@@ -81,7 +87,7 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
           </button>
         )}
         {props.project && (
-          <button type="button" className={`${secondaryCls} col-span-2`} disabled={busy} onClick={run(props.project.onClick)}>{props.project.label}</button>
+          <button type="button" className={`${secondaryCls} col-span-2`} disabled={busy} onClick={run('project', props.project.onClick)}>{props.project.label}</button>
         )}
       </div>
       {!props.online && (

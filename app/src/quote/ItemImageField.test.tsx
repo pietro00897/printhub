@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import { calculateQuote } from '../calc/calculateQuote'
 import type { ItemImage, Quote } from '../domain/types'
+import { ChunkLoadError } from '../platform/loadChunk'
 import { emptyForm, type QuoteContext } from './form'
 import { ItemImageField } from './ItemImageField'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
@@ -68,7 +69,7 @@ describe('ItemImageField', () => {
     render(<Harness />)
     await userEvent.upload(screen.getByLabelText('Gerar do modelo'), new File(['solid'], 'peca.stl'))
     await userEvent.click(await screen.findByRole('button', { name: 'Ajustar ângulo' }))
-    await userEvent.click(screen.getByRole('button', { name: 'captura-simulada' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'captura-simulada' }))
     expect(onChange).toHaveBeenLastCalledWith({ dataUrl: 'data:image/jpeg;base64,ANGLE', source: 'model' })
   })
 
@@ -93,6 +94,15 @@ describe('ItemImageField', () => {
     await userEvent.upload(input, new File(['x'], 'f.jpg', { type: 'image/jpeg' }))
     const msg = await screen.findByText('Imagem grande demais.')
     expect(input).toHaveAttribute('aria-describedby', msg.id)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('falha ao baixar o pedaço do modelo mostra o texto de conexão', async () => {
+    mocks.imageFromModel.mockRejectedValue(new ChunkLoadError())
+    const onChange = vi.fn()
+    render(<ItemImageField image={null} colorHex="#B8862B" disabled={false} onChange={onChange} />)
+    await userEvent.upload(screen.getByLabelText('Gerar do modelo'), new File(['solid'], 'peca.stl'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível gerar a imagem. Verifique a conexão e tente de novo.')
     expect(onChange).not.toHaveBeenCalled()
   })
 

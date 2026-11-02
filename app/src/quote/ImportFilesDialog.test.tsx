@@ -20,7 +20,7 @@ const add = () => screen.getByRole('button', { name: 'Adicionar ao orçamento' }
 
 test('3 arquivos mostram 3 linhas: exato, estimado e erro', async () => {
   setup()
-  await screen.findByText('Não consegui ler este arquivo.')
+  await screen.findByText(/arquivos lidos/)
   const list = screen.getByRole('list', { name: 'Arquivos' })
   expect(within(list).getAllByRole('listitem')).toHaveLength(3)
   expect(within(list).getAllByText('estimado')).toHaveLength(1)
@@ -33,7 +33,7 @@ test('Adicionar fica desativado enquanto lê e depois ativa', async () => {
   expect(add()).toBeDisabled()
   expect(screen.getAllByText('Lendo…').length).toBeGreaterThan(0)
   expect(screen.getByRole('status')).toHaveTextContent('Lendo 0 de 3…')
-  await screen.findByText('Não consegui ler este arquivo.')
+  await screen.findByText(/arquivos lidos/)
   expect(add()).toBeEnabled()
 })
 
@@ -57,7 +57,7 @@ test('tipo não aceito vira linha de erro', async () => {
 
 test('alternar o modo mostra o Nome do item com a descrição como padrão', async () => {
   setup()
-  await screen.findByText('Não consegui ler este arquivo.')
+  await screen.findByText(/arquivos lidos/)
   expect(screen.queryByLabelText('Nome do item')).toBeNull()
   await userEvent.click(screen.getByRole('radio', { name: 'Um item só' }))
   expect(screen.getByLabelText('Nome do item')).toHaveValue('Kit')
@@ -93,7 +93,7 @@ test('remover uma linha leva o foco ao vizinho; sem linhas aparece o estado vazi
 
 test('editar nome e quantidade vai para onAdd; erro não entra', async () => {
   const { onAdd } = setup()
-  await screen.findByText('Não consegui ler este arquivo.')
+  await screen.findByText(/arquivos lidos/)
   const nome = screen.getByLabelText('Nome de peca.gcode')
   await userEvent.clear(nome)
   await userEvent.type(nome, 'Vaso')

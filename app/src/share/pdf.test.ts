@@ -14,13 +14,13 @@ const base: PdfData = {
 }
 
 async function pdfText(d: PdfData): Promise<string> {
-  const buf = await generateQuotePdf(d).arrayBuffer()
+  const buf = await (await generateQuotePdf(d)).arrayBuffer()
   return new TextDecoder('latin1').decode(buf)
 }
 
 describe('generateQuotePdf', () => {
-  test('gera um PDF', () => {
-    const blob = generateQuotePdf(base)
+  test('gera um PDF', async () => {
+    const blob = await generateQuotePdf(base)
     expect(blob.type).toBe('application/pdf')
     expect(blob.size).toBeGreaterThan(500)
   })

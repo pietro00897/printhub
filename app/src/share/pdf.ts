@@ -1,5 +1,6 @@
 import type { PdfStyle } from '../domain/types'
-import { JsPdfCanvas, type PdfCanvas } from './pdfCanvas'
+import { loadChunk } from '../platform/loadChunk'
+import type { PdfCanvas } from './pdfCanvas'
 import { hasItemImages } from './pdfStyles/blocks'
 import { layoutClaro } from './pdfStyles/claro'
 import { layoutCompacto } from './pdfStyles/compacto'
@@ -21,7 +22,9 @@ export function layoutFor(style: PdfStyle, data: PdfData): (doc: PdfCanvas, data
   return hasItemImages(data) ? LAYOUTS[style] : layoutPlaca
 }
 
-export function generateQuotePdf(data: PdfData, style: PdfStyle = 'placa'): Blob {
+/** O jsPDF só baixa aqui, no primeiro PDF. Falha de download vira ChunkLoadError. */
+export async function generateQuotePdf(data: PdfData, style: PdfStyle = 'placa'): Promise<Blob> {
+  const { JsPdfCanvas } = await loadChunk(() => import('./jsPdfCanvas'))
   const doc = new JsPdfCanvas()
   layoutFor(style, data)(doc, data)
   return doc.blob()

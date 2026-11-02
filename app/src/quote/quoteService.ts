@@ -36,7 +36,7 @@ export async function ensurePdf(q: Quote, settings: CostSettings, userId: string
   if (q.pdfUrl) return q
   const normalized = normalizeQuote(q)
   const showImages = q.snapshot?.showImages ?? showImagesOf(normalized)
-  const blob = generateQuotePdf({
+  const blob = await generateQuotePdf({
     headerName: settings.headerName,
     headerContact: settings.headerContact,
     customer: q.customer,
