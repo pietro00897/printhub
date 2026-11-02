@@ -12,6 +12,8 @@ export interface SlicerArgs {
   filaments: string[]
   outDir: string
   outName: string
+  /** Pasta de dados do Orca: o comando começa com `--datadir` (resolve o `inherits` dos perfis do usuário). */
+  dataDir?: string | null
   /** Trabalho da mesa: arranjo automático com rotações. */
   table?: boolean
 }
@@ -26,7 +28,8 @@ export interface SlicerCommand {
  * CLI, mas a função continua separada por `kind` porque os flags mudam entre versões.
  */
 export function slicerCommand(kind: SlicerKind, a: SlicerArgs): SlicerCommand {
-  const args = [...(Array.isArray(a.input) ? a.input : [a.input]), '--load-settings', `${a.machine};${a.process}`]
+  const args = a.dataDir ? ['--datadir', a.dataDir] : []
+  args.push(...(Array.isArray(a.input) ? a.input : [a.input]), '--load-settings', `${a.machine};${a.process}`)
   if (a.filaments.length > 0) args.push('--load-filaments', a.filaments.join(';'))
   args.push('--slice', '0', '--export-3mf', a.outName, '--outputdir', a.outDir)
   if (a.table) args.push('--arrange', '1', '--allow-rotations')

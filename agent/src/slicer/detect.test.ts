@@ -8,8 +8,8 @@ const config: AgentConfig = {
   supabaseUrl: 'u',
   supabaseAnonKey: 'k',
   slicers: {
-    orca: { exe: '/o/orca', profilesDir: '/p/orca' },
-    'orca-flashforge': { exe: '/f/ff', profilesDir: '/p/ff' },
+    orca: { exe: '/o/orca', profilesDir: '/p/orca', dataDir: null },
+    'orca-flashforge': { exe: '/f/ff', profilesDir: '/p/ff', dataDir: null },
   },
   market: { amazon: true, shopee: false, browser: 'chromium' },
   printers: [],
