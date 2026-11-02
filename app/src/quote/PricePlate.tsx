@@ -8,20 +8,20 @@ const numFmt = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximu
 const fmt = (cents: number) => numFmt.format(Math.round(cents) / 100)
 
 const LAYER_COLORS: Record<Exclude<LayerKey, 'filament'>, string> = {
-  energy: '#56616B',
-  wear: '#6C7882',
-  labor: '#828E98',
-  failures: '#6C7882',
-  extras: '#97A2AB',
-  fees: '#C3CAD0',
-  profit: '#E0B04F',
+  energy: 'var(--color-layer-energy)',
+  wear: 'var(--color-layer-wear)',
+  labor: 'var(--color-layer-labor)',
+  failures: 'var(--color-layer-wear)',
+  extras: 'var(--color-layer-extras)',
+  fees: 'var(--color-layer-fees)',
+  profit: 'var(--color-orange-300)',
 }
-const LOSS_COLOR = '#F2867B'
+const LOSS_COLOR = 'var(--color-graphite-loss)'
 const MIN_SHARE = 0.035
-const INK = 'text-[#EEF0EC]'
-const MUTED = 'text-[#A9B1B8]'
+const INK = 'text-graphite-ink'
+const MUTED = 'text-graphite-muted'
 const PLATE_SURFACE =
-  'border border-[#3A434C] bg-[#20262C] text-[#EEF0EC] shadow-[0_1px_2px_rgb(30_35_40/.06),0_8px_24px_-12px_rgb(30_35_40/.18)] dark:border-[#46505A] dark:bg-[#2B3238] dark:shadow-[0_1px_2px_rgb(0_0_0/.25),0_10px_30px_-14px_rgb(0_0_0/.5)]'
+  'border border-plate-edge bg-plate text-graphite-ink shadow-plate'
 
 function layerColor(l: PriceLayer, filamentColor: string): string {
   if (l.kind === 'profit' && l.cents < 0) return LOSS_COLOR
@@ -109,7 +109,7 @@ function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents:
     <label className="mt-5 grid gap-1.5">
       <span className={`text-[13px] font-medium ${MUTED}`}>Preço final</span>
       <input
-        className={`min-h-[42px] w-full rounded-lg border border-[#3A434C] bg-white/5 px-3 py-2 text-xl font-semibold tabular-nums transition-[border-color,box-shadow] duration-150 outline-none [font-stretch:80%] hover:border-[#A9B1B8] focus:border-[#E0B04F] focus:ring-[3px] focus:ring-[#E0B04F]/30 dark:border-[#46505A] ${INK}`}
+        className={`min-h-[42px] w-full rounded-lg border border-plate-edge bg-white/5 px-3 py-2 text-xl font-semibold tabular-nums transition-[border-color,box-shadow] duration-150 outline-none [font-stretch:80%] hover:border-graphite-muted focus:border-orange-300 focus:ring-[3px] focus:ring-orange-300/30 ${INK}`}
         inputMode="decimal"
         value={text}
         onChange={(e) => {
@@ -144,7 +144,7 @@ export function PricePlate(props: {
 }) {
   const b = props.breakdown
   const layers = priceLayers(b, { quantity: props.quantity, extrasCents: props.extrasCents })
-  const filamentColor = props.filamentColor && /^#[0-9a-f]{3,8}$/i.test(props.filamentColor) ? props.filamentColor : '#E8EBE6'
+  const filamentColor = props.filamentColor && /^#[0-9a-f]{3,8}$/i.test(props.filamentColor) ? props.filamentColor : 'var(--color-rail-ink)'
   const max = Math.max(...layers.map((l) => Math.abs(l.cents)), 1)
   const loss = b.profitCents < 0
 
@@ -196,9 +196,9 @@ export function PricePlate(props: {
         <p className="sr-only" aria-live="polite">{`Preço ${formatBRL(b.finalPriceCents)}`}</p>
         <p className={`mt-2 text-sm ${MUTED}`}>
           {loss ? (
-            <>Prejuízo de <b className="num font-[650] text-[#F2867B]">R$ {fmt(-b.profitCents)}</b> com esse preço</>
+            <>Prejuízo de <b className="num font-[650] text-graphite-loss">R$ {fmt(-b.profitCents)}</b> com esse preço</>
           ) : (
-            <>Lucro de <b className="num font-[650] text-[#E0B04F]">R$ {fmt(b.profitCents)}</b>, {Math.round(b.effectiveMarginPct)}% sobre o custo</>
+            <>Lucro de <b className="num font-[650] text-orange-300">R$ {fmt(b.profitCents)}</b>, {Math.round(b.effectiveMarginPct)}% sobre o custo</>
           )}
         </p>
 
@@ -206,7 +206,7 @@ export function PricePlate(props: {
           {layers.map((l) => {
             const isLoss = l.kind === 'profit' && l.cents < 0
             const share = isLoss ? MIN_SHARE : Math.max(Math.abs(l.cents) / max, MIN_SHARE)
-            const metaColor = l.kind === 'profit' ? (isLoss ? 'text-[#F2867B]' : 'text-[#E0B04F]') : null
+            const metaColor = l.kind === 'profit' ? (isLoss ? 'text-graphite-loss' : 'text-orange-300') : null
             return (
               <li key={l.key} className="grid h-[26px] grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                 <div className="relative h-full">
@@ -220,7 +220,7 @@ export function PricePlate(props: {
                       backgroundImage: l.key === 'failures' ? 'repeating-linear-gradient(135deg, rgb(255 255 255 / .22) 0 3px, transparent 3px 7px)' : undefined,
                     }}
                   />
-                  <span data-nozzle="" aria-hidden="true" className="absolute -top-[3px] -bottom-[3px] left-0 w-[3px] rounded-[2px] bg-[#FFF6DE] opacity-0" />
+                  <span data-nozzle="" aria-hidden="true" className="absolute -top-[3px] -bottom-[3px] left-0 w-[3px] rounded-[2px] bg-nozzle opacity-0" />
                 </div>
                 <div data-meta="" className="flex min-w-[154px] justify-between gap-2.5 text-[13.5px]">
                   <span className={metaColor ?? MUTED}>{l.label}</span>
@@ -236,7 +236,7 @@ export function PricePlate(props: {
         <div
           aria-hidden="true"
           className="mt-[3px] h-2 rounded-[3px]"
-          style={{ background: 'radial-gradient(circle at 20% 40%, rgb(255 255 255 / .18) .6px, transparent 1.2px) 0 0 / 5px 4px, linear-gradient(#9C7428, #7D5C1E)' }}
+          style={{ background: 'radial-gradient(circle at 20% 40%, rgb(255 255 255 / .18) .6px, transparent 1.2px) 0 0 / 5px 4px, linear-gradient(var(--color-bed-top), var(--color-bed-bottom))' }}
         />
         <div className={`mt-1.5 flex justify-between gap-3 text-[12.5px] ${MUTED}`}>
           <span>
@@ -248,9 +248,9 @@ export function PricePlate(props: {
         </div>
 
         {multi && (
-          <ul aria-label="Itens" className="mt-4 list-none border-t border-[#46505A] p-0">
+          <ul aria-label="Itens" className="mt-4 list-none border-t border-graphite-line p-0">
             {props.items.map((it, i) => (
-              <li key={i} className="flex items-baseline justify-between gap-3 border-b border-[#46505A] py-2 text-[13.5px]">
+              <li key={i} className="flex items-baseline justify-between gap-3 border-b border-graphite-line py-2 text-[13.5px]">
                 <span className={`min-w-0 truncate ${MUTED}`}>
                   <span className={`num ${INK}`}>{it.quantity}×</span> {it.name}
                 </span>
@@ -269,7 +269,7 @@ export function PricePlate(props: {
           <>
             <PlateMoneyField cents={b.finalPriceCents} onChange={props.onFinalPrice} />
             {props.overridden && (
-              <button type="button" className="mt-1.5 rounded py-0.5 text-[13.5px] font-semibold text-[#E0B04F] hover:underline focus-visible:outline-[#E0B04F]" onClick={props.onResetFinal}>
+              <button type="button" className="mt-1.5 rounded py-0.5 text-[13.5px] font-semibold text-orange-300 hover:underline focus-visible:outline-orange-300" onClick={props.onResetFinal}>
                 Voltar ao preço sugerido
               </button>
             )}
@@ -297,7 +297,7 @@ export function PricePlate(props: {
         </span>
         <button
           type="button"
-          className="rounded px-1 py-1.5 font-semibold text-[#E0B04F] focus-visible:outline-[#E0B04F]"
+          className="rounded px-1 py-1.5 font-semibold text-orange-300 focus-visible:outline-orange-300"
           onClick={() => plateRef.current?.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' })}
         >
           Ver detalhes

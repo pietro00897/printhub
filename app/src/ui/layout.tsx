@@ -75,7 +75,7 @@ export function WeightBar({ pct, color, low, label }: { pct: number; color: stri
     >
       {clamped > 0 && <div
         className="h-full rounded-full shadow-[0_0_0_1px_rgb(0_0_0/0.35)] dark:shadow-[0_0_0_1px_rgb(255_255_255/0.4)]"
-        style={{ width: `${clamped}%`, background: low ? '#B42318' : color }}
+        style={{ width: `${clamped}%`, background: low ? 'var(--color-danger)' : color }}
       />}
     </div>
   )

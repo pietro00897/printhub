@@ -15,9 +15,9 @@ const LINKS: { to: string; label: string; short?: string; end: boolean; Icon: Co
 ]
 
 const DOT: Record<SyncStatus, string> = {
-  idle: 'bg-[#2f7d4f] dark:bg-[#7bc79a]',
+  idle: 'bg-success',
   syncing: 'animate-pulse bg-orange-600 dark:bg-orange-300',
-  error: 'bg-[#b42318] dark:bg-[#f2867b]',
+  error: 'bg-danger',
   offline: 'bg-zinc-400',
 }
 
@@ -62,7 +62,7 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
     <div className="min-h-dvh bg-zinc-50 text-zinc-900 md:flex dark:bg-zinc-950 dark:text-zinc-100">
       <nav
         aria-label="Principal"
-        className="fixed inset-x-0 bottom-0 z-10 flex bg-[#20262c] pb-[env(safe-area-inset-bottom)] text-[#e8ebe6] md:sticky md:inset-x-auto md:top-0 md:h-dvh md:w-54 md:shrink-0 md:flex-col md:px-3 md:pt-5 md:pb-4 dark:bg-[#191d22]"
+        className="fixed inset-x-0 bottom-0 z-10 flex bg-rail pb-[env(safe-area-inset-bottom)] text-rail-ink md:sticky md:inset-x-auto md:top-0 md:h-dvh md:w-54 md:shrink-0 md:flex-col md:px-3 md:pt-5 md:pb-4"
       >
         <div className="hidden items-center gap-2.5 px-2.5 pb-[22px] text-lg font-bold tracking-tight [font-stretch:118%] md:flex">
           <LayersMark />
@@ -82,7 +82,7 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
                 end={l.end}
                 aria-label={l.short ? l.label : undefined}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-[3px] px-0.5 pt-[9px] pb-2 text-[11px] whitespace-nowrap transition-colors hover:text-[#e8ebe6] md:flex-row md:justify-start md:gap-3 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-[#e8ebe6] md:bg-white/6' : 'text-[#a9b1b8]'}`
+                  `flex flex-col items-center justify-center gap-[3px] px-0.5 pt-[9px] pb-2 text-[11px] whitespace-nowrap transition-colors hover:text-rail-ink md:flex-row md:justify-start md:gap-3 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-rail-ink md:bg-white/6' : 'text-graphite-muted'}`
                 }
               >
                 <l.Icon />
@@ -107,7 +107,7 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
           ))}
         </ul>
         {syncLabel && (
-          <span role="status" className="mt-auto hidden items-center gap-2 p-2.5 text-[13px] text-[#a9b1b8] md:flex">
+          <span role="status" className="mt-auto hidden items-center gap-2 p-2.5 text-[13px] text-graphite-muted md:flex">
             <span aria-hidden="true" className={`size-2 rounded-full transition-colors ${DOT[syncStatus]}`} />
             {syncLabel}
           </span>

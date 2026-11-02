@@ -31,6 +31,38 @@
   --color-orange-800: #6e4e12;
   --color-orange-900: #543c0f;
   --color-orange-950: #33240a;
+
+  /* temas: o valor vem de :root / media escura */
+  --color-plate: var(--plate);
+  --color-plate-edge: var(--plate-edge);
+  --shadow-plate: var(--shadow-plate-value);
+  --color-rail: var(--rail);
+  --color-success: var(--success);
+  --color-notice: var(--notice);
+  --color-notice-ink: var(--notice-ink);
+}
+
+/* fixos (iguais nos dois temas); static porque alguns só entram via var() em style/SVG */
+@theme static {
+  --color-graphite: #20262c;
+  --color-graphite-deep: #191d22;
+  --color-graphite-ink: #eef0ec;
+  --color-rail-ink: #e8ebe6;
+  --color-graphite-muted: #a9b1b8;
+  --color-graphite-line: #46505a;
+  --color-graphite-loss: #f2867b;
+  --color-graphite-ok: #9fddb7;
+  --color-success-strong: #2f7d4f;
+  --color-nozzle: #fff6de;
+  --color-bed-top: #9c7428;
+  --color-bed-bottom: #7d5c1e;
+  --color-accent-hover: #e8be62;
+  --color-layer-energy: #56616b;
+  --color-layer-wear: #6c7882;
+  --color-layer-labor: #828e98;
+  --color-layer-extras: #97a2ab;
+  --color-layer-fees: #c3cad0;
+  --color-danger: var(--danger);
 }
 
 @utility num {
@@ -44,11 +76,27 @@
     --muted: #59616a;
     --pei: #b8862b;
     --line-strong: #a9b0aa;
+    --plate: #20262c;
+    --plate-edge: #3a434c;
+    --shadow-plate-value: 0 1px 2px rgb(30 35 40 / 0.06), 0 8px 24px -12px rgb(30 35 40 / 0.18);
+    --rail: #20262c;
+    --danger: #b42318;
+    --success: #2f7d4f;
+    --notice: #fbf1d9;
+    --notice-ink: #6b4e0e;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --muted: #a3abb3;
       --line-strong: #56606a;
+      --plate: #2b3238;
+      --plate-edge: #46505a;
+      --shadow-plate-value: 0 1px 2px rgb(0 0 0 / 0.25), 0 10px 30px -14px rgb(0 0 0 / 0.5);
+      --rail: #191d22;
+      --danger: #f2867b;
+      --success: #7bc79a;
+      --notice: #3a3220;
+      --notice-ink: #ebcb80;
     }
   }
   html {
@@ -78,7 +126,7 @@
     color: inherit;
   }
   :focus-visible {
-    outline: 2px solid #b8862b;
+    outline: 2px solid var(--pei);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
