@@ -35,4 +35,21 @@ describe('slicerCommand', () => {
   it('omite --load-filaments sem filamentos', () => {
     expect(slicerCommand('orca', { ...a, filaments: [] }).args).not.toContain('--load-filaments')
   })
+
+  it('mesa: repete os caminhos como posicionais e acrescenta os flags da mesa', () => {
+    const cmd = slicerCommand('orca', { ...a, input: ['/t/0-a.stl', '/t/0-a.stl', '/t/1-b.stl'], table: true })
+    expect(cmd.args).toEqual([
+      '/t/0-a.stl', '/t/0-a.stl', '/t/1-b.stl',
+      '--load-settings', '/p/machine/n4.json;/p/process/020.json',
+      '--load-filaments', '/p/filament/pla.json;/p/filament/petg.json',
+      '--slice', '0',
+      '--export-3mf', 'peca.gcode.3mf',
+      '--outputdir', '/tmp/out',
+      '--arrange', '1', '--allow-rotations',
+    ])
+  })
+
+  it('sem table, nada de flags da mesa', () => {
+    expect(slicerCommand('orca', a).args).not.toContain('--arrange')
+  })
 })
