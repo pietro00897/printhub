@@ -22,7 +22,7 @@ const config: AgentConfig = {
   locationId: null,
   supabaseUrl: 'u',
   supabaseAnonKey: 'k',
-  slicers: { orca: { exe: '/o/orca', profilesDir: '/p' } },
+  slicers: { orca: { exe: '/o/orca', profilesDir: '/p', dataDir: null } },
   market: { amazon: false, shopee: false, browser: 'chromium' },
   printers: [],
   ai: { enabled: true, intervalS: 15, modelPath: null, modelUrl: 'u', modelSha256: 'h', threads: 2 },
@@ -128,6 +128,13 @@ describe('handleSlice', () => {
     const r = await handleSlice(job, deps)
     expect(r.outputName).toBe('peca.gcode')
     expect(r.outputPath).toBe('user1/job1/output.gcode')
+  })
+
+  it('passa o dataDir da config ao fatiador (--datadir primeiro)', async () => {
+    const { deps, runs } = setup()
+    const withDir = { ...config, slicers: { orca: { ...config.slicers.orca!, dataDir: '/orca-data' } } }
+    await handleSlice(job, { ...deps, config: withDir })
+    expect((runs[0].cmd as { args: string[] }).args.slice(0, 2)).toEqual(['--datadir', '/orca-data'])
   })
 
   it('usa payload.fileName (com extensão) no arquivo local, mesmo com chave de storage opaca', async () => {

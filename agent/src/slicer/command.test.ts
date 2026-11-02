@@ -26,6 +26,12 @@ describe('slicerCommand', () => {
     })
   })
 
+  it('com dataDir, o comando começa com --datadir', () => {
+    const { args } = slicerCommand('orca', { ...a, dataDir: '/home/x/OrcaSlicer' })
+    expect(args.slice(0, 3)).toEqual(['--datadir', '/home/x/OrcaSlicer', '/tmp/peca.stl'])
+    expect(slicerCommand('orca', { ...a, dataDir: null }).args[0]).toBe('/tmp/peca.stl')
+  })
+
   it('o Orca-Flashforge usa a mesma sintaxe com o próprio executável', () => {
     const cmd = slicerCommand('orca-flashforge', { ...a, exe: '/opt/ff' })
     expect(cmd.file).toBe('/opt/ff')
