@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import net from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createCloud, type Cloud } from './cloud'
@@ -22,6 +24,8 @@ import { createDetectDeps, detectCapabilities, type Detected } from './slicer/de
 
 export interface CliArgs {
   headless: boolean
+  /** Relança o agente sem janela de console e sai. */
+  detach: boolean
   login: boolean
   downloadModel: boolean
   configPath: string
@@ -32,10 +36,11 @@ export function defaultConfigPath(platform: string = process.platform, execDir: 
 }
 
 export function parseArgs(argv: string[], platform: string = process.platform, execDir: string = process.cwd()): CliArgs {
-  const args: CliArgs = { headless: false, login: false, downloadModel: false, configPath: defaultConfigPath(platform, execDir) }
+  const args: CliArgs = { headless: false, detach: false, login: false, downloadModel: false, configPath: defaultConfigPath(platform, execDir) }
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]
     if (a === '--headless') args.headless = true
+    else if (a === '--detach') args.detach = true
     else if (a === '--login') args.login = true
     else if (a === '--download-model') args.downloadModel = true
     else if (a === '--config') {
@@ -178,6 +183,99 @@ export function createBrowserLogin(deps: BrowserLoginDeps): () => Promise<void> 
   }
 }
 
+export interface DetachDeps {
+  spawn: typeof spawn
+  execPath: string
+  script: string
+  /** Argumentos do processo atual (com `--detach`). */
+  args: string[]
+  cwd: string
+  /** Quanto observar o filho antes de soltá-lo. */
+  waitMs?: number
+  write?: (msg: string) => void
+}
+
+/**
+ * Relança o agente escondido (sem janela de console). Se o filho morrer com erro logo no início,
+ * mostra o que ele escreveu no stderr e devolve 1; senão solta o filho e devolve 0.
+ */
+export function detachAgent(deps: DetachDeps): Promise<number> {
+  const write = deps.write ?? ((m: string) => void process.stderr.write(m))
+  const child = deps.spawn(deps.execPath, [deps.script, ...deps.args.filter((a) => a !== '--detach')], {
+    detached: true,
+    windowsHide: true,
+    stdio: ['ignore', 'ignore', 'pipe'],
+    cwd: deps.cwd,
+  })
+  const chunks: Buffer[] = []
+  child.stderr?.on('data', (d: Buffer) => chunks.push(Buffer.from(d)))
+  return new Promise<number>((resolvePromise) => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const done = (code: number): void => {
+      clearTimeout(timer)
+      resolvePromise(code)
+    }
+    child.once('error', (e: Error) => {
+      write(`Não consegui iniciar o agente: ${e.message}\n`)
+      done(1)
+    })
+    child.once('exit', (code: number | null) => {
+      if (code === 0) return done(0)
+      const err = Buffer.concat(chunks).toString('utf8').trim()
+      write(`${err || `O agente fechou logo ao iniciar (código ${code ?? '?'}).`}\n`)
+      done(1)
+    })
+    timer = setTimeout(() => {
+      child.stderr?.destroy()
+      child.unref()
+      done(0)
+    }, deps.waitMs ?? 5000)
+  })
+}
+
+export interface Instance {
+  acquired: boolean
+  release(): void
+  /** Erro que impediu de criar a trava (o agente sobe mesmo assim). */
+  error?: Error
+}
+
+/** Nome do named pipe da trava: um por pasta base, para duas instalações não se bloquearem. */
+export function instancePipeName(baseDir: string): string {
+  const hash = createHash('sha1').update(resolve(baseDir).toLowerCase()).digest('hex').slice(0, 12)
+  return String.raw`\\.\pipe\printhub-agent-${hash}`
+}
+
+/** Abre um servidor `net` no nome dado (rejeita com o erro do `listen`). */
+export function listenOn(name: string): Promise<net.Server> {
+  return new Promise((resolvePromise, reject) => {
+    const server = net.createServer()
+    server.once('error', reject)
+    server.listen(name, () => {
+      server.removeListener('error', reject)
+      resolvePromise(server)
+    })
+  })
+}
+
+/**
+ * Uma instância só: segura um named pipe enquanto o processo viver (o sistema o solta quando ele morre,
+ * mesmo em kill forçado ou queda de energia). `EADDRINUSE` = já está rodando; outro erro segue sem trava.
+ */
+export async function acquireInstance(
+  name: string,
+  listen: (name: string) => Promise<net.Server> = listenOn,
+): Promise<Instance> {
+  try {
+    const server = await listen(name)
+    server.unref()
+    return { acquired: true, release: () => void server.close() }
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EADDRINUSE') return { acquired: false, release() {} }
+    return { acquired: true, release() {}, error: e instanceof Error ? e : new Error(String(e)) }
+  }
+}
+
 function readVersion(): string {
   try {
     // No pacote, o package.json fica ao lado do agent.mjs; no código-fonte, um nível acima.
@@ -229,12 +327,31 @@ function openBrowser(url: string): void {
   child.unref()
 }
 
+/** Pasta base do agente: ao lado do agent.json no Windows; StateDirectory no Pi. */
+function baseDirFor(configPath: string): string {
+  return process.env.STATE_DIRECTORY?.split(':')[0] || dirname(configPath)
+}
+
 async function main(): Promise<void> {
   installDomShim()
+  // Relançado com --detach, o stderr é um pipe que o lançador fecha depois de 5 s: escrever nele
+  // daria EPIPE e derrubaria o agente. O que importa já vai para o log.
+  for (const s of [process.stdout, process.stderr]) s.on('error', () => {})
   const args = parseArgs(process.argv.slice(2))
+  if (args.detach) {
+    process.exit(
+      await detachAgent({
+        spawn,
+        execPath: process.execPath,
+        script: process.argv[1],
+        args: process.argv.slice(2),
+        cwd: process.cwd(),
+      }),
+    )
+  }
   const config = await loadConfig(args.configPath)
   // No Windows tudo fica ao lado do agent.json; no Pi (systemd) o estado vai para o StateDirectory.
-  const baseDir = process.env.STATE_DIRECTORY?.split(':')[0] || dirname(args.configPath)
+  const baseDir = baseDirFor(args.configPath)
   const logDir = join(baseDir, 'logs')
   const log = createLogger(logDir)
   pruneLogs(logDir)
@@ -245,6 +362,14 @@ async function main(): Promise<void> {
     log.info('Modelo baixado e conferido.')
     process.exit(0)
   }
+  // Uma instância só no Windows (escondido, é fácil abrir duas). --login funciona com o agente aberto.
+  const instance =
+    args.login || args.headless || process.platform !== 'win32' ? null : await acquireInstance(instancePipeName(baseDir))
+  if (instance && !instance.acquired) {
+    console.log('O agente já está rodando (ícone na bandeja).')
+    process.exit(0)
+  }
+  if (instance?.error) log.warn(`Não consegui criar a trava de instância única: ${instance.error.message}`)
   log.info(`Agente "${config.name}" iniciado${args.headless ? ' (sem interface)' : ''}.`)
 
   const storage = createSessionStorage(join(baseDir, 'session.json'))
@@ -284,6 +409,7 @@ async function main(): Promise<void> {
   let tray: Tray | null = null
   const shutdown = (): void => {
     log.info('Encerrando o agente.')
+    instance?.release()
     void (tray?.close() ?? Promise.resolve())
       .catch(() => {})
       .then(() => started.printers?.stop())
@@ -324,7 +450,21 @@ async function main(): Promise<void> {
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   main().catch((e: unknown) => {
-    console.error(e instanceof Error ? e.message : String(e))
+    const msg = e instanceof Error ? e.message : String(e)
+    console.error(msg)
+    // Com a janela escondida ninguém vê o console: guarda o erro em logs/.
+    try {
+      const configPath = (() => {
+        try {
+          return parseArgs(process.argv.slice(2)).configPath
+        } catch {
+          return defaultConfigPath()
+        }
+      })()
+      createLogger(join(baseDirFor(configPath), 'logs'), undefined, () => {}).error(`Erro fatal: ${msg}`)
+    } catch {
+      // sem onde gravar
+    }
     process.exit(1)
   })
 }

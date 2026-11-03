@@ -22,10 +22,12 @@ describe('startup', () => {
     )
   })
 
-  it('o .cmd entra na pasta do agente e inicia minimizado', () => {
+  it('o .cmd entra na pasta do agente e inicia sem janela (--detach)', () => {
     const c = startupCmdContent(deps.nodeExe, deps.agentScript)
     expect(c).toContain('cd /d "C:\\PH"')
-    expect(c).toContain('start "PrintHub Agente" /min "C:\\PH\\node.exe" "C:\\PH\\agent.mjs"')
+    expect(c).toContain('"C:\\PH\\node.exe" "C:\\PH\\agent.mjs" --detach')
+    expect(c).not.toMatch(/start .*\/min/)
+    expect(c).not.toContain('pause')
     expect(c).toContain('\r\n')
   })
 

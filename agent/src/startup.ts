@@ -31,10 +31,10 @@ export function startupDir(appData: string): string {
   return win32.join(appData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup')
 }
 
-/** Conteúdo do `.cmd` de inicialização: roda o node + agent.mjs minimizado, a partir da pasta do agente. */
+/** Conteúdo do `.cmd` de inicialização: roda o agente sem janela (`--detach`), a partir da pasta do agente. Erros vão para o log. */
 export function startupCmdContent(nodeExe: string, agentScript: string): string {
   const dir = win32.dirname(agentScript)
-  return ['@echo off', `cd /d "${dir}"`, `start "PrintHub Agente" /min "${nodeExe}" "${agentScript}"`, ''].join('\r\n')
+  return ['@echo off', `cd /d "${dir}"`, `"${nodeExe}" "${agentScript}" --detach`, ''].join('\r\n')
 }
 
 export interface StartupDeps {
