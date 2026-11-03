@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import { newId } from '../domain/ids'
@@ -76,12 +76,12 @@ const PRESET_FIELDS: { key: keyof SlicePresets; label: string }[] = [
   { key: 'filament', label: 'Perfil de filamento' },
 ]
 
-function PresetField({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
-  if (options.length === 0) return <TextInput label={label} value={value} onChange={onChange} />
+function PresetField({ id, label, value, options, onChange }: { id: string; label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+  if (options.length === 0) return <TextInput id={id} label={label} value={value} onChange={onChange} />
   const list = value && !options.includes(value) ? [value, ...options] : options
   return (
     <Field label={label}>
-      <select className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
+      <select id={id} className={inputCls} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">Nenhum</option>
         {list.map((o) => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -89,9 +89,34 @@ function PresetField({ label, value, options, onChange }: { label: string; value
   )
 }
 
+/** Impressora pedida pelo link de aviso: `#/config?impressora={id}` (HashRouter). */
+function wantedPrinterId(): string | null {
+  const hash = window.location.hash
+  const q = hash.indexOf('?')
+  return q < 0 ? null : new URLSearchParams(hash.slice(q + 1)).get('impressora')
+}
+
+const presetFieldId = (printerId: string, key: keyof SlicePresets) => `printer-${printerId}-preset-${key}`
+
 function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agent[] }) {
   const [p, setP] = useState(printer)
   const slicer = printerSlicer(p)
+  const formRef = useRef<HTMLFormElement>(null)
+  const wanted = useRef(wantedPrinterId() === printer.id)
+  const optionsKey = `${presetOptions(agents, slicer, 'machine').length > 0}-${presetOptions(agents, slicer, 'process').length > 0}`
+  // Vindo do aviso de perfis: rola até a impressora e foca o primeiro perfil vazio. Se a lista de
+  // perfis do agente chegar depois e trocar o campo, devolve o foco só quando ele se perdeu.
+  useEffect(() => {
+    if (!wanted.current) return
+    const form = formRef.current
+    if (!form) return
+    const active = document.activeElement
+    if (active && active !== document.body && form.contains(active)) return
+    form.scrollIntoView?.({ block: 'start' })
+    const key: keyof SlicePresets = !p.slicePresets?.machine ? 'machine' : 'process'
+    document.getElementById(presetFieldId(p.id, key))?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsKey])
   const ai = { ...DEFAULT_PRINTER_AI, ...p.ai }
   const setAi = (patch: Partial<typeof ai>) => setP({ ...p, ai: { ...ai, ...patch } })
   const setPreset = (key: keyof SlicePresets, value: string) => setP({ ...p, slicer, slicePresets: { ...p.slicePresets, [key]: value || undefined } })
@@ -99,6 +124,8 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
   const speedOk = speed >= 1 && speed <= 200
   return (
     <form
+      ref={formRef}
+      id={`printer-${printer.id}`}
       aria-label={`Impressora ${printer.name}`}
       className={card}
       onSubmit={(e) => {
@@ -130,7 +157,7 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
         </select>
       </Field>
       {PRESET_FIELDS.map(({ key, label }) => (
-        <PresetField key={key} label={label} value={p.slicePresets?.[key] ?? ''} options={presetOptions(agents, slicer, key)} onChange={(v) => setPreset(key, v)} />
+        <PresetField key={key} id={presetFieldId(p.id, key)} label={label} value={p.slicePresets?.[key] ?? ''} options={presetOptions(agents, slicer, key)} onChange={(v) => setPreset(key, v)} />
       ))}
       <label className="flex items-center gap-2 text-sm md:col-span-2">
         <input type="checkbox" checked={ai.enabled} onChange={(e) => setAi({ enabled: e.target.checked })} />

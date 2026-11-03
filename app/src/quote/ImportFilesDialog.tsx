@@ -9,15 +9,19 @@ import { Chip, EmptyState, errorCls, h2Cls, Swatch } from '../ui/layout'
 import type { QuoteContext } from './form'
 import { IMPORT_ACCEPT, importSummary, readImportFile, reestimateRow, type ImportRow } from './importFiles'
 import type { ImportMode } from './mergeImport'
+import { ConfigLink } from './SliceControl'
+import type { BlockerLink } from './useSliceJobs'
 
 interface Entry { id: string; file: File; row: ImportRow | null }
 
 const noop = (r: ImportRow) => r
 
-/** "Nenhum agente com X visto nas últimas 24 h" vira a frase única da janela. */
+/** O motivo vira a frase única da janela: "Fatiar no agente indisponível: …." (sem ponto duplo). */
 const blockerText = (reason: string) => {
-  const r = reason.replace(/^Fatiar /, '')
-  return `Fatiar no agente indisponível: ${r.charAt(0).toLowerCase()}${r.slice(1)}.`
+  const r = reason.replace(/^Fatiar /, '').replace(/[.]$/, '')
+  // Avisos de perfil começam com o nome da impressora ou do perfil: a caixa fica como está.
+  const named = /^A .+ está sem |^O perfil “/.test(r)
+  return `Fatiar no agente indisponível: ${named ? r : `${r.charAt(0).toLowerCase()}${r.slice(1)}`}.`
 }
 
 const HINTS: Record<ImportMode, string> = {
@@ -93,6 +97,7 @@ export function ImportFilesDialog({
   onAdd,
   rowAction,
   sliceBlocker = null,
+  sliceBlockerLink = null,
   resolveRow = noop,
   onRowRemoved,
 }: {
@@ -106,6 +111,8 @@ export function ImportFilesDialog({
   rowAction?: (row: ImportRow, canSlice: boolean, blockerId: string) => ReactNode
   /** Motivo (ja calculado) pelo qual "Fatiar no agente" esta bloqueado; mostrado uma vez acima da lista. */
   sliceBlocker?: string | null
+  /** Link do aviso de perfis, mostrado no fim do motivo. */
+  sliceBlockerLink?: BlockerLink | null
   /** Tarefa 6: a linha exata (valores do agente) no lugar da lida. */
   resolveRow?: (row: ImportRow) => ImportRow
   /** Tarefa 6: avisa que a linha foi removida (descarta o job). */
@@ -251,7 +258,7 @@ export function ImportFilesDialog({
               <span />
             </div>
             {showBlocker && (
-              <p id={blockerId} className="m-0 mb-2 text-[12.5px] text-amber-900 dark:text-amber-200">{blockerText(sliceBlocker)}</p>
+              <p id={blockerId} className="m-0 mb-2 text-[12.5px] text-amber-900 dark:text-amber-200">{blockerText(sliceBlocker)}{sliceBlockerLink && <> <ConfigLink link={sliceBlockerLink} /></>}</p>
             )}
             <ul aria-label="Arquivos" className="m-0 list-none divide-y divide-zinc-300 rounded-xl border border-zinc-300 p-0 dark:divide-zinc-700 dark:border-zinc-700">
               {entries.map((e, i) => {

@@ -10,7 +10,7 @@ import { IMPORT_ACCEPT } from './importFiles'
 import { ItemImageField } from './ItemImageField'
 import { MaterialsEditor } from './MaterialsEditor'
 import { SliceControl, type SliceMulti } from './SliceControl'
-import type { SliceState } from './useSliceJobs'
+import type { BlockerLink, SliceState } from './useSliceJobs'
 
 /**
  * Um item do orçamento. Com `single`, devolve só as células de impressora, tempo e quantidade
@@ -45,7 +45,7 @@ export function ItemEditor({
   /** Imagem mostrada no lugar da do item (orçamento congelado: vem do snapshot). */
   shownImage?: ItemImage | null
   /** Controle "Fatiar no agente" do item estimado; ausente quando não há arquivo na memória. */
-  slice?: { state?: SliceState; blocker: string | null; onStart: () => void; onCancel: () => void; onSeparate?: () => void } | null
+  slice?: { state?: SliceState; blocker: string | null; blockerLink?: BlockerLink | null; onStart: () => void; onCancel: () => void; onSeparate?: () => void } | null
   /** Item criado de vários arquivos ("um item só") com modelos crus: o fatiamento é da mesa inteira. */
   table?: { files: number; parts: { name: string; copies: number }[]; printerName: string } | null
 }) {
@@ -75,7 +75,7 @@ export function ItemEditor({
         {item.estimated && table && <span>{table.files} {table.files === 1 ? 'arquivo' : 'arquivos'}, {parts} {parts === 1 ? 'peça' : 'peças'} numa mesa</span>}
         {slice && (
           <span className="md:ml-auto">
-            <SliceControl state={slice.state} blocker={slice.blocker} multi={multi} onStart={slice.onStart} onCancel={slice.onCancel} onSeparate={slice.onSeparate} />
+            <SliceControl state={slice.state} blocker={slice.blocker} blockerLink={slice.blockerLink} multi={multi} onStart={slice.onStart} onCancel={slice.onCancel} onSeparate={slice.onSeparate} />
           </span>
         )}
       </div>

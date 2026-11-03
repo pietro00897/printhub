@@ -8,6 +8,7 @@ import { printTools } from '../printers/printActions'
 import { PrintToDialog } from '../printers/PrintToDialog'
 import { openExternal } from '../platform/openExternal'
 import type { Agent, PrinterProfile, SlicePresets, SliceResult, SlicerKind } from '../domain/types'
+import { checkUnknownPreset } from '../quote/slicePresetsCheck'
 import { buttonCls, Field, inputCls, secondaryButtonCls, TextInput } from '../ui/fields'
 
 const SLICER_LABELS: Record<SlicerKind, string> = { orca: 'OrcaSlicer', 'orca-flashforge': 'Orca-Flashforge' }
@@ -78,7 +79,18 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput, pr
   }, [job, result, onResult])
 
   const capable = hasCapability(agents, `slice:${slicer}`)
-  const blocker = !online ? 'Fatiar precisa de internet' : !capable ? `Nenhum agente com ${SLICER_LABELS[slicer]} visto nas últimas 24 h` : null
+  const noMachine = !value('machine').trim()
+  const noProcess = !value('process').trim()
+  // Mesma ordem do fluxo do orçamento: perfis da tela, internet, agente, perfil inexistente.
+  const screenPrinter: PrinterProfile = { ...printer, slicePresets: { machine: value('machine'), process: value('process'), filament: value('filament') } }
+  const blocker =
+    noMachine || noProcess
+      ? `Escolha ${noMachine && noProcess ? 'os perfis de máquina e processo' : noMachine ? 'o perfil de máquina' : 'o perfil de processo'} acima`
+      : !online
+        ? 'Fatiar precisa de internet'
+        : !capable
+          ? `Nenhum agente com ${SLICER_LABELS[slicer]} visto nas últimas 24 h`
+          : (checkUnknownPreset(screenPrinter, agents)?.message ?? null)
   const active = sending || job?.status === 'queued' || job?.status === 'running'
 
   async function start() {

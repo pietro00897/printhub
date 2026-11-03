@@ -143,3 +143,21 @@ test('filamento do arquivo fatiado que não casou é avisado e ligado ao select'
   await screen.findByText('Filamento do arquivo não encontrado — confira.')
   expect(screen.getByLabelText(/Filamento de/)).toHaveAccessibleDescription('Filamento do arquivo não encontrado — confira.')
 })
+
+test('aviso de perfis: a frase tem um ponto só, mantém a caixa do nome e mostra o link', async () => {
+  render(
+    <ImportFilesDialog
+      files={[tetraFile('a.stl')]}
+      ctx={ctx}
+      defaultName=""
+      onAdd={vi.fn()}
+      onCancel={vi.fn()}
+      sliceBlocker="A Ender 3 está sem perfis de fatiamento"
+      sliceBlockerLink={{ label: 'Escolher em Config', href: '#/config?impressora=p1', ariaLabel: 'Escolher perfis da Ender 3 em Config (abre em nova aba)' }}
+      rowAction={(_r, _c, id) => <button type="button" disabled aria-describedby={id}>Fatiar</button>}
+    />,
+  )
+  await screen.findAllByText('estimado')
+  expect(screen.getByText('Fatiar no agente indisponível: A Ender 3 está sem perfis de fatiamento.', { exact: false }).textContent).toMatch(/^Fatiar no agente indisponível: A Ender 3 está sem perfis de fatiamento\. Escolher em Config/)
+  expect(screen.getByRole('link', { name: 'Escolher perfis da Ender 3 em Config (abre em nova aba)' })).toHaveAttribute('target', '_blank')
+})
