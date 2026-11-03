@@ -30,7 +30,8 @@ vi.mock('../printers/PrintToDialog', () => ({
 
 import { SlicePanel } from './SlicePanel'
 
-const printer = SEED_PRINTERS.find((p) => p.id === 'seed-printer-ad5x')!
+const bare = SEED_PRINTERS.find((p) => p.id === 'seed-printer-ad5x')!
+const printer = { ...bare, slicePresets: { machine: 'AD5X 0.4', process: '0.20 Standard' } }
 const agent = (patch: Partial<Agent> = {}): Agent => ({
   id: 'a1', name: 'PC Casa A', locationId: null, platform: 'win32', version: '1', capabilities: ['slice:orca-flashforge'],
   presets: { 'orca-flashforge': { machine: ['AD5X 0.4'], process: ['0.20 Standard'], filament: ['PLA'] } },
@@ -149,4 +150,25 @@ test('pronto oferece "Imprimir em…" com o G-code do job e o contexto da peça'
   expect(screen.getByRole('dialog', { name: 'Imprimir em…' })).toHaveTextContent('u1/j1/peca.gcode.3mf|peca.gcode.3mf|1|pr1|pt1')
   await userEvent.click(screen.getByText('fechar-dialogo'))
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
+
+test('campos de perfil vazios: Fatiar desabilitado com o motivo; preencher habilita', async () => {
+  render(<SlicePanel file={file} printer={bare} agents={[agent()]} onResult={() => {}} />)
+  expect(screen.getByRole('button', { name: 'Fatiar' })).toBeDisabled()
+  expect(screen.getByText('Escolha os perfis de máquina e processo acima')).toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('Perfil de máquina'), 'AD5X 0.4')
+  expect(screen.getByText('Escolha o perfil de processo acima')).toBeInTheDocument()
+  await userEvent.selectOptions(screen.getByLabelText('Perfil de processo'), '0.20 Standard')
+  expect(screen.getByRole('button', { name: 'Fatiar' })).toBeEnabled()
+})
+
+test('só a máquina vazia pede o perfil de máquina', () => {
+  render(<SlicePanel file={file} printer={{ ...bare, slicePresets: { process: '0.20 Standard' } }} agents={[agent()]} onResult={() => {}} />)
+  expect(screen.getByText('Escolha o perfil de máquina acima')).toBeInTheDocument()
+})
+
+test('perfil que nenhum agente publicou bloqueia', () => {
+  render(<SlicePanel file={file} printer={{ ...bare, slicePresets: { machine: 'Sumiu', process: '0.20 Standard' } }} agents={[agent()]} onResult={() => {}} />)
+  expect(screen.getByRole('button', { name: 'Fatiar' })).toBeDisabled()
+  expect(screen.getByText('O perfil “Sumiu” não está em nenhum agente')).toBeInTheDocument()
 })
