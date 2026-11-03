@@ -17,10 +17,11 @@ export function Field({ label, highlight, children }: { label: string; highlight
   )
 }
 
-export function TextInput(props: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; highlight?: boolean; type?: string; autoComplete?: string; autoCapitalize?: string }) {
+export function TextInput(props: { id?: string; label: string; value: string; onChange: (v: string) => void; placeholder?: string; highlight?: boolean; type?: string; autoComplete?: string; autoCapitalize?: string }) {
   return (
     <Field label={props.label} highlight={props.highlight}>
       <input
+        id={props.id}
         className={inputCls}
         type={props.type}
         autoComplete={props.autoComplete}

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { SliceState } from './useSliceJobs'
+import type { BlockerLink, SliceState } from './useSliceJobs'
 
 export const LINK_BTN_CLS =
   'inline-flex min-h-11 items-center rounded text-[13.5px] font-semibold text-orange-700 hover:underline disabled:opacity-40 dark:text-orange-300'
@@ -29,9 +29,19 @@ export interface SliceMulti {
   printerName: string
 }
 
+/** Link do aviso de perfis; abre a Config em nova aba para não perder a mesa. */
+export function ConfigLink({ link }: { link: BlockerLink }) {
+  return (
+    <a href={link.href} target="_blank" rel="noopener" aria-label={link.ariaLabel} className={`${LINK_BTN_CLS} no-underline hover:underline`}>
+      {link.label}<span aria-hidden="true">&nbsp;↗</span>
+    </a>
+  )
+}
+
 export function SliceControl({
   state,
   blocker,
+  blockerLink,
   describedById,
   multi,
   onStart,
@@ -40,6 +50,8 @@ export function SliceControl({
 }: {
   state?: SliceState
   blocker: string | null
+  /** Link "Escolher/Trocar em Config" depois do motivo (ignorado com describedById: o link vai junto do motivo externo). */
+  blockerLink?: BlockerLink | null
   /** Quando o motivo ja aparece em outro lugar (janela de importar), o botao so aponta para ele. */
   describedById?: string
   multi?: SliceMulti
@@ -131,6 +143,7 @@ export function SliceControl({
       </button>
       {doesNotFit && onSeparate && <button type="button" className={LINK_BTN_CLS} onClick={onSeparate}>Separar em itens</button>}
       {blocker && !describedById && <span id={blockerId} className="text-[12.5px] text-amber-900 dark:text-amber-200">{blocker}</span>}
+      {blocker && !describedById && blockerLink && <ConfigLink link={blockerLink} />}
     </span>
   )
 }

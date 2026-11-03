@@ -23,7 +23,9 @@ const agent: Agent = {
   presets: {}, paused: false, lastSeen: new Date().toISOString(), createdAt: '',
 }
 const agentMulti: Agent = { ...agent, id: 'a2', name: 'PC-Nova', capabilities: ['slice:orca', 'slice:orca-flashforge', 'slice-multi:orca', 'slice-multi:orca-flashforge'] }
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const PRESETS = { machine: 'M', process: 'P' }
+const withPresets = SEED_PRINTERS.map((p) => ({ ...p, slicePresets: PRESETS }))
+const ctx: QuoteContext = { printers: withPresets, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const job = (patch: Partial<Job> = {}): Job => ({
   id: 'j1', kind: 'slice', status: 'queued', requires: 'slice:orca-flashforge',
   payload: { slicer: 'orca-flashforge', inputPath: 'p', fileName: 'tetra.stl', machine: '', process: '', filaments: [], plate: 0 },
@@ -296,8 +298,8 @@ test('cancelar a janela durante o envio cancela o job criado depois e não regis
 })
 
 test('Separar em itens recalcula o tempo estimado pela impressora do conjunto, não pela primeira', async () => {
-  const slow = { ...SEED_PRINTERS[0], gramsPerHour: 10 }
-  const fast = { ...SEED_PRINTERS[1], gramsPerHour: 30 }
+  const slow = { ...withPresets[0], gramsPerHour: 10 }
+  const fast = { ...withPresets[1], gramsPerHour: 30 }
   await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')], {}, { ...ctx, printers: [slow, fast] })
   await userEvent.selectOptions(screen.getByLabelText('Impressora'), fast.id)
   await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' }))
@@ -307,4 +309,90 @@ test('Separar em itens recalcula o tempo estimado pela impressora do conjunto, n
   const hours = screen.getAllByLabelText(/^Tempo de impressão/)
   expect(hours).toHaveLength(2)
   hours.forEach((el) => expect(el).toHaveValue('2h46')) // 83 g / 30 g/h
+})
+
+// --- Aviso de perfis (AG2) ---
+const bareCtx: QuoteContext = { ...ctx, printers: SEED_PRINTERS }
+const AD5X = SEED_PRINTERS[0]
+
+test('impressora sem perfis: Fatiar no agente fica desabilitado com o motivo e o link para a Config', async () => {
+  render(<QuickQuoteEditor ctx={bareCtx} agents={[agent]} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+  await screen.findByText('estimado')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+  const button = screen.getByRole('button', { name: 'Fatiar no agente' })
+  expect(button).toBeDisabled()
+  expect(screen.getByText(`A ${AD5X.name} está sem perfis de fatiamento`)).toBeInTheDocument()
+  const link = screen.getByRole('link', { name: `Escolher perfis da ${AD5X.name} em Config (abre em nova aba)` })
+  expect(link).toHaveAttribute('href', `#/config?impressora=${AD5X.id}`)
+  expect(link).toHaveAttribute('target', '_blank')
+  await userEvent.click(button)
+  expect(h.createSliceJob).not.toHaveBeenCalled()
+})
+
+test('na janela de importar: texto exato com um ponto só e o link no fim', async () => {
+  render(<QuickQuoteEditor ctx={bareCtx} agents={[agent]} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+  await screen.findByText('estimado')
+  const p = screen.getByText(`Fatiar no agente indisponível: a ${AD5X.name} está sem perfis de fatiamento.`, { exact: false })
+  expect(p.textContent).toMatch(/^Fatiar no agente indisponível: a .+ está sem perfis de fatiamento\. Escolher em Config/)
+  expect(p.textContent).not.toContain('..')
+  expect(screen.getByRole('link', { name: /Escolher perfis da/ })).toHaveAttribute('href', `#/config?impressora=${AD5X.id}`)
+  expect(screen.getByRole('button', { name: 'Fatiar no agente' })).toBeDisabled()
+})
+
+test('Fatiar a mesa sem perfis fica desabilitado e não cria trabalho', async () => {
+  await importKit([agentMulti], [tetraFile('a.stl'), tetraFile('b.stl')], {}, bareCtx)
+  const button = screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' })
+  expect(button).toBeDisabled()
+  expect(screen.getByText(`A ${AD5X.name} está sem perfis de fatiamento`)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Escolher perfis da/ })).toHaveAttribute('target', '_blank')
+  await userEvent.click(button)
+  expect(h.createSliceSetJob).not.toHaveBeenCalled()
+})
+
+test('offline e sem perfis: vale a mensagem de perfis', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    render(<QuickQuoteEditor ctx={bareCtx} agents={[agent]} />)
+    await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+    await screen.findByText('estimado')
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+    expect(screen.getByText(`A ${AD5X.name} está sem perfis de fatiamento`)).toBeInTheDocument()
+    expect(screen.queryByText('Fatiar precisa de internet')).toBeNull()
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
+test('offline com perfis: Fatiar precisa de internet, sem link', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  try {
+    render(<QuickQuoteEditor ctx={ctx} agents={[agent]} />)
+    await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+    await screen.findByText('estimado')
+    await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+    expect(screen.getByText('Fatiar precisa de internet')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Config/ })).toBeNull()
+  } finally {
+    vi.restoreAllMocks()
+  }
+})
+
+test('agente antigo (sem lista de perfis) com perfis escolhidos fatia normal', async () => {
+  await importTetra()
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar no agente' }))
+  expect(h.createSliceJob).toHaveBeenCalledOnce()
+})
+
+test('perfil que nenhum agente publicou bloqueia com link Trocar em Config', async () => {
+  const published: Agent = { ...agent, presets: { 'orca-flashforge': { machine: ['Outro'], process: ['P'] } } }
+  render(<QuickQuoteEditor ctx={ctx} agents={[published]} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+  await screen.findByText('estimado')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+  expect(screen.getByRole('button', { name: 'Fatiar no agente' })).toBeDisabled()
+  expect(screen.getByText('O perfil “M” não está em nenhum agente')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /^Trocar perfis da/ })).toHaveAttribute('href', `#/config?impressora=${AD5X.id}`)
 })

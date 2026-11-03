@@ -17,11 +17,20 @@ vi.mock('../agents/jobsClient', () => ({
 import { PartForm } from './PartForm'
 import { newPart } from './record'
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const withPresets = SEED_PRINTERS.map((p) => ({ ...p, slicePresets: { machine: 'Maquina', process: 'Processo' } }))
+const ctx: QuoteContext = { printers: withPresets, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctxNoPresets: QuoteContext = { ...ctx, printers: SEED_PRINTERS }
 
 test('STL na peça abre o painel de fatiamento sem alterar a peça', async () => {
   render(<PartForm part={newPart(ctx)} ctx={ctx} onSave={() => {}} onCancel={() => {}} onAttachOutput={async () => {}} />)
   await userEvent.upload(screen.getByLabelText('Arquivo fatiado'), new File(['solid'], 'peca.stl'))
   expect(await screen.findByRole('button', { name: 'Fatiar' })).toBeEnabled()
   expect(screen.getByLabelText(/Tempo de impressão/)).toHaveValue('')
+})
+
+test('impressora sem perfis: "Fatiar" desabilitado com o motivo', async () => {
+  render(<PartForm part={newPart(ctxNoPresets)} ctx={ctxNoPresets} onSave={() => {}} onCancel={() => {}} onAttachOutput={async () => {}} />)
+  await userEvent.upload(screen.getByLabelText('Arquivo fatiado'), new File(['solid'], 'peca.stl'))
+  expect(await screen.findByRole('button', { name: 'Fatiar' })).toBeDisabled()
+  expect(screen.getByText('Escolha os perfis de máquina e processo acima')).toBeInTheDocument()
 })
