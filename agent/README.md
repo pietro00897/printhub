@@ -11,6 +11,9 @@ fatiar STL/3MF com o OrcaSlicer ou o Orca-Flashforge e buscar preços na Amazon 
 3. Abra `PrintHub Agente.cmd` de novo. Sem login, o agente abre uma página no navegador: entre com a mesma conta do app.
 4. O ícone aparece na bandeja. O menu tem Pausar/Retomar, Abrir pasta de logs, Abrir configuração, Entrar novamente,
    Iniciar com o Windows (liga/desliga) e Sair.
+5. O agente roda sem janela: só o ícone na bandeja. O ponto de cor no canto do ícone mostra o estado
+   (verde: ocioso, azul: trabalhando, cinza: pausado, vermelho: sem conexão). Para encerrar, use **Sair** no menu da
+   bandeja. Dica: arraste o ícone da setinha ^ para a barra de tarefas, para ele ficar sempre visível.
 
 Não precisa instalar o Node: o `node.exe` vai dentro do zip.
 
