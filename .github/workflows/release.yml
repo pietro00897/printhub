@@ -93,3 +93,34 @@ jobs:
         with:
           name: printhub-agent-pi
           path: agent/dist/printhub-agent-pi.tar.gz
+
+  # Publica a Release do GitHub com os instaladores (só em push de tag).
+  # As notas vêm de docs/releases/<tag>.md; sem esse arquivo, o GitHub gera a lista de PRs.
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, android, agent]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: artifacts
+          pattern: printhub-*
+      - name: Cria a Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p upload
+          cp artifacts/printhub-windows/*.exe upload/
+          cp artifacts/printhub-android/app-debug.apk "upload/printhub-${TAG#v}.apk"
+          cp artifacts/printhub-agent-windows/printhub-agent-windows.zip upload/
+          cp artifacts/printhub-agent-pi/printhub-agent-pi.tar.gz upload/
+          ls -l upload
+          notes=(--generate-notes)
+          if [ -f "docs/releases/$TAG.md" ]; then notes=(--notes-file "docs/releases/$TAG.md"); fi
+          pre=()
+          case "$TAG" in *-*) pre=(--prerelease) ;; esac
+          gh release create "$TAG" upload/* --title "PrintHub ${TAG#v}" --verify-tag "${notes[@]}" "${pre[@]}"

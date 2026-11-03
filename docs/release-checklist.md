@@ -1,9 +1,9 @@
 # Checklist de release
 
 1. `cd app && npm test && npm run lint` sem falhas.
-2. Atualize a versão em `app/package.json` e `app/src-tauri/tauri.conf.json`.
-3. `git tag vX.Y.Z && git push --tags` e aguarde o workflow **Release**.
-4. Baixe os artefatos `printhub-windows` e `printhub-android` da execução.
+2. Atualize a versão em `app/package.json` (e `package-lock.json`), `app/src-tauri/tauri.conf.json`, `Cargo.toml` e `Cargo.lock`, `app/android/app/build.gradle` (`versionName` e `versionCode` + 1) e `agent/package.json` (e `package-lock.json`).
+3. Escreva as notas em `docs/releases/vX.Y.Z.md` (português, pelo que muda para quem usa). Depois do merge, `git tag vX.Y.Z <commit do merge> && git push origin vX.Y.Z` e aguarde o workflow **Release**: ele publica a Release do GitHub com os instaladores e o agente.
+4. Baixe os instaladores da página da Release.
 5. PC: instale o `.exe`, faça login, escolha um `.gcode` real e confira o preço.
 6. Celular: instale o `.apk`, faça login e confira que o orçamento do passo 5 aparece.
 7. No celular: "Comparar" → "Enviar WhatsApp". A mensagem chega com o link, e o PDF abre sem login.
