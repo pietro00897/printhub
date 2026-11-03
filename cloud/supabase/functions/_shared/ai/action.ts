@@ -1,5 +1,5 @@
 // Ação de um alerta de IA vinda dos botões do ntfy. Pura: toda E/S entra por `deps`.
-import { ALERT_TTL_MS } from '../../../../../shared/aiPolicy.ts'
+import { ALERT_TTL_MS } from './policy.ts'
 export { ALERT_TTL_MS }
 export const MAX_BODY_BYTES = 2048
 

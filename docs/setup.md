@@ -51,7 +51,23 @@ gh secret set VITE_SUPABASE_ANON_KEY
 ## 7. IA e notificações (Fase 4)
 
 1. `supabase db push` (cria `ai_alerts` e as colunas de IA em `printer_status`).
-2. `supabase functions deploy ai-action --no-verify-jwt` (é a URL que os botões do ntfy chamam).
+2. Em uma implantação futura autorizada, na pasta `cloud`, a rota de distribuição validada para coleta é `npx supabase@2.121.0 functions deploy ai-action --use-api --no-verify-jwt` (é a URL que os botões do ntfy chamam). O projeto e as credenciais reais são exclusivos desse procedimento de implantação, nunca de testes.
 3. Em cada agente com impressora: `--download-model` (veja `agent/README.md`, "IA de falhas") e reinicie.
 4. No celular, instale o app **ntfy** (Play Store/F-Droid). No PrintHub, em Config → Notificações, toque em "Gerar tópico" e depois em "Abrir no ntfy" para se inscrever. Use "Enviar teste" para conferir.
 5. Em Config → Impressoras, ajuste a IA de cada impressora (sensibilidade e "Pausar sozinho após").
+
+### Verificação local do pacote de IA (sem implantação)
+
+A política canônica fica em `cloud/supabase/functions/_shared/ai/policy.ts`; `shared/aiPolicy.ts` apenas a reexporta para o agente e o app. Não criar uma segunda definição. A Edge Function usa o import local, dentro de `cloud`, para não gerar nomes `../shared/...` rejeitados pela rota API da CLI 2.121.0. Nenhuma atualização de CLI ou Docker é necessária para essa correção.
+
+Na raiz do repositório, em PowerShell:
+
+```powershell
+$graph = Join-Path $env:TEMP 'printhub-ai-action-graph.json'
+deno info --json --no-remote --no-npm --no-config --no-lock cloud/supabase/functions/ai-action/index.ts > $graph
+deno run --no-remote --no-npm --no-prompt --deny-net --deny-write --deny-env --deny-run --deny-ffi --allow-read cloud/scripts/check-ai-package.ts $graph
+```
+
+O gate exige a política no grafo e verifica caminhos locais e realpaths dentro de `cloud`. Não executa código da função nem comandos de deploy; `--no-remote --no-npm` evita consultas a registros na geração desse grafo local. A resolução das dependências remotas é verificada separadamente por `deno check` no job cloud. O CI também executa os testes de consistência da política e do gate.
+
+A coleta com a CLI 2.121.0 foi verificada em árvore sintética com token/projeto fictícios e barreira HTTP/HTTPS que nunca encaminha. O bloqueio deliberado de rede depois da coleta não comprova implantação. Nenhum teste deve reutilizar projeto vinculado, configuração ou credenciais reais. O merge do código não autoriza deploy nem atualização de agentes; agentes antigos exigem atualização futura separadamente autorizada.
