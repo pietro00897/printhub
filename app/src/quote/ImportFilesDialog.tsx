@@ -29,8 +29,8 @@ const HINTS: Record<ImportMode, string> = {
 }
 
 /** Colunas da linha no PC; o cabeçalho usa a mesma grade. */
-const DESKTOP_COLS = 'lg:grid-cols-[minmax(0,1fr)_4.5rem_19rem_9.5rem_2.75rem]'
-const captionCls = 'mb-1 block text-[13px] text-zinc-500 lg:hidden'
+const DESKTOP_COLS = '@4xl:grid-cols-[minmax(0,1fr)_4.5rem_19rem_9.5rem_2.75rem]'
+const captionCls = 'mb-1 block text-[13px] text-zinc-500 @4xl:hidden'
 const removeCls =
   'grid size-11 shrink-0 place-items-center rounded-lg border border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:hover:text-zinc-100'
 
@@ -183,7 +183,7 @@ export function ImportFilesDialog({
       describedBy={subtitleId}
       onClose={onCancel}
       initialFocus={titleRef}
-      className={entries.length <= 1 ? 'md:w-[min(720px,calc(100vw-48px))]' : 'md:w-[min(720px,calc(100vw-48px))] lg:w-[min(960px,calc(100vw-64px))]'}
+      className={files.length <= 1 ? 'md:w-[min(720px,calc(100vw-48px))]' : 'md:w-[min(720px,calc(100vw-48px))] lg:w-[min(960px,calc(100vw-64px))]'}
     >
       <div className="flex items-start justify-between gap-3 border-b border-zinc-300 px-4 py-3 dark:border-zinc-700">
         <div className="min-w-0">
@@ -195,7 +195,7 @@ export function ImportFilesDialog({
         </button>
       </div>
 
-      <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
+      <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
         {showMode && (
           <fieldset className="m-0 mb-4 min-w-0 border-0 p-0">
             <legend className="mb-1.5 text-[13px] font-medium text-zinc-500">Como adicionar</legend>
@@ -249,7 +249,7 @@ export function ImportFilesDialog({
           </EmptyState>
         ) : (
           <>
-            <div aria-hidden className={`mb-1 hidden gap-x-3 px-4 text-[13px] text-zinc-500 lg:grid ${DESKTOP_COLS}`}>
+            <div aria-hidden className={`mb-1 hidden gap-x-3 px-4 text-[13px] text-zinc-500 @4xl:grid ${DESKTOP_COLS}`}>
               <span>Nome</span>
               <span>Qtd.</span>
               <span>Filamento</span>
@@ -289,21 +289,21 @@ export function ImportFilesDialog({
                     aria-busy={!row || undefined}
                     className={`grid grid-cols-[5.5rem_minmax(0,1fr)_2.75rem] items-start gap-x-3 gap-y-2 px-4 py-3 md:grid-cols-[minmax(0,1fr)_5.5rem_2.75rem] ${DESKTOP_COLS}`}
                   >
-                    <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-1 md:row-start-1 lg:col-start-1">
+                    <div className="col-span-2 min-w-0 md:col-span-1 md:col-start-1 md:row-start-1 @4xl:col-start-1">
                       <span className={captionCls}>Nome</span>
                       <input aria-label={`Nome de ${fname}`} className={inputCls} value={row?.name ?? fname} disabled={!row} onChange={(ev) => patchRow(e.id, (r) => ({ ...r, name: ev.target.value }))} />
                       <p className="m-0 mt-1 truncate text-[12.5px] text-zinc-500" title={fname}>{fname}</p>
                     </div>
-                    <div className="col-start-3 row-start-1 md:col-start-3 lg:col-start-5">{removeBtn}</div>
-                    <div className="col-start-1 row-start-2 md:col-start-2 md:row-start-1 lg:col-start-2">
+                    <div className="col-start-3 row-start-1 md:col-start-3 @4xl:col-start-5">{removeBtn}</div>
+                    <div className="col-start-1 row-start-2 md:col-start-2 md:row-start-1 @4xl:col-start-2">
                       <span className={captionCls}>Qtd.</span>
                       <QuantityInput label={`Quantidade de ${fname}`} value={row?.quantity ?? 1} disabled={!row} onChange={(n) => patchRow(e.id, (r) => ({ ...r, quantity: n }))} />
                     </div>
-                    <div className="col-span-2 col-start-2 row-start-2 min-w-0 md:col-span-1 md:col-start-1 md:row-start-2 lg:col-start-3 lg:row-start-1">
+                    <div className="col-span-2 col-start-2 row-start-2 min-w-0 md:col-span-1 md:col-start-1 md:row-start-2 @4xl:col-start-3 @4xl:row-start-1">
                       <span className={captionCls}>Filamento</span>
                       {row && <FilamentSelect row={row} ctx={ctx} describedBy={row.filamentUnmatched ? `${e.id}-nomatch` : undefined} onChange={(fid) => patchRow(e.id, (r) => reestimateRow(r, fid, ctx))} />}
                     </div>
-                    <div className="num col-span-3 min-w-0 text-sm md:col-span-2 md:col-start-2 md:row-start-2 lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:min-h-[42px] lg:leading-[42px]">
+                    <div className="num col-span-3 min-w-0 text-sm md:col-span-2 md:col-start-2 md:row-start-2 @4xl:col-span-1 @4xl:col-start-4 @4xl:row-start-1 @4xl:min-h-[42px] @4xl:leading-[42px]">
                       {row ? (
                         <>
                           <span>{formatG(grams)} · {formatHours(row.hours)}</span>{' '}
@@ -314,9 +314,9 @@ export function ImportFilesDialog({
                         <span className="text-zinc-500">Lendo…</span>
                       )}
                     </div>
-                    {row?.filamentUnmatched && <p id={`${e.id}-nomatch`} className="col-span-3 m-0 text-[12.5px] text-amber-900 md:col-span-2 md:col-start-1 lg:col-span-5 dark:text-amber-200">Filamento do arquivo não encontrado — confira.</p>}
+                    {row?.filamentUnmatched && <p id={`${e.id}-nomatch`} className="col-span-3 m-0 text-[12.5px] text-amber-900 md:col-span-2 md:col-start-1 @4xl:col-span-5 dark:text-amber-200">Filamento do arquivo não encontrado — confira.</p>}
                     {row && rowAction && (
-                      <div className="col-span-3 md:col-span-2 md:col-start-2 lg:col-start-4">{rowAction(row, canSlice, blockerId)}</div>
+                      <div className="col-span-3 md:col-span-2 md:col-start-2 @4xl:col-start-4">{rowAction(row, canSlice, blockerId)}</div>
                     )}
                   </li>
                 )
