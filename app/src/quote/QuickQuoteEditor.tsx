@@ -70,7 +70,7 @@ export function QuickQuoteEditor({
   const [form, setForm] = useState<QuoteForm>(() => (initial ? formFromQuote(initial) : emptyForm(ctx)))
   const [missing, setMissing] = useState<Record<string, MissingField[]>>({})
   const [parseWarnings, setParseWarnings] = useState<string[]>([])
-  const [importing, setImporting] = useState<File[] | null>(null)
+  const [importing, setImporting] = useState<{ files: File[]; printerId?: string } | null>(null)
   const [modelFiles, setModelFiles] = useState<Record<string, File>>({}) // itemId -> arquivo 3D, só na memória da tela
   const [tables, setTables] = useState<Record<string, TableSet>>({}) // itemId -> conjunto de "um item só" com modelos crus, só na memória
   const [announce, setAnnounce] = useState('')
@@ -218,7 +218,7 @@ export function QuickQuoteEditor({
   const SLICED_EXT = /\.(gcode|gco|gx)$/i
 
   /** `itemId` só vale para um único arquivo fatiado (preenche aquele item); o resto abre a janela. */
-  async function handleFiles(files: File[], itemId: string | null) {
+  async function handleFiles(files: File[], itemId: string | null, originId: string | null = itemId) {
     if (!files.length) return
     setParseWarnings([])
     if (files.length === 1 && itemId) {
@@ -232,8 +232,11 @@ export function QuickQuoteEditor({
         }
       }
     }
-    setImporting(files)
+    setImporting({ files, printerId: form.items.find((it) => it.id === originId)?.printerId })
   }
+
+  /** Impressora da importação: a do item de origem, se ainda existir; senão a 1ª. */
+  const importPrinter = importing ? (ctx.printers.find((p) => p.id === importing.printerId) ?? ctx.printers[0]) : undefined
 
   function onImportAdd(rows: ImportRow[], mode: ImportMode, name: string) {
     const resolved = rows.map((r) => {
@@ -243,7 +246,7 @@ export function QuickQuoteEditor({
     const valid = resolved.filter((r) => r.kind !== 'error')
     const separate = mode === 'separate' || valid.length === 1
     if (!separate) rows.forEach((r) => slices.discard(r.id)) // um item só: o fatiamento de uma linha não serve
-    const { form: next, firstItemId } = applyImport(form, resolved, mode, name, ctx)
+    const { form: next, firstItemId } = applyImport(form, resolved, mode, name, ctx, importPrinter?.id)
     setForm(next)
     // Só o item de um arquivo (itens separados) guarda o arquivo 3D para "Fatiar no agente".
     if (separate) setModelFiles((m) => ({ ...m, ...Object.fromEntries(valid.filter((r) => r.kind === 'model').map((r) => [r.id, r.file])) }))
@@ -336,7 +339,7 @@ export function QuickQuoteEditor({
       dragDepth.current = 0
       setDrag(null)
       if (frozen) return
-      void handleFiles(Array.from(e.dataTransfer.files), multi ? null : item.id)
+      void handleFiles(Array.from(e.dataTransfer.files), multi ? null : item.id, multi ? null : item.id)
     },
   }
 
@@ -465,7 +468,7 @@ export function QuickQuoteEditor({
                   missing={missing[it.id] ?? []}
                   onChange={(patch) => updateItem(it.id, patch)}
                   onRemove={() => removeItem(it.id)}
-                  onFiles={(picked) => void handleFiles(picked, picked.length === 1 ? it.id : null)}
+                  onFiles={(picked) => void handleFiles(picked, picked.length === 1 ? it.id : null, it.id)}
                   shownImage={shownImages[i]}
                   slice={sliceFor(it)}
                   table={tableFor(it)}
@@ -591,18 +594,19 @@ export function QuickQuoteEditor({
 
       {importing && (
         <ImportFilesDialog
-          files={importing}
+          files={importing.files}
+          printer={importPrinter}
           ctx={ctx}
           defaultName={form.description}
           resolveRow={(row) => {
             const st = slices.states[row.id]
             return st?.status === 'done' ? rowFromParsed(row, st.parsed, ctx) : row
           }}
-          sliceBlocker={ctx.printers[0] ? slices.blocker(ctx.printers[0]) : null}
-          sliceBlockerLink={ctx.printers[0] ? slices.blockerLink(ctx.printers[0]) : null}
+          sliceBlocker={importPrinter ? slices.blocker(importPrinter) : null}
+          sliceBlockerLink={importPrinter ? slices.blockerLink(importPrinter) : null}
           rowAction={(row, canSlice, blockerId) => {
             if (row.kind !== 'model' || !canSlice) return null
-            const printer = ctx.printers[0]
+            const printer = importPrinter
             if (!printer) return null
             return <SliceControl state={slices.states[row.id]} blocker={slices.blocker(printer)} describedById={blockerId} onStart={() => void slices.start(row.id, row.file, printer)} onCancel={() => slices.cancel(row.id)} />
           }}
