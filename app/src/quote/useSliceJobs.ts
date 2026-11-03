@@ -4,6 +4,14 @@ import { cancelJob, createSliceJob, createSliceSetJob, watchJob } from '../agent
 import { useOnline } from '../app/useOnline'
 import type { Agent, PrinterProfile, SliceResult, SlicerKind } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
+import { checkMissingPresets, checkUnknownPreset, type PresetsIssue } from './slicePresetsCheck'
+
+/** Link do aviso de perfis: abre a Config na impressora, em nova aba. */
+export interface BlockerLink {
+  label: string
+  href: string
+  ariaLabel: string
+}
 
 export type SliceState =
   | { status: 'sending' }
@@ -47,17 +55,32 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
     setStates(({ [key]: _old, ...rest }) => (state ? { ...rest, [key]: state } : rest))
   }, [])
 
-  const blocker = useCallback(
-    (printer: PrinterProfile, multi = false): string | null => {
-      if (!online) return 'Fatiar precisa de internet'
+  /** Primeiro motivo que vale: perfis faltando, internet, agente, perfil inexistente. */
+  const diagnose = useCallback(
+    (printer: PrinterProfile, multi = false): { reason: string; link: PresetsIssue | null } | null => {
+      const missing = checkMissingPresets(printer)
+      if (missing) return { reason: missing.message, link: missing }
+      if (!online) return { reason: 'Fatiar precisa de internet', link: null }
       const slicer = printerSlicer(printer)
-      if (multi) {
-        if (hasCapability(agents, `slice-multi:${slicer}`)) return null
-        if (hasCapability(agents, `slice:${slicer}`)) return 'Atualize o agente para fatiar a mesa.'
+      if (multi && !hasCapability(agents, `slice-multi:${slicer}`) && hasCapability(agents, `slice:${slicer}`)) {
+        return { reason: 'Atualize o agente para fatiar a mesa.', link: null }
       }
-      return hasCapability(agents, `slice:${slicer}`) ? null : `Nenhum agente com ${SLICER_LABELS[slicer]} visto nas últimas 24 h`
+      if (!hasCapability(agents, `slice:${slicer}`)) return { reason: `Nenhum agente com ${SLICER_LABELS[slicer]} visto nas últimas 24 h`, link: null }
+      const unknown = checkUnknownPreset(printer, agents)
+      return unknown ? { reason: unknown.message, link: unknown } : null
     },
     [online, agents],
+  )
+
+  const blocker = useCallback((printer: PrinterProfile, multi = false): string | null => diagnose(printer, multi)?.reason ?? null, [diagnose])
+
+  /** Link "Escolher/Trocar em Config" (nova aba) só para perfis faltando ou inexistentes. */
+  const blockerLink = useCallback(
+    (printer: PrinterProfile, multi = false): BlockerLink | null => {
+      const link = diagnose(printer, multi)?.link
+      return link ? { label: link.linkLabel, href: `#/config?impressora=${encodeURIComponent(printer.id)}`, ariaLabel: link.ariaLabel } : null
+    },
+    [diagnose],
   )
 
   const discard = useCallback(
@@ -80,6 +103,7 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
 
   const start = useCallback(
     async (key: string, input: File | SlicePart[], printer: PrinterProfile) => {
+      if (diagnose(printer, Array.isArray(input))) return
       watchers.current.get(key)?.()
       watchers.current.delete(key)
       set(key, { status: 'sending' })
@@ -125,8 +149,8 @@ export function useSliceJobs(agents: Agent[], onDone: (key: string, parsed: Pars
         set(key, { status: 'failed', message: e instanceof Error ? e.message : String(e) })
       }
     },
-    [set],
+    [set, diagnose],
   )
 
-  return { states, blocker, start, cancel, discard }
+  return { states, blocker, blockerLink, start, cancel, discard }
 }

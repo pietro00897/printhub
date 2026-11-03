@@ -150,3 +150,26 @@ test('velocidade média da impressora: padrão 15, erro com 0 e salva', async ()
   await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
   await vi.waitFor(async () => expect((await repo.printers.list()).find((p) => p.id === 'seed-printer-ad5x')?.gramsPerHour).toBe(22))
 })
+
+test('com ?impressora=id na rota, foca o perfil de máquina vazio daquela impressora', async () => {
+  window.location.hash = '#/config?impressora=seed-printer-n4pro'
+  try {
+    render(<SettingsScreen />)
+    const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
+    await vi.waitFor(() => expect(within(neptune).getByLabelText('Perfil de máquina')).toHaveFocus())
+  } finally {
+    window.location.hash = ''
+  }
+})
+
+test('com ?impressora=id e máquina já escolhida, foca o perfil de processo', async () => {
+  await repo.printers.save({ ...(await repo.printers.get('seed-printer-n4pro'))!, slicePresets: { machine: 'M' } })
+  window.location.hash = '#/config?impressora=seed-printer-n4pro'
+  try {
+    render(<SettingsScreen />)
+    const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
+    await vi.waitFor(() => expect(within(neptune).getByLabelText('Perfil de processo')).toHaveFocus())
+  } finally {
+    window.location.hash = ''
+  }
+})

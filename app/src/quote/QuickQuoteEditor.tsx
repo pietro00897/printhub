@@ -278,12 +278,13 @@ export function QuickQuoteEditor({
       return {
         state,
         blocker: slices.blocker(printer, true),
+        blockerLink: slices.blockerLink(printer, true),
         onStart: () => void slices.start(it.id, parts, printer),
         onCancel: () => slices.cancel(it.id),
         onSeparate: () => separateTable(it.id),
       }
     }
-    return { state, blocker: slices.blocker(printer), onStart: () => void slices.start(it.id, file, printer), onCancel: () => slices.cancel(it.id) }
+    return { state, blocker: slices.blocker(printer), blockerLink: slices.blockerLink(printer), onStart: () => void slices.start(it.id, file, printer), onCancel: () => slices.cancel(it.id) }
   }
 
   const tableFor = (it: ItemForm) => {
@@ -598,6 +599,7 @@ export function QuickQuoteEditor({
             return st?.status === 'done' ? rowFromParsed(row, st.parsed, ctx) : row
           }}
           sliceBlocker={ctx.printers[0] ? slices.blocker(ctx.printers[0]) : null}
+          sliceBlockerLink={ctx.printers[0] ? slices.blockerLink(ctx.printers[0]) : null}
           rowAction={(row, canSlice, blockerId) => {
             if (row.kind !== 'model' || !canSlice) return null
             const printer = ctx.printers[0]
