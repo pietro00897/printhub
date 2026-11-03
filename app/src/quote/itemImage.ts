@@ -1,8 +1,7 @@
 import type { ItemImage } from '../domain/types'
 import { compressImage } from '../files/media'
-import { disposeObject } from '../viewer/dispose'
-import { loadModel, type LoadedModel, type ModelKind } from '../viewer/loadModel'
-import { renderModelImage } from '../viewer/renderModel'
+import { ChunkLoadError, loadChunk } from '../platform/loadChunk'
+import type { LoadedModel, ModelKind } from '../viewer/loadModel'
 
 export const MAX_IMAGE_BYTES = 15 * 1024 * 1024
 
@@ -37,14 +36,21 @@ export function modelKindOf(name: string): ModelKind | null {
 
 export async function imageFromModel(file: File, colorHex: string): Promise<ItemImage> {
   let model: LoadedModel | undefined
+  let dispose: ((o: LoadedModel['object']) => void) | undefined
   try {
     const kind = modelKindOf(file.name)
     if (!kind) throw new Error('unsupported')
-    model = loadModel(kind, await file.arrayBuffer())
-    return { dataUrl: await renderModelImage(model, colorHex), source: 'model' }
-  } catch {
+    // three só baixa aqui, na primeira imagem gerada de um modelo
+    const [load, disp, render] = await loadChunk(() =>
+      Promise.all([import('../viewer/loadModel'), import('../viewer/dispose'), import('../viewer/renderModel')]),
+    )
+    dispose = disp.disposeObject
+    model = load.loadModel(kind, await file.arrayBuffer())
+    return { dataUrl: await render.renderModelImage(model, colorHex), source: 'model' }
+  } catch (e) {
+    if (e instanceof ChunkLoadError) throw e
     throw new ImageError('Não consegui gerar a imagem deste arquivo. Envie uma foto.')
   } finally {
-    if (model) disposeObject(model.object)
+    if (model) dispose?.(model.object)
   }
 }

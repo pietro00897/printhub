@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { db } from '../db/db'
 import type { FileKind, FileRef, Project } from '../domain/types'
 import { isLocal, setThumbnail, storeAttachment, withAttachment, withoutAttachment } from '../files/attach'
@@ -11,10 +11,10 @@ import { exportFile } from '../platform/exportFile'
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, secondaryButtonCls } from '../ui/fields'
 import { Chip, EmptyState, SectionTitle, errorCls, noticeCls, surfaceCls } from '../ui/layout'
+import { LazyViewerModal } from '../viewer/lazyViewer'
 import { partFromParsed } from './record'
 
 // three/fiber só carregam quando o visualizador abre
-const ViewerModal = lazy(() => import('../viewer/ViewerModal').then((m) => ({ default: m.ViewerModal })))
 
 export interface PartUpload {
   nonce: number
@@ -221,19 +221,17 @@ export function FilesGallery(props: {
       )}
 
       {viewing && (
-        <Suspense fallback={<p role="status">Carregando visualizador…</p>}>
-          <ViewerModal
-            file={viewing.file}
-            data={viewing.data}
-            onClose={() => setViewing(null)}
-            onThumbnail={(url) => {
-              const cur = project.files.find((f) => f.id === viewing.file.id)
-              if (!cur || cur.thumbDataUrl || thumbed.current.has(cur.id)) return
-              thumbed.current.add(cur.id)
-              void onChange((p) => setThumbnail(p, cur.id, url))
-            }}
-          />
-        </Suspense>
+        <LazyViewerModal
+          file={viewing.file}
+          data={viewing.data}
+          onClose={() => setViewing(null)}
+          onThumbnail={(url) => {
+            const cur = project.files.find((f) => f.id === viewing.file.id)
+            if (!cur || cur.thumbDataUrl || thumbed.current.has(cur.id)) return
+            thumbed.current.add(cur.id)
+            void onChange((p) => setThumbnail(p, cur.id, url))
+          }}
+        />
       )}
     </section>
   )
