@@ -74,7 +74,7 @@ function CostForm({ initial }: { initial: CostSettings }) {
         help="Inclui paredes e preenchimento. Calibre comparando com peças que você já fatiou."
         error={fillOk ? undefined : 'Use um número de 5 a 100.'}
       />
-      <div className="flex items-center gap-3 md:col-span-2">
+      <div className="flex flex-wrap items-center gap-3 md:col-span-2">
         <button className={buttonCls}>Salvar custos</button>
         <p role="status" className={statusCls}>{saved ? 'Custos salvos.' : ''}</p>
       </div>
@@ -101,7 +101,7 @@ function PdfSection({ initial }: { initial: CostSettings }) {
       >
         <TextInput label="Nome no orçamento" value={name} onChange={(v) => { setName(v); setSavedHeader(false) }} />
         <TextInput label="Contato no orçamento" value={contact} onChange={(v) => { setContact(v); setSavedHeader(false) }} />
-        <div className="flex items-center gap-3 md:col-span-2">
+        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           <button className={buttonCls}>Salvar nome e contato</button>
           <p role="status" className={statusCls}>{savedHeader ? 'Nome e contato salvos.' : ''}</p>
         </div>
@@ -109,6 +109,7 @@ function PdfSection({ initial }: { initial: CostSettings }) {
       <div className="space-y-3">
         <h3 id="pdf-style-title" className="text-sm font-semibold">Estilo do PDF</h3>
         <p className="text-[12.5px] text-zinc-500">Escolha um estilo: ele é salvo na hora.</p>
+        <p role="status" className={statusCls}>{savedStyle ? 'Estilo salvo.' : ''}</p>
         <PdfStylePicker
           labelledBy="pdf-style-title"
           value={style}
@@ -119,7 +120,6 @@ function PdfSection({ initial }: { initial: CostSettings }) {
             setSavedStyle(true)
           }}
         />
-        <p role="status" className={statusCls}>{savedStyle ? 'Estilo salvo.' : ''}</p>
       </div>
     </section>
   )
