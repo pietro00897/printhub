@@ -488,6 +488,7 @@ export function QuickQuoteEditor({
               <div className="mt-4">
                 <ItemImageField
                   image={shownImages[0]}
+                  itemName={item.name}
                   colorHex={itemColorHex(item, ctx)}
                   disabled={frozen}
                   onChange={(image) => updateItem(item.id, { image })}

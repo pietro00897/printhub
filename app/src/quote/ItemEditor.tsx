@@ -168,6 +168,7 @@ export function ItemEditor({
       <div className="mt-4">
         <ItemImageField
           image={shownImage !== undefined ? shownImage : item.image}
+          itemName={name}
           colorHex={itemColorHex(item, ctx)}
           disabled={frozen}
           onChange={(image) => onChange({ image })}
