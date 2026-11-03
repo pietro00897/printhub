@@ -1,3 +1,4 @@
+import { ALERT_TTL_MS, validAutoPauseMin } from '../../../shared/aiPolicy'
 import type { Logger } from '../log'
 import type { PrinterDriver } from '../printers/driver'
 import type { Monitor } from '../printers/monitor'
@@ -9,7 +10,7 @@ import { createScorer } from './scorer'
 export interface WatcherDeps {
   printerId: string
   driver: Pick<PrinterDriver, 'snapshot' | 'pause' | 'capabilities' | 'status'>
-  monitor: Pick<Monitor, 'statusOf' | 'printStartedAt' | 'setAi'>
+  monitor: Pick<Monitor, 'statusOf' | 'printStartedAt' | 'setAi' | 'executionIdentity' | 'confirmExecution'>
   settings: Pick<AiSettings, 'printer' | 'known' | 'refresh' | 'pauseAuthorization'>
   alerts: Alerts
   /** null = modelo indisponível (estado `error`). */
@@ -17,6 +18,8 @@ export interface WatcherDeps {
   log: Pick<Logger, 'info' | 'warn' | 'error'>
   intervalMs: number
   now?: () => number
+  /** Durações de autorização não dependem de ajustes do relógio civil. */
+  monotonicNow?: () => number
   /** Chamado quando uma inferência estoura o tempo: quem fornece o detector deve descartar/recriar a sessão. */
   recycleDetector?: () => void
   /** Padrão: 30 s. */
@@ -34,21 +37,23 @@ export const OFFLINE_RESOLVE_MS = 2 * 60_000
 /** Depois de `paused` no alerta, a impressora precisa pausar em até este tempo. */
 export const PAUSE_VERIFY_MS = 60_000
 /** Alerta `open` mais velho que isto é órfão (igual ao TTL dos botões do ntfy). */
-export const STALE_ALERT_MS = 2 * 60 * 60_000
+export const STALE_ALERT_MS = ALERT_TTL_MS
 export const DETECT_TIMEOUT_MS = 30_000
 class DetectTimeout extends Error {}
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 interface PrintIdentity {
+  generation: number
   startedAt: number
   fileName: string
-  elapsedS: number | null
 }
 interface PendingAlert {
   id: string
   timer: ReturnType<typeof setTimeout> | null
   identity: PrintIdentity | null
   authorization: number | null
+  createdAt: number
+  expiresAt: number
   deadline: number
   executing: boolean
 }
@@ -56,6 +61,7 @@ interface PendingAlert {
 export function createWatcher(deps: WatcherDeps): Watcher {
   const { printerId, monitor, alerts, log } = deps
   const now = deps.now ?? Date.now
+  const clock = deps.monotonicNow ?? (() => performance.now())
   const scorer = createScorer()
   let timer: ReturnType<typeof setInterval> | null = null
   let busy = false
@@ -74,6 +80,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
   let offlineSince: number | null = null
   let swept = false
   let trackedStart: number | null = null
+  let trackedExecution: number | null = null
   let trackedFile: string | null | undefined
   let warnedUnknown = false
 
@@ -90,19 +97,20 @@ export function createWatcher(deps: WatcherDeps): Watcher {
 
   function printIdentity(): PrintIdentity | null {
     const s = monitor.statusOf(printerId)
-    const startedAt = monitor.printStartedAt(printerId)
-    if (s?.state !== 'printing' || !s.fileName?.trim() || startedAt === null || !Number.isFinite(startedAt)) return null
-    return { startedAt, fileName: s.fileName, elapsedS: s.elapsedS }
+    const identity = monitor.executionIdentity(printerId)
+    if (s?.state !== 'printing' || !identity || identity.fileName !== s.fileName) return null
+    return identity
   }
 
   function samePrint(a: PrintIdentity | null, b: PrintIdentity | null): boolean {
-    return a !== null && b !== null && a.startedAt === b.startedAt && a.fileName === b.fileName
+    return a !== null && b !== null && a.generation === b.generation && a.startedAt === b.startedAt && a.fileName === b.fileName
   }
 
   function authorized(ticket: PendingAlert): boolean {
     const cfg = deps.settings.printer(printerId)
     return !stopped && open === ticket && ticket.authorization !== null &&
-      deps.settings.known() && cfg.enabled && Number.isFinite(cfg.autoPauseMin) && cfg.autoPauseMin > 0 &&
+      deps.settings.known() && cfg.enabled && validAutoPauseMin(cfg.autoPauseMin) && cfg.autoPauseMin > 0 &&
+      clock() >= ticket.createdAt && clock() <= ticket.expiresAt && ticket.deadline <= ticket.expiresAt &&
       canPause() && deps.settings.pauseAuthorization(printerId) === ticket.authorization &&
       samePrint(ticket.identity, printIdentity())
   }
@@ -116,7 +124,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
 
   function armAutoPause(ticket: PendingAlert): void {
     if (!authorized(ticket) || ticket.executing || ticket.timer) return
-    ticket.timer = setTimeout(() => void onAutoPause(ticket), Math.max(0, ticket.deadline - now()))
+    ticket.timer = setTimeout(() => void onAutoPause(ticket), Math.max(0, ticket.deadline - clock()))
   }
 
   function clearOpen(): void {
@@ -125,15 +133,17 @@ export function createWatcher(deps: WatcherDeps): Watcher {
   }
 
   async function onAutoPause(ticket: PendingAlert): Promise<void> {
+    if (ticket.timer) clearTimeout(ticket.timer)
     ticket.timer = null
     if (!authorized(ticket) || ticket.executing) {
       revoke(ticket, 'configuração, impressão ou capacidade incompatível')
-      if (open === ticket && monitor.statusOf(printerId)?.state !== 'printing') {
+      if (open === ticket && (clock() > ticket.expiresAt || monitor.statusOf(printerId)?.state !== 'printing')) {
         clearOpen()
         await alerts.mark(ticket.id, 'resolved', 'agent', ['open'])
       }
       return
     }
+    if (clock() < ticket.deadline) { armAutoPause(ticket); return }
     ticket.executing = true
     try {
       // Cache/disco não bastam: a consulta atual precisa confirmar a permissão.
@@ -142,8 +152,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
         return
       }
       const fresh = await deps.driver.status()
-      if (!authorized(ticket) || fresh.state !== 'printing' || fresh.fileName !== ticket.identity?.fileName ||
-        (fresh.elapsedS !== null && ticket.identity?.elapsedS != null && fresh.elapsedS < ticket.identity.elapsedS)) {
+      if (!ticket.identity || !monitor.confirmExecution(printerId, ticket.identity.generation, fresh) || !authorized(ticket)) {
         revoke(ticket, 'impressão mudou durante a verificação')
         return
       }
@@ -163,6 +172,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
         await alerts.mark(ticket.id, 'resolved', 'agent', ['open'])
         return
       }
+      if (clock() < ticket.deadline) { ticket.executing = false; armAutoPause(ticket); return }
       // Sem await entre autorização final e envio. Comando transmitido não é recolhido.
       log.info(`IA ${printerId}: pausa automática autorizada para o alerta ${ticket.id}.`)
       await deps.driver.pause()
@@ -182,9 +192,10 @@ export function createWatcher(deps: WatcherDeps): Watcher {
   async function openAlert(jpeg: Buffer, score: number, identity: PrintIdentity | null): Promise<void> {
     const cfg = deps.settings.printer(printerId)
     const fileName = monitor.statusOf(printerId)?.fileName ?? null
+    const createdAt = clock()
     const ticket: PendingAlert = {
       id: '', timer: null, identity, authorization: deps.settings.pauseAuthorization(printerId),
-      deadline: now() + cfg.autoPauseMin * 60_000, executing: false,
+      createdAt, expiresAt: createdAt + ALERT_TTL_MS, deadline: createdAt + cfg.autoPauseMin * 60_000, executing: false,
     }
     open = ticket
     let id: string
@@ -229,7 +240,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
     log.warn(`${cfg.name}: a pausa pedida pelo alerta não aconteceu em ${PAUSE_VERIFY_MS / 1000} s. Reabri o alerta.`)
     await alerts.mark(p.id, 'open', 'agent', ['paused'])
     if (stopped || run !== generation || open || !samePrint(p.ticket.identity, printIdentity())) return
-    open = { ...p.ticket, timer: null, executing: false, deadline: now() + cfg.autoPauseMin * 60_000 }
+    open = { ...p.ticket, timer: null, executing: false, deadline: clock() + cfg.autoPauseMin * 60_000 }
     if (!authorized(open)) revoke(open, 'autorização antiga não vale para o alerta reaberto')
     armAutoPause(open)
   }
@@ -292,6 +303,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
     lastAlertId = null
     firstSeen = null
     trackedStart = null
+    trackedExecution = null
     trackedFile = undefined
     resumedAt = null
     pausedSeen = false
@@ -303,6 +315,13 @@ export function createWatcher(deps: WatcherDeps): Watcher {
 
   async function tick(): Promise<void> {
     const run = generation
+    if (open && clock() > open.expiresAt) {
+      const expired = open
+      revoke(expired, 'alerta expirado')
+      clearOpen()
+      await alerts.mark(expired.id, 'resolved', 'agent', ['open'])
+      if (stopped || run !== generation) return
+    }
     if (open && !authorized(open)) revoke(open, 'configuração ou impressão atualizada')
     if (!deps.settings.known()) {
       // sem configuração (nuvem e disco falharam desde o início): sem monitorar nem pausar
@@ -336,13 +355,16 @@ export function createWatcher(deps: WatcherDeps): Watcher {
       if (lastAlertId || firstSeen !== null) await endPrint()
       return
     }
-    const monStart = monitor.printStartedAt(printerId)
+    const monStart = monitor.executionIdentity(printerId)?.startedAt ?? null
+    const execution = monitor.executionIdentity(printerId)?.generation ?? null
     const fileName = monitor.statusOf(printerId)?.fileName ?? null
     // outra impressão sem passar por um estado ocioso: o alerta e o aquecimento da anterior não valem
     if ((monStart !== null && trackedStart !== null && monStart !== trackedStart) ||
-      (trackedFile !== undefined && fileName !== trackedFile)) await endPrint()
+      (trackedFile !== undefined && fileName !== trackedFile) ||
+      (trackedExecution !== null && execution !== trackedExecution)) await endPrint()
     if (monStart !== null) trackedStart = monStart
     trackedFile = fileName
+    trackedExecution = execution
     const startedAt = monStart ?? (firstSeen ??= now())
     firstSeen ??= startedAt
     scorer.setSensitivity(cfg.sensitivity)
@@ -423,6 +445,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
       lastAlertId = null
       firstSeen = null
       trackedStart = null
+      trackedExecution = null
       trackedFile = undefined
       resumedAt = null
       pausedSeen = false

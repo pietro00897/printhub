@@ -27,7 +27,7 @@ async function setup(absent = false) {
   await settings.refresh()
   const current = (): PrinterStatus => ({ state: t.state, fileName: t.fileName, progress: 0.5, elapsedS: 600, remainingS: 600, nozzle: 200, nozzleTarget: 200, bed: 60, bedTarget: 60, light: null, message: null })
   const driver = { capabilities: ['pause', 'camera'] as Capability[], status: vi.fn(async () => current()), snapshot: vi.fn(async () => Buffer.from('foto simulada')), pause: vi.fn(async () => {}) }
-  const monitor = { statusOf: () => current(), printStartedAt: () => t.startedAt, setAi: vi.fn() }
+  const monitor = { statusOf: () => current(), printStartedAt: () => t.startedAt, executionIdentity: () => t.startedAt === null || !t.fileName ? null : ({ generation: 1, startedAt: t.startedAt, fileName: t.fileName }), confirmExecution: () => true, setAi: vi.fn() }
   let ids = 0
   const alerts = {
     open: vi.fn(async () => ({ id: `a${++ids}` })), status: vi.fn(async () => t.alert),
@@ -130,7 +130,7 @@ describe('autorização vigente da pausa automática', () => {
     const secondStatus = (): PrinterStatus => ({ ...s.monitor.statusOf(), fileName: 'b.gcode' })
     const driver = { ...s.driver, status: vi.fn(async () => secondStatus()), pause: vi.fn(async () => {}) }
     const alerts = { ...s.alerts, open: vi.fn(async () => ({ id: 'b1' })), status: vi.fn(async () => 'open' as const), mark: vi.fn(async () => {}) }
-    const second = createWatcher({ printerId: 'p2', driver, monitor: { ...s.monitor, statusOf: secondStatus }, settings: s.settings, alerts, detector: async () => ({ detect: s.detect }), log: s.log, intervalMs: frame })
+    const second = createWatcher({ printerId: 'p2', driver, monitor: { ...s.monitor, statusOf: secondStatus, executionIdentity: () => ({ generation: 1, startedAt: s.t.startedAt!, fileName: 'b.gcode' }) }, settings: s.settings, alerts, detector: async () => ({ detect: s.detect }), log: s.log, intervalMs: frame })
     second.start(); await s.open()
     const releases: Array<(value: typeof rows) => void> = []
     s.cloud.fetchRecords.mockImplementation((kind) => kind === 'printers' ? new Promise((r) => releases.push(r)) : Promise.resolve([]))
