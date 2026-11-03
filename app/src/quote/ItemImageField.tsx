@@ -8,7 +8,7 @@ import { ImageError, imageFromModel, imageFromUpload, modelKindOf } from './item
 
 const FILE_BTN_CLS = `${secondaryButtonCls} cursor-pointer focus-within:outline-2 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40`
 const LINK_BTN_CLS =
-  'rounded py-0.5 text-[13.5px] font-semibold text-orange-700 hover:underline disabled:opacity-40 dark:text-orange-300 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40'
+  'inline-flex min-h-11 items-center rounded text-[13.5px] font-semibold text-orange-700 hover:underline disabled:opacity-40 dark:text-orange-300 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-40'
 
 interface ModelSource {
   file: File
@@ -55,11 +55,14 @@ function FilePick({
 
 export function ItemImageField({
   image,
+  itemName,
   colorHex,
   disabled,
   onChange,
 }: {
   image: ItemImage | null
+  /** Nome do item, para o alt da miniatura. */
+  itemName?: string
   /** Cor do 1º filamento do item. */
   colorHex: string
   /** Orçamento congelado. */
@@ -124,7 +127,11 @@ export function ItemImageField({
       <span className="text-[13px] font-medium text-zinc-500">Imagem</span>
       {image ? (
         <div className="flex flex-wrap items-center gap-3.5">
-          <img src={image.dataUrl} alt="Imagem do item" className="size-24 shrink-0 rounded-lg border border-zinc-300 object-cover dark:border-zinc-700" />
+          <img
+            src={image.dataUrl}
+            alt={itemName?.trim() ? `Imagem do item: ${itemName.trim()}` : 'Imagem do item'}
+            className="h-25 w-40 shrink-0 rounded-lg border border-zinc-300 bg-zinc-100 object-contain dark:border-zinc-700 dark:bg-zinc-800"
+          />
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <button type="button" className={LINK_BTN_CLS} disabled={off} onClick={() => setReplacing((r) => !r)}>Trocar</button>
             <button type="button" className={LINK_BTN_CLS} disabled={off} onClick={() => { setModel(null); setReplacing(false); setError(null); onChange(null) }}>Remover</button>
