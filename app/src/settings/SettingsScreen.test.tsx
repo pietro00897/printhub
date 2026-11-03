@@ -173,3 +173,87 @@ test('com ?impressora=id e máquina já escolhida, foca o perfil de processo', a
     window.location.hash = ''
   }
 })
+
+test('Custos e Orçamento em PDF são seções irmãs, cada uma com o próprio botão', async () => {
+  render(<SettingsScreen />)
+  const pdfH2 = await screen.findByRole('heading', { level: 2, name: 'Orçamento em PDF' })
+  const pdf = pdfH2.closest('section')!
+  expect(within(pdf).getByLabelText('Nome no orçamento')).toBeInTheDocument()
+  expect(within(pdf).getByLabelText('Contato no orçamento')).toBeInTheDocument()
+  expect(within(pdf).getByRole('button', { name: 'Salvar nome e contato' })).toBeInTheDocument()
+  expect(within(pdf).getByRole('heading', { level: 3, name: 'Estilo do PDF' })).toBeInTheDocument()
+  const custos = screen.getByRole('heading', { level: 2, name: 'Custos' }).closest('section')!
+  expect(custos).not.toBe(pdf)
+  expect(custos.compareDocumentPosition(pdf) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  const salvar = within(custos).getByRole('button', { name: 'Salvar custos' })
+  expect(salvar.closest('form')).toContainElement(within(custos).getByLabelText('Tarifa de energia (R$/kWh)'))
+  expect(within(custos).queryByLabelText('Nome no orçamento')).toBeNull()
+  expect(within(pdf).queryByRole('button', { name: 'Salvar custos' })).toBeNull()
+})
+
+test('escolher estilo não grava campos de custo não salvos', async () => {
+  render(<SettingsScreen />)
+  const tarifa = await screen.findByLabelText('Tarifa de energia (R$/kWh)')
+  const antes = (await repo.settings.get(SETTINGS_ID))!.energyCentsPerKwh
+  await userEvent.clear(tarifa)
+  await userEvent.type(tarifa, '7,77')
+  await userEvent.click(screen.getByRole('button', { name: /Vitrine/ }))
+  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
+  expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(antes)
+  expect(screen.getByText('Estilo salvo.')).toBeInTheDocument()
+})
+
+test('mudar o estilo e depois salvar custos mantém os dois', async () => {
+  render(<SettingsScreen />)
+  await userEvent.click(await screen.findByRole('button', { name: /Vitrine/ }))
+  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
+  const margem = screen.getByLabelText('Margem padrão (%)')
+  await userEvent.clear(margem)
+  await userEvent.type(margem, '45')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  await vi.waitFor(async () => {
+    const s = await repo.settings.get(SETTINGS_ID)
+    expect(s?.marginPct).toBe(45)
+    expect(s?.pdfStyle).toBe('vitrine')
+  })
+  expect(screen.getByText('Custos salvos.')).toBeInTheDocument()
+})
+
+test('cada botão grava só os próprios campos', async () => {
+  render(<SettingsScreen />)
+  const nome = await screen.findByLabelText('Nome no orçamento')
+  const margem = screen.getByLabelText('Margem padrão (%)')
+  const antes = (await repo.settings.get(SETTINGS_ID))!
+  await userEvent.clear(margem)
+  await userEvent.type(margem, '33')
+  await userEvent.clear(nome)
+  await userEvent.type(nome, 'Loja Nova')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(33))
+  expect((await repo.settings.get(SETTINGS_ID))?.headerName).toBe(antes.headerName)
+  await userEvent.clear(margem)
+  await userEvent.type(margem, '50')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar nome e contato' }))
+  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.headerName).toBe('Loja Nova'))
+  expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(33)
+  expect(screen.getByText('Nome e contato salvos.')).toBeInTheDocument()
+})
+
+test('o aviso de salvo some ao editar um campo do próprio form', async () => {
+  render(<SettingsScreen />)
+  const margem = await screen.findByLabelText('Margem padrão (%)')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  expect(await screen.findByText('Custos salvos.')).toBeInTheDocument()
+  await userEvent.type(margem, '1')
+  expect(screen.queryByText('Custos salvos.')).toBeNull()
+  const nome = screen.getByLabelText('Nome no orçamento')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar nome e contato' }))
+  expect(await screen.findByText('Nome e contato salvos.')).toBeInTheDocument()
+  await userEvent.type(nome, 'x')
+  expect(screen.queryByText('Nome e contato salvos.')).toBeNull()
+})
+
+test('o grupo das miniaturas tem o nome Estilo do PDF', async () => {
+  render(<SettingsScreen />)
+  expect(await screen.findByRole('group', { name: 'Estilo do PDF' })).toBeInTheDocument()
+})
