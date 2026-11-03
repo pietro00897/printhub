@@ -18,10 +18,9 @@ const noop = (r: ImportRow) => r
 
 /** O motivo vira a frase única da janela: "Fatiar no agente indisponível: …." (sem ponto duplo). */
 const blockerText = (reason: string) => {
+  // Só a 1ª letra desce: os avisos de perfil começam por artigo ("A Ender 3…", "O perfil…").
   const r = reason.replace(/^Fatiar /, '').replace(/[.]$/, '')
-  // Avisos de perfil começam com o nome da impressora ou do perfil: a caixa fica como está.
-  const named = /^A .+ está sem |^O perfil “/.test(r)
-  return `Fatiar no agente indisponível: ${named ? r : `${r.charAt(0).toLowerCase()}${r.slice(1)}`}.`
+  return `Fatiar no agente indisponível: ${r.charAt(0).toLowerCase()}${r.slice(1)}.`
 }
 
 const HINTS: Record<ImportMode, string> = {
