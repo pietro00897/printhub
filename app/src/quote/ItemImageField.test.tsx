@@ -126,6 +126,24 @@ describe('ItemImageField', () => {
     expect(screen.getByRole('button', { name: 'Trocar' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Remover' })).toBeDisabled()
   })
+
+  it('a miniatura mostra a imagem inteira numa caixa 16:10 (VZ2)', () => {
+    render(<ItemImageField image={upload} colorHex="#B8862B" disabled={false} onChange={() => {}} />)
+    const img = screen.getByRole('img', { name: 'Imagem do item' })
+    expect(img).toHaveClass('object-contain', 'w-40', 'h-25')
+    expect(img).not.toHaveClass('object-cover')
+  })
+
+  it('o alt da miniatura traz o nome do item', () => {
+    render(<ItemImageField image={upload} itemName="Vaso" colorHex="#B8862B" disabled={false} onChange={() => {}} />)
+    expect(screen.getByRole('img', { name: 'Imagem do item: Vaso' })).toBeInTheDocument()
+  })
+
+  it('Trocar e Remover têm alvo de toque de 44 px', () => {
+    render(<ItemImageField image={upload} colorHex="#B8862B" disabled={false} onChange={() => {}} />)
+    expect(screen.getByRole('button', { name: 'Trocar' })).toHaveClass('min-h-11')
+    expect(screen.getByRole('button', { name: 'Remover' })).toHaveClass('min-h-11')
+  })
 })
 
 describe('ItemImageField no QuickQuoteEditor', () => {
@@ -179,7 +197,7 @@ describe('ItemImageField no QuickQuoteEditor', () => {
       },
     } as unknown as Quote
     render(<QuickQuoteEditor ctx={ctx} initial={quote} />)
-    expect(screen.getByRole('img', { name: 'Imagem do item' })).toHaveAttribute('src', 'data:image/jpeg;base64,SNAP')
+    expect(screen.getByRole('img', { name: 'Imagem do item: Vaso' })).toHaveAttribute('src', 'data:image/jpeg;base64,SNAP')
     expect(screen.getByRole('button', { name: 'Remover' })).toBeDisabled()
     expect(screen.getByLabelText('Estilo do PDF')).toBeDisabled()
   })
