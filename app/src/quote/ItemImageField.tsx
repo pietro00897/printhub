@@ -1,7 +1,8 @@
 import { useId, useState } from 'react'
 import type { FileRef, ItemImage } from '../domain/types'
+import { ChunkLoadError } from '../platform/loadChunk'
 import { secondaryButtonCls } from '../ui/fields'
-import { ViewerModal } from '../viewer/ViewerModal'
+import { LazyViewerModal } from '../viewer/lazyViewer'
 import { ImageError, imageFromModel, imageFromUpload, modelKindOf } from './itemImage'
 
 
@@ -83,7 +84,8 @@ export function ItemImageField({
       setReplacing(false)
       onChange(next)
     } catch (e) {
-      setError(e instanceof ImageError ? e.message : 'Não consegui gerar a imagem.')
+      if (e instanceof ChunkLoadError) setError('Não foi possível gerar a imagem. Verifique a conexão e tente de novo.')
+      else setError(e instanceof ImageError ? e.message : 'Não consegui gerar a imagem.')
     } finally {
       setBusy(false)
     }
@@ -138,7 +140,7 @@ export function ItemImageField({
       {busy && <p role="status" className="m-0 text-sm text-zinc-500">Gerando imagem…</p>}
       {error && <p id={errorId} role="alert" className="m-0 text-sm text-red-700 dark:text-red-400">{error}</p>}
       {adjusting && model && (
-          <ViewerModal
+          <LazyViewerModal
             file={model.ref}
             data={model.data}
             colorHex={colorHex}
