@@ -28,9 +28,13 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno test cloud/supabase/functions/_shared
+      - run: deno test cloud/supabase/functions/_shared cloud/scripts
       - run: deno check cloud/supabase/functions/market-search/index.ts
       - run: deno check cloud/supabase/functions/ai-action/index.ts
+      - name: Check ai-action local package boundary (no deploy)
+        run: |
+          deno info --json --no-remote --no-npm --no-config --no-lock cloud/supabase/functions/ai-action/index.ts > "$RUNNER_TEMP/ai-action-graph.json"
+          deno run --no-remote --no-npm --no-prompt --deny-net --deny-write --deny-env --deny-run --deny-ffi --allow-read=cloud,"$RUNNER_TEMP/ai-action-graph.json" cloud/scripts/check-ai-package.ts "$RUNNER_TEMP/ai-action-graph.json"
 
   agent:
     runs-on: ubuntu-latest

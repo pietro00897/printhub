@@ -1,3 +1,4 @@
+import { normalizePrinterAi, validAutoPauseMin } from '../../../shared/aiPolicy'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Cloud } from '../cloud'
@@ -20,8 +21,11 @@ export interface NtfySettings {
 export interface AiSettings {
   start(): void
   stop(): void
-  refresh(): Promise<void>
+  /** Confirma a consulta vigente (ou a mais recente que substituiu esta). */
+  refresh(): Promise<boolean>
   printer(printerId: string): PrinterAiSettings
+  /** Revisão local da permissão explícita; disco/falha/ausência nunca autorizam. */
+  pauseAuthorization(printerId: string): number | null
   /** null quando não há tópico configurado. */
   ntfy(): NtfySettings | null
   /** false até a primeira carga com sucesso (nuvem ou disco): enquanto isso a IA não monitora nem pausa. */
@@ -62,19 +66,14 @@ export interface AiSettingsDeps {
 }
 
 const DEFAULT_SERVER = 'https://ntfy.sh'
-const SENSITIVITIES: Sensitivity[] = ['baixa', 'media', 'alta']
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 function parsePrinter(id: string, data: unknown): PrinterAiSettings {
   const d = isObj(data) ? data : {}
-  const ai = isObj(d.ai) ? d.ai : {}
-  const min = ai.autoPauseMin
   return {
     name: typeof d.name === 'string' && d.name.trim() !== '' ? d.name : id,
-    enabled: typeof ai.enabled === 'boolean' ? ai.enabled : true,
-    sensitivity: SENSITIVITIES.includes(ai.sensitivity as Sensitivity) ? (ai.sensitivity as Sensitivity) : 'media',
-    autoPauseMin: typeof min === 'number' && Number.isFinite(min) && min >= 0 ? min : 5,
+    ...normalizePrinterAi(d.ai),
   }
 }
 
@@ -92,6 +91,10 @@ export function createAiSettings(deps: AiSettingsDeps): AiSettings {
   let warned = false
   let known = false
   let saved = ''
+  let requestId = 0
+  let latest: { id: number; promise: Promise<boolean> } | null = null
+  let revision = 0
+  const authorizations = new Map<string, { policy: string; revision: number }>()
 
   function snapshot(): string {
     return JSON.stringify({ printers: Object.fromEntries(printers), ntfy })
@@ -135,20 +138,47 @@ export function createAiSettings(deps: AiSettingsDeps): AiSettings {
     }
   }
 
-  async function refresh(): Promise<void> {
+  function superseded(request: number): Promise<boolean> | false {
+    return latest && latest.id > request ? latest.promise : false
+  }
+
+  async function read(request: number): Promise<boolean> {
     try {
       const [ps, settings] = await Promise.all([deps.cloud.fetchRecords('printers'), deps.cloud.fetchRecords('settings')])
+      // Uma leitura antiga não pode restaurar permissão após outra consulta/revogação.
+      if (request !== requestId) return superseded(request)
+      const permitted = new Set<string>()
       printers.clear()
-      for (const r of ps) printers.set(r.id, parsePrinter(r.id, r.data))
+      for (const r of ps) {
+        printers.set(r.id, parsePrinter(r.id, r.data))
+        const data = isObj(r.data) ? r.data : {}
+        const ai = isObj(data.ai) ? data.ai : {}
+        if (ai.enabled !== true || !validAutoPauseMin(ai.autoPauseMin) || ai.autoPauseMin <= 0) continue
+        permitted.add(r.id)
+        const policy = JSON.stringify([ai.enabled, ai.autoPauseMin])
+        if (authorizations.get(r.id)?.policy !== policy) authorizations.set(r.id, { policy, revision: ++revision })
+      }
+      for (const id of authorizations.keys()) if (!permitted.has(id)) authorizations.delete(id)
       ntfy = parseNtfy(settings.find((r) => r.id === 'singleton')?.data)
       known = true
       warned = false
       persist()
+      return true
     } catch (e) {
-      // erro de rede: mantém o último valor
+      if (request !== requestId) return superseded(request)
+      // O último valor ainda serve ao monitoramento; não é permissão física vigente.
+      authorizations.clear()
       if (!warned) deps.log.warn(`Configurações da IA: não consegui atualizar (${e instanceof Error ? e.message : String(e)}). Mantendo as últimas.`)
       warned = true
+      return false
     }
+  }
+
+  function refresh(): Promise<boolean> {
+    const request = ++requestId
+    const promise = read(request)
+    latest = { id: request, promise }
+    return promise
   }
 
   return {
@@ -160,10 +190,14 @@ export function createAiSettings(deps: AiSettingsDeps): AiSettings {
       timer = setInterval(() => void refresh(), deps.intervalMs ?? 60_000)
     },
     stop() {
+      requestId++
+      latest = null
+      authorizations.clear()
       if (timer) clearInterval(timer)
       timer = null
     },
     printer: (id) => printers.get(id) ?? parsePrinter(id, null),
+    pauseAuthorization: (id) => authorizations.get(id)?.revision ?? null,
     ntfy: () => ntfy,
     known: () => known,
   }

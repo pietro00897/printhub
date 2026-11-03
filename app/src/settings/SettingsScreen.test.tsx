@@ -104,6 +104,28 @@ test('salva as opções de IA da impressora', async () => {
   })
 })
 
+test('perfil sem autorização explícita começa em só avisar; prazo positivo é opt-in', async () => {
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  const min = within(form).getByLabelText('Pausar sozinho após (min)')
+  expect(min).toHaveValue('0')
+  await userEvent.clear(min)
+  await userEvent.type(min, '5')
+  await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
+  await vi.waitFor(async () => {
+    const p = (await repo.printers.list()).find((x) => x.name === 'Flashforge AD5X')
+    expect(p?.ai).toEqual({ enabled: true, sensitivity: 'media', autoPauseMin: 5 })
+  })
+})
+
+test('perfil com pausa explicitamente configurada preserva o prazo existente', async () => {
+  const p = (await repo.printers.list()).find((x) => x.name === 'Flashforge AD5X')!
+  await repo.printers.save({ ...p, ai: { enabled: true, sensitivity: 'media', autoPauseMin: 5 } })
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  expect(within(form).getByLabelText('Pausar sozinho após (min)')).toHaveValue('5')
+})
+
 test('mostra a seção Notificações', async () => {
   render(<SettingsScreen />)
   expect(await screen.findByRole('heading', { name: 'Notificações' })).toBeInTheDocument()
