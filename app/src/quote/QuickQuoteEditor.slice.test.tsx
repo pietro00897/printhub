@@ -396,3 +396,59 @@ test('perfil que nenhum agente publicou bloqueia com link Trocar em Config', asy
   expect(screen.getByText('O perfil “M” não está em nenhum agente')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: /^Trocar perfis da/ })).toHaveAttribute('href', `#/config?impressora=${AD5X.id}`)
 })
+
+// --- Importar usa a impressora do item de origem (AG3) ---
+const [P1, P2] = SEED_PRINTERS
+const bare = (p: (typeof SEED_PRINTERS)[number]) => ({ ...p, slicePresets: undefined })
+const full = (p: (typeof SEED_PRINTERS)[number]) => ({ ...p, slicePresets: PRESETS })
+
+async function pickPrinter(id: string) {
+  await userEvent.selectOptions(screen.getByLabelText('Impressora'), id)
+}
+
+test('origem na 2ª impressora com perfis (1ª sem): sem aviso, Fatiar usa a 2ª e o item nasce nela', async () => {
+  const c = { ...ctx, printers: [bare(P1), { ...P2, slicePresets: { machine: 'M2', process: 'P2' } }] }
+  render(<QuickQuoteEditor ctx={c} agents={[agent]} />)
+  await pickPrinter(P2.id)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+  await screen.findByText('estimado')
+  expect(screen.queryByText(/sem perfis de fatiamento/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Fatiar no agente' }))
+  expect(h.createSliceJob).toHaveBeenCalledOnce()
+  expect(h.createSliceJob.mock.calls[0][1]).toMatchObject({ machine: 'M2', process: 'P2' })
+  await screen.findByText('Na fila (aguardando agente)')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+  expect(screen.getByLabelText('Impressora')).toHaveValue(P2.id)
+})
+
+test('origem na 2ª impressora sem perfis (1ª com): o aviso e o link são da 2ª', async () => {
+  const c = { ...ctx, printers: [full(P1), bare(P2)] }
+  render(<QuickQuoteEditor ctx={c} agents={[agent]} />)
+  await pickPrinter(P2.id)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), tetraFile())
+  await screen.findByText('estimado')
+  expect(screen.getByText(`Fatiar no agente indisponível: a ${P2.name} está sem perfis de fatiamento.`, { exact: false })).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: /Escolher perfis da/ })).toHaveAttribute('href', `#/config?impressora=${P2.id}`)
+  expect(screen.getByRole('button', { name: 'Fatiar no agente' })).toBeDisabled()
+})
+
+test('item de origem com impressora removida do contexto cai na 1ª', async () => {
+  const c = { ...ctx, printers: [full(P1), bare(P2)] }
+  const quote = estimatedQuote('draft')
+  quote.items![0].printerId = 'sumiu'
+  render(<QuickQuoteEditor ctx={c} agents={[agent]} initial={quote} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), [tetraFile('a.stl'), tetraFile('b.stl')])
+  await screen.findByRole('dialog', { name: 'Importar arquivos' })
+  expect(screen.queryByText(/sem perfis de fatiamento/)).toBeNull()
+})
+
+test('modo multi com vários arquivos a partir do 2º item: usa a impressora do 2º item', async () => {
+  const c = { ...ctx, printers: [full(P1), bare(P2)] }
+  render(<QuickQuoteEditor ctx={c} agents={[agent]} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  const selects = screen.getAllByLabelText('Impressora')
+  await userEvent.selectOptions(selects[1], P2.id)
+  await userEvent.upload(screen.getAllByLabelText(/^Arquivos de/)[1], [tetraFile('a.stl'), tetraFile('b.stl')])
+  await screen.findByRole('dialog', { name: 'Importar arquivos' })
+  expect(screen.getByText(`Fatiar no agente indisponível: a ${P2.name} está sem perfis de fatiamento.`, { exact: false })).toBeInTheDocument()
+})

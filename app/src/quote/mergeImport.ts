@@ -7,12 +7,14 @@ export type ImportMode = 'separate' | 'single'
 const isValid = (r: ImportRow) => r.kind !== 'error'
 const hoursText = (h: number) => (h > 0 ? formatHours(h) : '')
 
-export function rowsToItems(rows: ImportRow[], mode: ImportMode, name: string, ctx: QuoteContext): ItemForm[] {
+/** `printerId`: impressora dos itens criados (a do item de origem da importação); ausente, a 1ª. */
+export function rowsToItems(rows: ImportRow[], mode: ImportMode, name: string, ctx: QuoteContext, printerId?: string): ItemForm[] {
+  const blank = () => ({ ...emptyItem(ctx), ...(printerId ? { printerId } : {}) })
   const valid = rows.filter(isValid)
   if (!valid.length) return []
   if (mode === 'separate' || valid.length === 1) {
     return valid.map((r) => ({
-      ...emptyItem(ctx),
+      ...blank(),
       id: r.id, // a Tarefa 6 depende disto: o fatiamento da linha segue para o item
       name: r.name,
       hoursText: hoursText(r.hours),
@@ -28,7 +30,7 @@ export function rowsToItems(rows: ImportRow[], mode: ImportMode, name: string, c
     for (const m of r.materials) grams.set(m.filamentId, (grams.get(m.filamentId) ?? 0) + m.grams * r.quantity)
   }
   return [{
-    ...emptyItem(ctx),
+    ...blank(),
     name: name.trim() || valid[0].name,
     hoursText: hoursText(hours),
     quantity: 1,
@@ -38,12 +40,12 @@ export function rowsToItems(rows: ImportRow[], mode: ImportMode, name: string, c
 }
 
 /** Vazio de verdade: sem nome, horas, gramas e imagem, e o resto no padrão (nada que a pessoa já preencheu). */
-const isBlankItem = (it: ItemForm, ctx: QuoteContext) =>
+const isBlankItem = (it: ItemForm, ctx: QuoteContext, originPrinterId?: string) =>
   !it.name.trim() &&
   !parseHoursInput(it.hoursText) &&
   it.materials.every((m) => m.grams <= 0) &&
   !it.image &&
-  it.printerId === (ctx.printers[0]?.id ?? '') &&
+  (it.printerId === (ctx.printers[0]?.id ?? '') || it.printerId === originPrinterId) &&
   !it.laborHours &&
   it.unitPriceCents === null &&
   it.quantity === 1
@@ -54,11 +56,12 @@ export function applyImport(
   mode: ImportMode,
   name: string,
   ctx: QuoteContext,
+  printerId?: string,
 ): { form: QuoteForm; firstItemId: string | null } {
-  const created = rowsToItems(rows, mode, name, ctx)
+  const created = rowsToItems(rows, mode, name, ctx, printerId)
   if (!created.length) return { form, firstItemId: null }
   const firstItemId = created[0].id
-  if (form.items.length === 1 && isBlankItem(form.items[0], ctx)) {
+  if (form.items.length === 1 && isBlankItem(form.items[0], ctx, printerId)) {
     const description = !form.description.trim() && created.length === 1 ? created[0].name : form.description
     return { form: { ...form, description, items: created }, firstItemId }
   }

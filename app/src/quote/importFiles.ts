@@ -1,5 +1,5 @@
 import { newId } from '../domain/ids'
-import type { QuoteMaterial } from '../domain/types'
+import type { PrinterProfile, QuoteMaterial } from '../domain/types'
 import { readBytes, parseSlicedFile } from '../parser/parseSlicedFile'
 import type { ParsedSlice } from '../parser/types'
 import { ChunkLoadError, loadChunk } from '../platform/loadChunk'
@@ -35,14 +35,14 @@ export interface ImportRow {
 const baseName = (name: string) => name.replace(/(\.gcode)?\.(gcode|gco|gx|3mf|stl|obj)$/i, '')
 const defaultFilamentId = (ctx: QuoteContext) => ctx.filaments.find((f) => !f.archived)?.id ?? ''
 
-function estimateModel(volumeCm3: number | undefined, filamentId: string, ctx: QuoteContext): { grams: number; hours: number; message?: string } {
+function estimateModel(volumeCm3: number | undefined, filamentId: string, ctx: QuoteContext, printer: PrinterProfile | undefined = ctx.printers[0]): { grams: number; hours: number; message?: string } {
   if (typeof volumeCm3 !== 'number' || !Number.isFinite(volumeCm3) || volumeCm3 <= 0) return { grams: 0, hours: 0, message: NO_ESTIMATE }
   const filament = ctx.filaments.find((f) => f.id === filamentId)
   return estimateFromVolume({
     volumeCm3,
     density: densityFor(filament?.type),
     fillPercent: fillPercentOf(ctx.settings),
-    gramsPerHour: gramsPerHourOf(ctx.printers[0]),
+    gramsPerHour: gramsPerHourOf(printer),
   })
 }
 
@@ -70,34 +70,34 @@ export function rowFromParsed(row: ImportRow, parsed: ParsedSlice, ctx: QuoteCon
 }
 
 /** Troca o filamento da linha; no modelo cru, recalcula peso e tempo pela densidade nova. */
-export function reestimateRow(row: ImportRow, filamentId: string, ctx: QuoteContext): ImportRow {
+export function reestimateRow(row: ImportRow, filamentId: string, ctx: QuoteContext, printer?: PrinterProfile): ImportRow {
   if (row.kind === 'model') {
-    const est = estimateModel(row.volumeCm3, filamentId, ctx)
+    const est = estimateModel(row.volumeCm3, filamentId, ctx, printer)
     return { ...row, materials: [{ filamentId, grams: est.grams }], hours: est.hours, message: est.message }
   }
   if (row.materials.length === 1) return { ...row, materials: [{ ...row.materials[0], filamentId }], filamentUnmatched: undefined }
   return row
 }
 
-async function readModel(row: ImportRow, kind: ModelKind, ctx: QuoteContext): Promise<ImportRow> {
+async function readModel(row: ImportRow, kind: ModelKind, ctx: QuoteContext, printer?: PrinterProfile): Promise<ImportRow> {
   // three só baixa aqui, na primeira importação de modelo
   const [{ loadModel }, { meshVolumeCm3 }] = await loadChunk(() => Promise.all([import('../viewer/loadModel'), import('../viewer/meshVolume')]))
   const loaded = loadModel(kind, await readBytes(row.file))
   const volumeCm3 = meshVolumeCm3(loaded.object)
   const filamentId = defaultFilamentId(ctx)
-  const est = estimateModel(volumeCm3, filamentId, ctx)
+  const est = estimateModel(volumeCm3, filamentId, ctx, printer)
   return { ...row, kind: 'model', volumeCm3, materials: [{ filamentId, grams: est.grams }], hours: est.hours, estimated: true, message: est.message }
 }
 
-export async function readImportFile(file: File, ctx: QuoteContext, id: string = newId()): Promise<ImportRow> {
+export async function readImportFile(file: File, ctx: QuoteContext, id: string = newId(), printer?: PrinterProfile): Promise<ImportRow> {
   const base: ImportRow = { id, file, name: baseName(file.name), quantity: 1, kind: 'error', materials: [], hours: 0, estimated: false }
   const fail = (message: string): ImportRow => ({ ...base, message })
   const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? ''
   try {
-    if (ext === 'stl' || ext === 'obj') return await readModel(base, ext, ctx)
+    if (ext === 'stl' || ext === 'obj') return await readModel(base, ext, ctx, printer)
     if (['gcode', 'gco', 'gx', '3mf'].includes(ext)) {
       const parsed = await parseSlicedFile(file)
-      if (parsed.warnings.includes('not-sliced')) return await readModel(base, '3mf', ctx)
+      if (parsed.warnings.includes('not-sliced')) return await readModel(base, '3mf', ctx, printer)
       if (parsed.warnings.includes('corrupt-file') || parsed.warnings.includes('unsupported-format')) return fail(READ_ERROR)
       // Nem tempo nem peso: não é um fatiamento que dê para usar.
       if (parsed.hours === undefined && !parsed.materials.some((m) => (m.grams ?? 0) > 0)) return fail(READ_ERROR)
