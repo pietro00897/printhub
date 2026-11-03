@@ -30,16 +30,16 @@ function Thumb({ style }: { style: PdfStyle }) {
       aria-hidden
       width={THUMB_W * DENSITY}
       height={THUMB_H * DENSITY}
-      style={{ width: THUMB_W, height: THUMB_H }}
+      style={{ width: '100%', maxWidth: THUMB_W, height: 'auto', aspectRatio: '210 / 297' }}
       className="block rounded-md border border-zinc-300 bg-white dark:border-zinc-700"
     />
   )
 }
 
-export function PdfStylePicker({ value, onChange }: { value: PdfStyle; onChange: (s: PdfStyle) => void }) {
+export function PdfStylePicker({ value, onChange, labelledBy }: { value: PdfStyle; onChange: (s: PdfStyle) => void; labelledBy?: string }) {
   return (
     <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div role="group" aria-labelledby={labelledBy} className="grid grid-cols-2 gap-4 md:grid-cols-4">
         {PDF_STYLES.map((s) => {
           const on = s.id === value
           return (
@@ -48,7 +48,7 @@ export function PdfStylePicker({ value, onChange }: { value: PdfStyle; onChange:
               type="button"
               aria-pressed={on}
               onClick={() => onChange(s.id)}
-              className={`flex flex-col items-start gap-2 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05] ${
+              className={`flex min-w-0 flex-col items-start gap-2 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05] ${
                 on ? 'outline-2 -outline-offset-2 outline-orange-600 dark:outline-orange-300' : ''
               }`}
             >
