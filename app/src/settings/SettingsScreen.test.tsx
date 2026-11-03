@@ -200,7 +200,7 @@ test('escolher estilo não grava campos de custo não salvos', async () => {
   await userEvent.click(screen.getByRole('button', { name: /Vitrine/ }))
   await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
   expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(antes)
-  expect(screen.getByText('Estilo salvo.')).toBeInTheDocument()
+  expect(await screen.findByText('Estilo salvo.')).toBeInTheDocument()
 })
 
 test('mudar o estilo e depois salvar custos mantém os dois', async () => {
@@ -216,7 +216,7 @@ test('mudar o estilo e depois salvar custos mantém os dois', async () => {
     expect(s?.marginPct).toBe(45)
     expect(s?.pdfStyle).toBe('vitrine')
   })
-  expect(screen.getByText('Custos salvos.')).toBeInTheDocument()
+  expect(await screen.findByText('Custos salvos.')).toBeInTheDocument()
 })
 
 test('cada botão grava só os próprios campos', async () => {
@@ -236,7 +236,7 @@ test('cada botão grava só os próprios campos', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Salvar nome e contato' }))
   await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.headerName).toBe('Loja Nova'))
   expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(33)
-  expect(screen.getByText('Nome e contato salvos.')).toBeInTheDocument()
+  expect(await screen.findByText('Nome e contato salvos.')).toBeInTheDocument()
 })
 
 test('o aviso de salvo some ao editar um campo do próprio form', async () => {
