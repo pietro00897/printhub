@@ -158,6 +158,6 @@ test('aviso de perfis: a frase tem um ponto só, mantém a caixa do nome e mostr
     />,
   )
   await screen.findAllByText('estimado')
-  expect(screen.getByText('Fatiar no agente indisponível: A Ender 3 está sem perfis de fatiamento.', { exact: false }).textContent).toMatch(/^Fatiar no agente indisponível: A Ender 3 está sem perfis de fatiamento\. Escolher em Config/)
+  expect(screen.getByText('Fatiar no agente indisponível: a Ender 3 está sem perfis de fatiamento.', { exact: false }).textContent).toMatch(/^Fatiar no agente indisponível: a Ender 3 está sem perfis de fatiamento\. Escolher em Config/)
   expect(screen.getByRole('link', { name: 'Escolher perfis da Ender 3 em Config (abre em nova aba)' })).toHaveAttribute('target', '_blank')
 })

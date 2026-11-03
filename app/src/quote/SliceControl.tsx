@@ -33,7 +33,7 @@ export interface SliceMulti {
 export function ConfigLink({ link }: { link: BlockerLink }) {
   return (
     <a href={link.href} target="_blank" rel="noopener" aria-label={link.ariaLabel} className={`${LINK_BTN_CLS} no-underline hover:underline`}>
-      {link.label} <span aria-hidden="true">&nbsp;↗</span>
+      {link.label}<span aria-hidden="true">&nbsp;↗</span>
     </a>
   )
 }
