@@ -53,8 +53,12 @@ imprimindo → a cada 15 s: snapshot → inferência → score
      ├─ 5 min sem resposta e o score ainda ≥ 70% do limiar → o agente pausa localmente → AUTO_PAUSED + ntfy "Pausei a X"
      └─ a impressão termina ou cancela → RESOLVED
 ```
-- A pausa automática é **local** (o agente chama `driver.pause()` direto): funciona mesmo sem internet.
+- **Política atual (GOAL 02/02.2, substitui a previsão histórica de pausa offline):** a pausa é enviada localmente pelo agente, mas exige configuração explícita confirmada na nuvem e alerta remoto aberto. Sem confirmação, não há nova pausa automática; cache conserva monitoramento e avisos possíveis, sem conceder permissão física.
+- A autorização vale no máximo duas horas a partir da criação local anterior ao upload. O limite exato ainda é válido (expira quando idade > 2 h), como nas ações remotas; cada envio revalida prazo e expiração após as esperas. O relógio monotônico impede que ajustes do relógio civil estendam o ticket. Prazos de pausa aceitos: 0 a 120 minutos; 0 é só avisar; valores inválidos ou maiores não autorizam e não são convertidos em timers grandes.
+- Nome e tempo não são ID universal do firmware. A geração observacional é invalidada por transições incompatíveis, troca de arquivo ou regressão relevante do tempo, inclusive amostras significativas atrasadas. Um segundo é a tolerância para quantização da telemetria; o máximo observado impede regressões acumuladas. Tickets invalidados nunca se vinculam à geração seguinte.
 - Uma impressora só tem **um** alerta OPEN por vez.
+- Blocos de configuração parciais são normalizados para só avisar no aplicativo e no agente. Salvar outros campos não promove autorização; escolher deliberadamente prazo positivo com IA ligada grava os campos completos. Opções completas válidas são preservadas, sem migração destrutiva.
+- Revogação entre aparelhos depende de sincronização e da leitura pelo agente; não é instantânea. Comandos já transmitidos não são recolhidos. Aplicativo novo não corrige agentes antigos: uma implantação futura deve atualizar todos os agentes. Estas mudanças não autorizam implantação nem teste físico.
 - **Robustez:**
   - As configurações de IA ficam em cache no disco do agente. Sem cache e sem nuvem, a IA fica desligada, e nada é pausado sem saber o que você escolheu.
   - Depois de uma pausa, o score zera e há um novo aquecimento de 90 s ao retomar.

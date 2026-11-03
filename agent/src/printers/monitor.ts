@@ -1,3 +1,4 @@
+import { createExecutionTracker, type ExecutionIdentity } from './execution'
 import type { Cloud, PrinterStatusRow } from '../cloud'
 import type { Logger } from '../log'
 import type { PrinterDriver } from './driver'
@@ -37,6 +38,8 @@ export interface Monitor {
   statusOf(printerId: string): PrinterStatus | null
   /** Quando a impressão atual começou (ms), ou null se não está imprimindo/pausada. */
   printStartedAt(printerId: string): number | null
+  executionIdentity(printerId: string): ExecutionIdentity | null
+  confirmExecution(printerId: string, generation: number, status: PrinterStatus): boolean
   /** Estado da IA que entra no próximo upsert (`ai_state`/`ai_score`). */
   setAi(printerId: string, ai: AiPublish): void
 }
@@ -103,6 +106,7 @@ function toRow(printerId: string, s: PrinterStatus, snapshotPath: string | undef
 }
 
 interface PrinterRuntime {
+  execution: ReturnType<typeof createExecutionTracker>
   failures: number
   /** Último status publicado/conhecido (offline incluído). */
   current: PrinterStatus | null
@@ -129,11 +133,12 @@ export function createMonitor(deps: MonitorDeps): Monitor {
   const keepaliveMs = deps.heartbeatUpsertMs ?? 60_000
   const runtime = new Map<string, PrinterRuntime>()
   let running = false
+  let run = 0
 
   function rt(id: string): PrinterRuntime {
     let r = runtime.get(id)
     if (!r) {
-      r = { failures: 0, current: null, sent: null, sentAt: 0, lastReal: null, startedAt: null, offlinePolls: 0, seenReal: false, ai: AI_OFF, sentAi: null, timer: null }
+      r = { execution: createExecutionTracker(now), failures: 0, current: null, sent: null, sentAt: 0, lastReal: null, startedAt: null, offlinePolls: 0, seenReal: false, ai: AI_OFF, sentAi: null, timer: null }
       runtime.set(id, r)
     }
     return r
@@ -143,11 +148,14 @@ export function createMonitor(deps: MonitorDeps): Monitor {
 
   async function pollOnce(p: MonitoredPrinter): Promise<void> {
     const r = rt(p.printerId)
+    const epoch = run
     let next: PrinterStatus | null = null
     try {
       next = await p.driver.status()
+      if (!running || epoch !== run) return
       r.failures = 0
     } catch (e) {
+      if (!running || epoch !== run) return
       r.failures++
       if (r.failures < OFFLINE_AFTER) return
       if (r.failures === OFFLINE_AFTER) {
@@ -155,6 +163,8 @@ export function createMonitor(deps: MonitorDeps): Monitor {
       }
       next = OFFLINE_STATUS
     }
+    if (!running || epoch !== run) return
+    r.execution.observe(next)
     if (next.state === 'offline') {
       // o driver pode devolver offline direto: trata igual a uma falha confirmada
       r.failures = Math.max(r.failures, OFFLINE_AFTER)
@@ -181,6 +191,7 @@ export function createMonitor(deps: MonitorDeps): Monitor {
             ...(interrupted ? { message: 'Interrompida (impressora ficou offline)' } : {}),
           })
         }
+        if (!running || epoch !== run) return
         r.startedAt = null
       }
       if (active(next) && !active(prev)) {
@@ -205,6 +216,7 @@ export function createMonitor(deps: MonitorDeps): Monitor {
     try {
       const ai = r.ai
       await cloud.upsertPrinterStatus(toRow(p.printerId, next, r.snapshotPath, next.state === 'offline' ? AI_OFF : ai))
+      if (!running || epoch !== run) return
       r.sentAi = ai
       r.sent = next
       r.sentAt = now()
@@ -216,10 +228,11 @@ export function createMonitor(deps: MonitorDeps): Monitor {
   function loop(p: MonitoredPrinter): void {
     if (!running) return
     const r = rt(p.printerId)
+    const epoch = run
     void pollOnce(p)
       .catch((e: unknown) => log.error(`Monitor de ${p.printerId}: ${e instanceof Error ? e.message : String(e)}`))
       .finally(() => {
-        if (!running) return
+        if (!running || epoch !== run) return
         r.timer = setTimeout(() => loop(p), deps.isViewed?.(p.printerId) ? viewedMs : pollMs)
       })
   }
@@ -228,10 +241,13 @@ export function createMonitor(deps: MonitorDeps): Monitor {
     start() {
       if (running) return
       running = true
+      run++
       for (const p of deps.printers) loop(p)
     },
     stop() {
       running = false
+      run++
+      for (const r of runtime.values()) r.execution.invalidate()
       for (const r of runtime.values()) {
         if (r.timer) clearTimeout(r.timer)
         r.timer = null
@@ -256,6 +272,14 @@ export function createMonitor(deps: MonitorDeps): Monitor {
     },
     statusOf(printerId) {
       return runtime.get(printerId)?.current ?? null
+    },
+    executionIdentity(printerId) {
+      return running ? runtime.get(printerId)?.execution.current() ?? null : null
+    },
+    confirmExecution(printerId, generation, status) {
+      if (!running) return false
+      const identity = rt(printerId).execution.observe(status)
+      return status.state === 'printing' && identity?.generation === generation
     },
     printStartedAt(printerId) {
       return runtime.get(printerId)?.startedAt ?? null

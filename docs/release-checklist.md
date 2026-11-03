@@ -55,4 +55,5 @@
 38. Durante uma impressão real, o detalhe da impressora mostra "IA: observando" com o score mudando.
 39. Simule uma falha (um emaranhado de filamento na frente da câmera). A notificação chega com a foto, e "Pausar agora" no ntfy pausa a impressora.
 40. Repita e toque em "Está tudo bem": ela não volta a avisar a cada foto.
-41. Repita sem responder, com a internet da casa desligada: em ~5 min a impressora pausa sozinha. Ao religar, o app mostra "Pausa automática".
+41. Em ambiente de teste isolado, use mocks e relógio virtual para confirmar: sem resposta, com permissão explícita vigente, alerta válido e confirmação remota disponível, a pausa é solicitada depois do prazo. Desligar a confirmação remota deve impedir nova pausa automática e manter os avisos possíveis; não esperar pausa offline baseada apenas no cache.
+42. Antes de uma futura implantação, confirme que aplicativo e todos os agentes foram atualizados juntos. O aplicativo novo não corrige agentes antigos. Salvar offline ainda depende de sincronização; a revogação é efetiva no agente ao aplicar a consulta atual. Nenhum checklist autoriza teste físico ou atualização dos agentes sem planejamento próprio.
