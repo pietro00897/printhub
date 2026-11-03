@@ -23,6 +23,8 @@ function setup(over: { score?: number; autoPauseMin?: number; startedAgoMs?: num
   const monitor = {
     statusOf: () => status(t.state),
     printStartedAt: () => t.startedAt,
+    executionIdentity: () => ({ generation: 1, startedAt: t.startedAt, fileName: 'a.gcode' }),
+    confirmExecution: () => true,
     setAi: vi.fn((_id: string, a: { state: string; score: number | null }) => ai.push(a)),
   }
   const alerts = {

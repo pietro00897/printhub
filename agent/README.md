@@ -89,7 +89,7 @@ Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as im
 - Sem modelo, o agente continua funcionando, e o app mostra "IA: com erro" com a dica para rodar `--download-model`.
 - As notificações saem pelo **ntfy**. O tópico é gerado no app (Config → Notificações), e o agente lê sozinho.
 
-### Autorização de pausa automática (GOAL 02)
+### Autorização de pausa automática (GOAL 02/02.2)
 
 - Monitoramento e pausa são permissões distintas. Sem opções explícitas na impressora, o padrão é **só avisar**. Para permitir pausa, salve `ai.enabled: true` e `ai.autoPauseMin > 0` em Config → Impressoras. Opções positivas explicitamente persistidas continuam válidas; nenhum registro é migrado. Um bloco antigo/incompleto não concede permissão por padrão.
 - Salvar no app grava primeiro no aparelho. Offline, a alteração ainda não chegou ao agente. A revogação torna-se efetiva para o agente quando uma consulta aplica a nova configuração do Supabase. O agente consulta periodicamente (60 s) e novamente antes de cada pausa automática. O disco mantém monitoramento e notificações durante indisponibilidade, mas não autoriza sozinho uma nova pausa. Falha na consulta ou alerta não verificável impede a ação física.
@@ -114,3 +114,15 @@ npm run build                           # dist/agent.mjs + dist/detectorWorker.m
 node scripts/package-win.mjs --dry-run  # monta a pasta sem baixar o Node
 bash scripts/package-pi.sh              # dist/printhub-agent-pi.tar.gz
 ```
+
+#### Identidade, prazo e validade (GOAL 02.2)
+
+O agente mantém uma geração observacional por impressora. Troca de arquivo, transição incompatível, perda confirmada de identidade, reinício do monitor ou regressão relevante do tempo invalidam a geração anterior. Até um segundo de variação é tratado como quantização da telemetria em segundos; o máximo observado evita acumular pequenos recuos. Uma leitura significativa fora de ordem também torna a identidade incerta e bloqueia o ticket, sem afirmar que houve uma nova execução física. A leitura fresca anterior à pausa passa pela mesma verificação.
+
+Os alertas autorizam no máximo duas horas, contadas conservadoramente desde a criação local anterior ao upload; reabrir alerta não renova esse limite. Idade igual ao limite é válida e idade maior é expirada, em conformidade com a ação remota. Prazos de pausa válidos vão de 0 a 120 minutos. O aplicativo bloqueia salvar prazos inválidos; o agente trata dados inválidos/legados de modo conservador, sem autorização. O prazo e a validade são conferidos em relógio monotônico antes do envio, após as operações assíncronas. Um callback antecipado apenas agenda o tempo restante, sem emitir pausa.
+
+120 minutos é o teto da validade, não uma garantia de envio: latência de timer, driver ou consultas pode ultrapassar o vencimento e impedir a pausa. O agente não prolonga a validade para compensar atrasos.
+
+Blocos parciais, como `ai: { autoPauseMin: 5 }`, aparecem como só avisar e são salvos sem conceder permissão. Uma escolha deliberada de prazo positivo com IA ligada gera configuração completa; blocos completos válidos continuam funcionando. Não há migração nem concessão implícita a partir de valores visuais.
+
+Continuam os limites de propagação e a impossibilidade de recolher comando entregue ao driver. Sem ID universal do firmware, reinício do mesmo arquivo inteiramente entre observações e sem mudança perceptível continua indistinguível. A correção não modifica a fila manual, parâmetros físicos, firmware ou o detector ONNX. Atualize aplicativo e agentes somente numa implantação futura autorizada; nenhuma validação em mock certifica hardware real.

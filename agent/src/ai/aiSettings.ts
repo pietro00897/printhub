@@ -1,3 +1,4 @@
+import { normalizePrinterAi, validAutoPauseMin } from '../../../shared/aiPolicy'
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Cloud } from '../cloud'
@@ -65,19 +66,14 @@ export interface AiSettingsDeps {
 }
 
 const DEFAULT_SERVER = 'https://ntfy.sh'
-const SENSITIVITIES: Sensitivity[] = ['baixa', 'media', 'alta']
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
 function parsePrinter(id: string, data: unknown): PrinterAiSettings {
   const d = isObj(data) ? data : {}
-  const ai = isObj(d.ai) ? d.ai : {}
-  const min = ai.autoPauseMin
   return {
     name: typeof d.name === 'string' && d.name.trim() !== '' ? d.name : id,
-    enabled: typeof ai.enabled === 'boolean' ? ai.enabled : true,
-    sensitivity: SENSITIVITIES.includes(ai.sensitivity as Sensitivity) ? (ai.sensitivity as Sensitivity) : 'media',
-    autoPauseMin: typeof min === 'number' && Number.isFinite(min) && min >= 0 ? min : 0,
+    ...normalizePrinterAi(d.ai),
   }
 }
 
@@ -157,7 +153,7 @@ export function createAiSettings(deps: AiSettingsDeps): AiSettings {
         printers.set(r.id, parsePrinter(r.id, r.data))
         const data = isObj(r.data) ? r.data : {}
         const ai = isObj(data.ai) ? data.ai : {}
-        if (ai.enabled !== true || typeof ai.autoPauseMin !== 'number' || !Number.isFinite(ai.autoPauseMin) || ai.autoPauseMin <= 0) continue
+        if (ai.enabled !== true || !validAutoPauseMin(ai.autoPauseMin) || ai.autoPauseMin <= 0) continue
         permitted.add(r.id)
         const policy = JSON.stringify([ai.enabled, ai.autoPauseMin])
         if (authorizations.get(r.id)?.policy !== policy) authorizations.set(r.id, { policy, revision: ++revision })

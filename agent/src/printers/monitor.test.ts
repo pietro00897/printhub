@@ -39,6 +39,49 @@ describe('isRelevantChange', () => {
 })
 
 describe('createMonitor', () => {
+  it('invalida a geração no reset e não restaura a autorização quando elapsed volta a subir', async () => {
+    const s = setup([st({ state: 'printing', fileName: 'a.gcode', elapsedS: 145 })])
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const original = s.m.executionIdentity('p1')!
+    expect(s.m.confirmExecution('p1', original.generation, st({ state: 'printing', fileName: 'a.gcode', elapsedS: 144.5 }))).toBe(true)
+    expect(s.m.confirmExecution('p1', original.generation, st({ state: 'printing', fileName: 'a.gcode', elapsedS: 0 }))).toBe(false)
+    expect(s.m.confirmExecution('p1', original.generation, st({ state: 'printing', fileName: 'a.gcode', elapsedS: 285 }))).toBe(false)
+    expect(s.m.executionIdentity('p1')?.generation).not.toBe(original.generation)
+    s.m.stop()
+  })
+
+  it('quedas pequenas acumuladas não escondem uma regressão maior que o quantum', async () => {
+    const s = setup([st({ state: 'printing', fileName: 'a.gcode', elapsedS: 145 })])
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const original = s.m.executionIdentity('p1')!
+    for (const elapsedS of [144.5, 144]) {
+      expect(s.m.confirmExecution('p1', original.generation, st({ state: 'printing', fileName: 'a.gcode', elapsedS }))).toBe(true)
+    }
+    expect(s.m.confirmExecution('p1', original.generation, st({ state: 'printing', fileName: 'a.gcode', elapsedS: 143.5 }))).toBe(false)
+    s.m.stop()
+  })
+
+  it('descarta resposta anterior ao stop/start e não duplica o loop de polling', async () => {
+    const s = setup([st({ state: 'printing', fileName: 'new.gcode', elapsedS: 0 })])
+    let finish!: (value: PrinterStatus) => void
+    s.driver.status.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(0)
+    s.m.stop()
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const current = s.m.executionIdentity('p1')
+    finish(st({ state: 'printing', fileName: 'old.gcode', elapsedS: 500 }))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(s.m.executionIdentity('p1')).toEqual(current)
+    expect(s.m.statusOf('p1')?.fileName).toBe('new.gcode')
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(s.driver.status).toHaveBeenCalledTimes(3)
+    s.m.stop()
+  })
+
   it('só faz upsert na mudança, e a cada 60 s mesmo sem mudança', async () => {
     const s = setup([st()])
     s.m.start()

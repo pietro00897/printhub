@@ -36,7 +36,7 @@ export interface Alerts {
    * Nunca lança por falha de rede: sem nuvem o alerta vale só localmente (e o ntfy vai sem botões).
    */
   open(input: OpenAlertInput): Promise<{ id: string }>
-  /** Status na nuvem, ou null se não deu para ler (sem rede: vale o estado local). */
+  /** Status na nuvem, ou null se não deu para ler; null nunca autoriza pausa automática. */
   status(id: string): Promise<AlertStatus | null>
   /** Muda o status só se ainda estiver em `from`. */
   mark(id: string, status: AlertStatus, by: 'agent', from: AlertStatus[]): Promise<void>

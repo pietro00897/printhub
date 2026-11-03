@@ -1,9 +1,10 @@
+import { normalizePrinterAi, validAutoPauseMin, MAX_AUTO_PAUSE_MIN } from '../../../shared/aiPolicy'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useRef, useState } from 'react'
 import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import { newId } from '../domain/ids'
-import { DEFAULT_PRINTER_AI, type AiSensitivity, type Agent, type CostSettings, type PrinterProfile, type SalesChannel, type SlicePresets, type SlicerKind } from '../domain/types'
+import { type AiSensitivity, type Agent, type CostSettings, type PrinterProfile, type SalesChannel, type SlicePresets, type SlicerKind } from '../domain/types'
 import { Field, MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { PlusIcon } from '../ui/icons'
 import { PageHeader, SectionTitle, surfaceCls } from '../ui/layout'
@@ -154,7 +155,8 @@ function wantedPrinterId(): string | null {
 const presetFieldId = (printerId: string, key: keyof SlicePresets) => `printer-${printerId}-preset-${key}`
 
 function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agent[] }) {
-  const [p, setP] = useState(printer)
+  const [p, setP] = useState(() => ({ ...printer, ai: normalizePrinterAi(printer.ai) }))
+  const [pauseText, setPauseText] = useState(() => String(normalizePrinterAi(printer.ai).autoPauseMin))
   const slicer = printerSlicer(p)
   const formRef = useRef<HTMLFormElement>(null)
   const wanted = useRef(wantedPrinterId() === printer.id)
@@ -172,7 +174,8 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
     document.getElementById(presetFieldId(p.id, key))?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [optionsKey])
-  const ai = { ...DEFAULT_PRINTER_AI, ...p.ai }
+  const ai = p.ai
+  const pauseOk = validAutoPauseMin(ai.autoPauseMin)
   const setAi = (patch: Partial<typeof ai>) => setP({ ...p, ai: { ...ai, ...patch } })
   const setPreset = (key: keyof SlicePresets, value: string) => setP({ ...p, slicer, slicePresets: { ...p.slicePresets, [key]: value || undefined } })
   const speed = p.gramsPerHour ?? DEFAULT_GRAMS_PER_HOUR
@@ -185,8 +188,8 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
       className={card}
       onSubmit={(e) => {
         e.preventDefault()
-        if (!speedOk) {
-          document.getElementById(`printer-gph-${p.id}`)?.focus()
+        if (!speedOk || !pauseOk) {
+          document.getElementById(!speedOk ? `printer-gph-${p.id}` : `printer-ai-delay-${p.id}`)?.focus()
           return
         }
         void repo.printers.save(p)
@@ -225,10 +228,22 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
           <option value="alta">Alta</option>
         </select>
       </Field>
-      <NumberInput label="Pausar sozinho após (min)" value={ai.autoPauseMin} onChange={(autoPauseMin) => setAi({ autoPauseMin: Math.max(0, autoPauseMin) })} />
-      <p className="text-[12.5px] text-zinc-500 md:col-span-2">0 = só avisar, sem pausar sozinho.</p>
+      <div>
+        <Field label="Pausar sozinho após (min)">
+          <input id={`printer-ai-delay-${p.id}`} className={inputCls} inputMode="decimal" value={pauseText}
+            aria-invalid={pauseOk ? undefined : true} aria-describedby={`printer-ai-delay-help-${p.id}`}
+            onChange={(e) => {
+              const text = e.target.value
+              setPauseText(text)
+              setAi({ autoPauseMin: text.trim() === '' ? NaN : Number(text.replace(',', '.')) })
+            }} />
+        </Field>
+        <p id={`printer-ai-delay-help-${p.id}`} className={`mt-1 mb-0 text-[12.5px] ${pauseOk ? 'text-zinc-500' : 'text-red-700 dark:text-red-400'}`}>
+          {pauseOk ? `0 = só avisar, sem pausar sozinho. Máximo: ${MAX_AUTO_PAUSE_MIN} minutos.` : `Use um número de 0 a ${MAX_AUTO_PAUSE_MIN}. O alerta vale por até 2 horas.`}
+        </p>
+      </div>
       <div className="flex items-end gap-2">
-        <button className={buttonCls}>Salvar</button>
+        <button className={buttonCls} disabled={!speedOk || !pauseOk}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={() => void repo.printers.remove(p.id)}>Remover</button>
       </div>
     </form>
