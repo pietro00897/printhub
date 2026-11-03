@@ -39,4 +39,31 @@ describe('ViewerBoundary + retryableLazy', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(loader).toHaveBeenCalledTimes(2)
   })
+
+  it('com onClose, o aviso tem Fechar para dispensar', async () => {
+    const onClose = vi.fn()
+    const Lazy = retryableLazy<{ name: string }>(vi.fn().mockRejectedValue(new Error('rede')))
+    render(
+      <ViewerBoundary onClose={onClose}>
+        <Suspense fallback={<p role="status">carregando</p>}>
+          <Lazy name="Ana" />
+        </Suspense>
+      </ViewerBoundary>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Fechar' }))
+    expect(onClose).toHaveBeenCalledOnce()
+  })
+
+  it('sem onClose, não mostra Fechar (o modal já tem o seu)', async () => {
+    const Lazy = retryableLazy<{ name: string }>(vi.fn().mockRejectedValue(new Error('rede')))
+    render(
+      <ViewerBoundary>
+        <Suspense fallback={<p role="status">carregando</p>}>
+          <Lazy name="Ana" />
+        </Suspense>
+      </ViewerBoundary>,
+    )
+    await screen.findByRole('alert')
+    expect(screen.queryByRole('button', { name: 'Fechar' })).toBeNull()
+  })
 })

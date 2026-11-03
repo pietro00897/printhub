@@ -63,9 +63,17 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
           <WhatsAppIcon />
           {running === 'whatsapp' ? 'Preparando envio…' : 'Enviar WhatsApp'}
         </button>
-        <button type="button" className={secondaryCls} disabled={busy || !props.online} aria-busy={running === 'pdf' || undefined} onClick={run('pdf', props.onPdf)}>
+        <button
+          type="button"
+          className={`${secondaryCls} whitespace-nowrap`}
+          disabled={busy || !props.online}
+          aria-busy={running === 'pdf' || undefined}
+          aria-label={running === 'pdf' ? 'Gerando PDF…' : undefined}
+          onClick={run('pdf', props.onPdf)}
+        >
           <FileIcon size={17} />
-          {running === 'pdf' ? 'Gerando PDF…' : 'PDF'}
+          {/* "Gerando PDF…" não cabe em 1 linha a 360 px; o nome completo vai no aria-label */}
+          {running === 'pdf' ? 'Gerando…' : 'PDF'}
         </button>
         {props.frozen ? (
           <button type="button" className={secondaryCls} disabled={busy} onClick={run('duplicate', props.onDuplicate)}>Duplicar</button>
