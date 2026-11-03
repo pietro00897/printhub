@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { formatHours } from '../domain/duration'
+import type { PrinterProfile } from '../domain/types'
 import { newId } from '../domain/ids'
 import { formatG } from '../stock/format'
 import { Modal } from '../ui/Modal'
@@ -91,6 +92,7 @@ function QuantityInput({ label, value, disabled, onChange }: { label: string; va
 export function ImportFilesDialog({
   files,
   ctx,
+  printer,
   defaultName,
   onCancel,
   onAdd,
@@ -102,6 +104,8 @@ export function ImportFilesDialog({
 }: {
   files: File[]
   ctx: QuoteContext
+  /** Impressora da importação (a do item de origem): base da estimativa de tempo. Ausente, a 1ª. */
+  printer?: PrinterProfile
   /** Descrição do orçamento: padrão do "Nome do item". */
   defaultName: string
   onCancel: () => void
@@ -132,10 +136,10 @@ export function ImportFilesDialog({
   const read = useCallback(
     (list: Entry[]) => {
       for (const e of list) {
-        void readImportFile(e.file, ctx, e.id).then((row) => setEntries((es) => es.map((x) => (x.id === e.id ? { ...x, row } : x))))
+        void readImportFile(e.file, ctx, e.id, printer).then((row) => setEntries((es) => es.map((x) => (x.id === e.id ? { ...x, row } : x))))
       }
     },
-    [ctx],
+    [ctx, printer],
   )
   const [initial] = useState(entries)
   useEffect(() => {
@@ -301,7 +305,7 @@ export function ImportFilesDialog({
                     </div>
                     <div className="col-span-2 col-start-2 row-start-2 min-w-0 md:col-span-1 md:col-start-1 md:row-start-2 @4xl:col-start-3 @4xl:row-start-1">
                       <span className={captionCls}>Filamento</span>
-                      {row && <FilamentSelect row={row} ctx={ctx} describedBy={row.filamentUnmatched ? `${e.id}-nomatch` : undefined} onChange={(fid) => patchRow(e.id, (r) => reestimateRow(r, fid, ctx))} />}
+                      {row && <FilamentSelect row={row} ctx={ctx} describedBy={row.filamentUnmatched ? `${e.id}-nomatch` : undefined} onChange={(fid) => patchRow(e.id, (r) => reestimateRow(r, fid, ctx, printer))} />}
                     </div>
                     <div className="num col-span-3 min-w-0 text-sm md:col-span-2 md:col-start-2 md:row-start-2 @4xl:col-span-1 @4xl:col-start-4 @4xl:row-start-1 @4xl:min-h-[42px] @4xl:leading-[42px]">
                       {row ? (

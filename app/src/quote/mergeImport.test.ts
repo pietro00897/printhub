@@ -83,3 +83,18 @@ test.each([
   expect(next.items).toHaveLength(2)
   expect(next.items[0]).toMatchObject(patch)
 })
+
+test('printerId: itens separados e o item único nascem na impressora informada', () => {
+  const second = SEED_PRINTERS[1].id
+  const sep = rowsToItems([row({ id: 'a' }), row({ id: 'b' })], 'separate', '', ctx, second)
+  expect(sep.map((i) => i.printerId)).toEqual([second, second])
+  const one = rowsToItems([row({ id: 'a' }), row({ id: 'b' })], 'single', 'Kit', ctx, second)
+  expect(one[0].printerId).toBe(second)
+  expect(rowsToItems([row({ id: 'a' })], 'separate', '', ctx)[0].printerId).toBe(SEED_PRINTERS[0].id)
+})
+
+test('applyImport repassa o printerId aos itens criados', () => {
+  const second = SEED_PRINTERS[1].id
+  const { form } = applyImport(emptyForm(ctx), [row({ id: 'a' })], 'separate', '', ctx, second)
+  expect(form.items[0].printerId).toBe(second)
+})
