@@ -19,6 +19,15 @@ import { NotificationsSection } from './NotificationsSection'
 const grid = 'grid gap-x-4 gap-y-3 md:grid-cols-2'
 const card = `p-4 ${grid} ${surfaceCls}`
 
+const statusCls = 'text-sm text-green-800 dark:text-green-300'
+
+/** Grava só o `patch`, mesclado sobre o registro mais recente do banco. */
+async function saveSettingsPatch(patch: Partial<CostSettings>) {
+  const cur = await repo.settings.get(SETTINGS_ID)
+  if (!cur) return
+  await repo.settings.save({ ...cur, ...patch })
+}
+
 function CostForm({ initial }: { initial: CostSettings }) {
   const [s, setS] = useState(initial)
   const [saved, setSaved] = useState(false)
@@ -37,7 +46,16 @@ function CostForm({ initial }: { initial: CostSettings }) {
           document.getElementById('estimate-fill')?.focus()
           return
         }
-        await repo.settings.save(s)
+        await saveSettingsPatch({
+          energyCentsPerKwh: s.energyCentsPerKwh,
+          laborCentsPerHour: s.laborCentsPerHour,
+          failureRatePct: s.failureRatePct,
+          marginPct: s.marginPct,
+          packagingCents: s.packagingCents,
+          quoteValidityDays: s.quoteValidityDays,
+          lowStockG: s.lowStockG,
+          estimateFillPercent: s.estimateFillPercent,
+        })
         setSaved(true)
       }}
     >
@@ -56,17 +74,54 @@ function CostForm({ initial }: { initial: CostSettings }) {
         help="Inclui paredes e preenchimento. Calibre comparando com peças que você já fatiou."
         error={fillOk ? undefined : 'Use um número de 5 a 100.'}
       />
-      <TextInput label="Nome no orçamento" value={s.headerName} onChange={(headerName) => set({ headerName })} />
-      <TextInput label="Contato no orçamento" value={s.headerContact} onChange={(headerContact) => set({ headerContact })} />
-      <div className="space-y-3 md:col-span-2">
-        <h3 className="text-sm font-semibold">Estilo do PDF</h3>
-        <PdfStylePicker value={s.pdfStyle ?? 'placa'} onChange={(pdfStyle) => { set({ pdfStyle }); void repo.settings.save({ ...s, pdfStyle }) }} />
-      </div>
-      <div className="flex items-center gap-3 md:col-span-2">
+      <div className="flex flex-wrap items-center gap-3 md:col-span-2">
         <button className={buttonCls}>Salvar custos</button>
-        {saved && <span role="status" className="text-sm text-green-800 dark:text-green-300">Salvo.</span>}
+        <p role="status" className={statusCls}>{saved ? 'Custos salvos.' : ''}</p>
       </div>
     </form>
+  )
+}
+
+function PdfSection({ initial }: { initial: CostSettings }) {
+  const [name, setName] = useState(initial.headerName)
+  const [contact, setContact] = useState(initial.headerContact)
+  const [style, setStyle] = useState(initial.pdfStyle ?? 'placa')
+  const [savedHeader, setSavedHeader] = useState(false)
+  const [savedStyle, setSavedStyle] = useState(false)
+  return (
+    <section className="space-y-4">
+      <SectionTitle>Orçamento em PDF</SectionTitle>
+      <form
+        className={grid}
+        onSubmit={async (e) => {
+          e.preventDefault()
+          await saveSettingsPatch({ headerName: name, headerContact: contact })
+          setSavedHeader(true)
+        }}
+      >
+        <TextInput label="Nome no orçamento" value={name} onChange={(v) => { setName(v); setSavedHeader(false) }} />
+        <TextInput label="Contato no orçamento" value={contact} onChange={(v) => { setContact(v); setSavedHeader(false) }} />
+        <div className="flex flex-wrap items-center gap-3 md:col-span-2">
+          <button className={buttonCls}>Salvar nome e contato</button>
+          <p role="status" className={statusCls}>{savedHeader ? 'Nome e contato salvos.' : ''}</p>
+        </div>
+      </form>
+      <div className="space-y-3">
+        <h3 id="pdf-style-title" className="text-sm font-semibold">Estilo do PDF</h3>
+        <p className="text-[12.5px] text-zinc-500">Escolha um estilo: ele é salvo na hora.</p>
+        <p role="status" className={statusCls}>{savedStyle ? 'Estilo salvo.' : ''}</p>
+        <PdfStylePicker
+          labelledBy="pdf-style-title"
+          value={style}
+          onChange={async (pdfStyle) => {
+            setStyle(pdfStyle)
+            setSavedStyle(false)
+            await saveSettingsPatch({ pdfStyle })
+            setSavedStyle(true)
+          }}
+        />
+      </div>
+    </section>
   )
 }
 
@@ -209,6 +264,8 @@ export function SettingsScreen({ onLogout, changePassword }: { onLogout?: () => 
         <SectionTitle>Custos</SectionTitle>
         <CostForm initial={settings} />
       </section>
+
+      <PdfSection initial={settings} />
 
       <LocationsSection />
 
