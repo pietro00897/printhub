@@ -47,6 +47,9 @@ test('PDF em curso: só o botão PDF vira "Gerando PDF…" com aria-busy', async
   await userEvent.click(screen.getByRole('button', { name: 'PDF' }))
   const pdf = screen.getByRole('button', { name: 'Gerando PDF…' })
   expect(pdf).toHaveAttribute('aria-busy', 'true')
+  // rótulo visível curto: "Gerando PDF…" quebrava o botão em 2 linhas a 360 px
+  expect(pdf).toHaveTextContent(/^Gerando…$/)
+  expect(pdf.className).toContain('whitespace-nowrap')
   expect(screen.getByRole('button', { name: 'Enviar WhatsApp' })).not.toHaveAttribute('aria-busy')
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
   d.finish()
