@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createBrowserLogin, parseArgs, startAgent, type AgentDeps } from './main'
+import { EventEmitter } from 'node:events'
+import type net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { acquireInstance, createBrowserLogin, detachAgent, instancePipeName, parseArgs, startAgent, type AgentDeps } from './main'
 import type { LoginServer } from './tray/loginServer'
 
 describe('parseArgs', () => {
@@ -10,6 +14,7 @@ describe('parseArgs', () => {
   it('lê as flags', () => {
     expect(parseArgs(['--headless', '--login', '--config', 'x.json'], 'linux')).toEqual({
       headless: true,
+      detach: false,
       login: true,
       downloadModel: false,
       configPath: 'x.json',
@@ -17,6 +22,10 @@ describe('parseArgs', () => {
   })
   it('lê --download-model', () => {
     expect(parseArgs(['--download-model'], 'linux').downloadModel).toBe(true)
+  })
+  it('lê --detach', () => {
+    expect(parseArgs(['--detach'], 'linux').detach).toBe(true)
+    expect(parseArgs([], 'linux').detach).toBe(false)
   })
   it('rejeita argumento desconhecido', () => {
     expect(() => parseArgs(['--foo'])).toThrow('desconhecido')
@@ -38,7 +47,7 @@ function agentDeps(over: { args?: Partial<AgentDeps['args']>; loggedIn?: boolean
   const detect = vi.fn(async () => (order.push('detect'), { capabilities: ['slice:orca'], presets: { orca: { machine: ['m'], process: [], filament: [] } } }))
   const promptLogin = vi.fn(async () => ({ email: 'a@b.c', password: 'pw' }))
   const deps: AgentDeps = {
-    args: { headless: false, login: false, downloadModel: false, configPath: 'x', ...over.args },
+    args: { headless: false, detach: false, login: false, downloadModel: false, configPath: 'x', ...over.args },
     log, cloud, detect,
     handlers: { slice: vi.fn(), market: vi.fn() },
     info: { platform: 'linux', version: '1.2.3' },
@@ -182,5 +191,113 @@ describe('createBrowserLogin', () => {
     await vi.advanceTimersByTimeAsync(10 * 60 * 1000)
     await assertion
     expect(t.servers[0].close).toHaveBeenCalledTimes(1)
+  })
+})
+
+function fakeChild() {
+  return Object.assign(new EventEmitter(), {
+    stderr: Object.assign(new EventEmitter(), { destroy: vi.fn() }),
+    unref: vi.fn(),
+  })
+}
+
+describe('detachAgent', () => {
+  const base = { execPath: 'node.exe', script: 'agent.mjs', args: ['--detach', '--config', 'x.json'], cwd: 'C:\\PH', waitMs: 20 }
+
+  it('relança sem --detach, escondido e desanexado', async () => {
+    const child = fakeChild()
+    const spawnFn = vi.fn(() => child)
+    expect(await detachAgent({ ...base, spawn: spawnFn as never, write: vi.fn() })).toBe(0)
+    expect(spawnFn).toHaveBeenCalledWith('node.exe', ['agent.mjs', '--config', 'x.json'], {
+      detached: true,
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+      cwd: 'C:\\PH',
+    })
+    expect(child.unref).toHaveBeenCalled()
+    expect(child.stderr.destroy).toHaveBeenCalled()
+  })
+
+  it('filho que sai com erro: imprime o stderr e retorna 1', async () => {
+    const child = fakeChild()
+    const out = vi.fn()
+    const p = detachAgent({ ...base, waitMs: 1000, spawn: (() => child) as never, write: out })
+    child.stderr.emit('data', Buffer.from('config inválida'))
+    child.emit('exit', 1)
+    expect(await p).toBe(1)
+    expect(out).toHaveBeenCalledWith(expect.stringContaining('config inválida'))
+  })
+
+  it('filho que sai com 0 dentro do prazo: retorna 0', async () => {
+    const child = fakeChild()
+    const p = detachAgent({ ...base, waitMs: 1000, spawn: (() => child) as never, write: vi.fn() })
+    child.emit('exit', 0)
+    expect(await p).toBe(0)
+  })
+
+  it('falha ao iniciar o processo: retorna 1', async () => {
+    const child = fakeChild()
+    const out = vi.fn()
+    const p = detachAgent({ ...base, waitMs: 1000, spawn: (() => child) as never, write: out })
+    child.emit('error', new Error('ENOENT'))
+    expect(await p).toBe(1)
+    expect(out).toHaveBeenCalledWith(expect.stringContaining('ENOENT'))
+  })
+})
+
+describe('acquireInstance', () => {
+  /** Servidor falso: registra os nomes em uso, como o pipe faz. */
+  function fakeListen() {
+    const used = new Set<string>()
+    return async (name: string) => {
+      if (used.has(name)) throw Object.assign(new Error('em uso'), { code: 'EADDRINUSE' })
+      used.add(name)
+      return { unref: vi.fn(), close: () => void used.delete(name) } as unknown as net.Server
+    }
+  }
+
+  it('a segunda chamada com o mesmo nome não adquire; depois do release adquire de novo', async () => {
+    const listen = fakeListen()
+    const a = await acquireInstance('x', listen)
+    expect(a.acquired).toBe(true)
+    expect((await acquireInstance('x', listen)).acquired).toBe(false)
+    a.release()
+    const c = await acquireInstance('x', listen)
+    expect(c.acquired).toBe(true)
+    c.release()
+  })
+
+  it('nomes diferentes não se bloqueiam', async () => {
+    const listen = fakeListen()
+    expect((await acquireInstance('x', listen)).acquired).toBe(true)
+    expect((await acquireInstance('y', listen)).acquired).toBe(true)
+  })
+
+  it('erro diferente de EADDRINUSE: segue sem trava e devolve o erro', async () => {
+    const r = await acquireInstance('x', async () => {
+      throw Object.assign(new Error('sem permissão'), { code: 'EACCES' })
+    })
+    expect(r.acquired).toBe(true)
+    expect(r.error?.message).toBe('sem permissão')
+  })
+
+  it.runIf(process.platform === 'win32')('funciona com o named pipe de verdade', async () => {
+    const name = instancePipeName(join(tmpdir(), `ph-${process.pid}-${Date.now()}`))
+    const a = await acquireInstance(name)
+    expect(a.acquired).toBe(true)
+    expect((await acquireInstance(name)).acquired).toBe(false)
+    a.release()
+    await new Promise((r) => setTimeout(r, 50))
+    const b = await acquireInstance(name)
+    expect(b.acquired).toBe(true)
+    b.release()
+  })
+})
+
+describe('instancePipeName', () => {
+  it('um nome por pasta, sem diferenciar maiúsculas', () => {
+    expect(instancePipeName('/tmp/PH/A')).toBe(instancePipeName('/tmp/ph/a'))
+    expect(instancePipeName('/tmp/PH/A')).not.toBe(instancePipeName('/tmp/PH/B'))
+    expect(instancePipeName('/tmp/PH/A')).toMatch(/^\\\\\.\\pipe\\printhub-agent-[0-9a-f]{12}$/)
   })
 })

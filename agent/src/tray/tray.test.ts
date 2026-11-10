@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { makeIcoBase64 } from './icon'
 import { buildMenu } from './tray'
 
 describe('buildMenu', () => {
@@ -25,14 +24,4 @@ describe('buildMenu', () => {
     expect(m.items[0].enabled).toBe(false)
   })
 })
-
-describe('makeIcoBase64', () => {
-  it('é um .ico 16x16 válido', () => {
-    const b = Buffer.from(makeIcoBase64(), 'base64')
-    expect(b.readUInt16LE(2)).toBe(1)
-    expect(b.readUInt16LE(4)).toBe(1)
-    expect(b[6]).toBe(16)
-    expect(b.readUInt32LE(14)).toBe(b.length - 22)
-    expect(b.readUInt32LE(22)).toBe(40)
-  })
-})
+

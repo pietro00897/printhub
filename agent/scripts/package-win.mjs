@@ -27,7 +27,8 @@ const LAUNCHER = [
   '  notepad agent.json',
   '  exit /b 0',
   ')',
-  'start "PrintHub Agente" /min "%~dp0node.exe" "%~dp0agent.mjs"',
+  '"%~dp0node.exe" "%~dp0agent.mjs" --detach',
+  'if errorlevel 1 pause',
   '',
 ].join('\r\n')
 
