@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
@@ -53,7 +53,7 @@ test('Abrir no ntfy usa ntfy://host/topic e cai para https se falhar', async () 
   expect(m.openExternal).toHaveBeenCalledWith('ntfy://ntfy.sh/printhub-abc')
   m.openExternal.mockRejectedValueOnce(new Error('sem app'))
   await userEvent.click(screen.getByRole('button', { name: 'Abrir no ntfy' }))
-  await vi.waitFor(() => expect(m.openExternal).toHaveBeenLastCalledWith('https://ntfy.sh/printhub-abc'))
+  await waitFor(() => expect(m.openExternal).toHaveBeenLastCalledWith('https://ntfy.sh/printhub-abc'))
 })
 
 test('Enviar teste fica desabilitado sem agente online', async () => {
@@ -82,7 +82,7 @@ test('Gerar novo pede confirmação e troca o tópico', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Gerar novo' }))
   expect(await topicOf()).toBe('printhub-old')
   await userEvent.click(screen.getByRole('button', { name: 'Confirmar novo tópico' }))
-  await vi.waitFor(async () => expect(await topicOf()).toMatch(/^printhub-[a-z2-7]{24}$/))
+  await waitFor(async () => expect(await topicOf()).toMatch(/^printhub-[a-z2-7]{24}$/))
 })
 
 test('servidor editável é salvo', async () => {
@@ -92,5 +92,5 @@ test('servidor editável é salvo', async () => {
   await userEvent.clear(input)
   await userEvent.type(input, 'https://ntfy.example.com')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar servidor' }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.ntfyServer).toBe('https://ntfy.example.com'))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.ntfyServer).toBe('https://ntfy.example.com'))
 })

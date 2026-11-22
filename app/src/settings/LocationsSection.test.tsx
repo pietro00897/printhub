@@ -1,6 +1,6 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { getDeviceLocation, setDeviceLocation } from '../db/deviceLocation'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
@@ -30,24 +30,24 @@ test('renomeia no blur', async () => {
   await userEvent.clear(input)
   await userEvent.type(input, 'Casa Beta')
   await userEvent.tab()
-  await vi.waitFor(async () => expect(await names()).toContain('Casa Beta'))
+  await waitFor(async () => expect(await names()).toContain('Casa Beta'))
 })
 
 test('sobe e desce trocando a ordem', async () => {
   render(<LocationsSection />)
   await userEvent.click(await screen.findByRole('button', { name: 'Subir Casa B' }))
-  await vi.waitFor(async () => expect(await names()).toEqual(['Casa B', 'Casa A', 'Em trânsito']))
+  await waitFor(async () => expect(await names()).toEqual(['Casa B', 'Casa A', 'Em trânsito']))
   await userEvent.click(screen.getByRole('button', { name: 'Descer Casa B' }))
-  await vi.waitFor(async () => expect(await names()).toEqual(['Casa A', 'Casa B', 'Em trânsito']))
+  await waitFor(async () => expect(await names()).toEqual(['Casa A', 'Casa B', 'Em trânsito']))
 })
 
 test('adiciona local com nome obrigatório', async () => {
   render(<LocationsSection />)
   await userEvent.click(await screen.findByRole('button', { name: 'Adicionar local' }))
-  expect(await names()).toHaveLength(3)
+  await waitFor(async () => expect(await names()).toHaveLength(3))
   await userEvent.type(screen.getByLabelText('Novo local'), 'Oficina')
   await userEvent.click(screen.getByRole('button', { name: 'Adicionar local' }))
-  await vi.waitFor(async () => expect(await names()).toEqual(['Casa A', 'Casa B', 'Em trânsito', 'Oficina']))
+  await waitFor(async () => expect(await names()).toEqual(['Casa A', 'Casa B', 'Em trânsito', 'Oficina']))
 })
 
 test('arquiva local vazio e restaura; bloqueia com rolos ativos', async () => {
@@ -56,19 +56,19 @@ test('arquiva local vazio e restaura; bloqueia com rolos ativos', async () => {
   render(<LocationsSection />)
   await userEvent.click(await screen.findByRole('button', { name: 'Arquivar Casa A' }))
   expect(await screen.findByText('Mova os 2 rolos ativos antes de arquivar Casa A')).toBeInTheDocument()
-  expect(await names()).toContain('Casa A')
+  await waitFor(async () => expect(await names()).toContain('Casa A'))
 
   await userEvent.click(screen.getByRole('button', { name: 'Arquivar Casa B' }))
-  await vi.waitFor(async () => expect(await names()).not.toContain('Casa B'))
+  await waitFor(async () => expect(await names()).not.toContain('Casa B'))
   await userEvent.click(await screen.findByText(/Arquivados/))
   await userEvent.click(screen.getByRole('button', { name: 'Restaurar Casa B' }))
-  await vi.waitFor(async () => expect(await names()).toContain('Casa B'))
+  await waitFor(async () => expect(await names()).toContain('Casa B'))
 })
 
 test('define o local deste aparelho', async () => {
   render(<LocationsSection />)
   await userEvent.selectOptions(await screen.findByLabelText('Este aparelho fica em'), 'seed-location-casa-b')
-  await vi.waitFor(async () => expect(await getDeviceLocation()).toBe('seed-location-casa-b'))
+  await waitFor(async () => expect(await getDeviceLocation()).toBe('seed-location-casa-b'))
 })
 
 test('Config salva o limite de estoque baixo', async () => {
@@ -77,14 +77,14 @@ test('Config salva o limite de estoque baixo', async () => {
   await userEvent.clear(f)
   await userEvent.type(f, '200')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.lowStockG).toBe(200))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.lowStockG).toBe(200))
 })
 
 test('arquivar o local do aparelho limpa a escolha', async () => {
   await setDeviceLocation('seed-location-casa-b')
   render(<LocationsSection />)
   await userEvent.click(await screen.findByRole('button', { name: 'Arquivar Casa B' }))
-  await vi.waitFor(async () => expect(await getDeviceLocation()).toBeNull())
+  await waitFor(async () => expect(await getDeviceLocation()).toBeNull())
 })
 
 test('o seletor ignora um local do aparelho arquivado ou inexistente', async () => {
@@ -98,7 +98,7 @@ test('subir troca as duas linhas de uma vez (ambas sujas com o mesmo updatedAt)'
   await db.locations.toCollection().modify({ dirty: 0 })
   render(<LocationsSection />)
   await userEvent.click(await screen.findByRole('button', { name: 'Subir Casa B' }))
-  await vi.waitFor(async () => expect(await db.locations.where('dirty').equals(1).count()).toBe(2))
+  await waitFor(async () => expect(await db.locations.where('dirty').equals(1).count()).toBe(2))
   const rows = await db.locations.where('dirty').equals(1).toArray()
   expect(new Set(rows.map((r) => r.updatedAt)).size).toBe(1)
 })
