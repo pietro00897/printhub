@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { strToU8, zipSync } from 'fflate'
 import { beforeAll, describe, expect, it } from 'vitest'
 import type { JobRow } from '../cloud'
@@ -66,7 +66,7 @@ function setup(runResult: Partial<RunResult> = {}, outputs: Record<string, Uint8
       files.set(p, d)
     },
     readFile: async (p) => Buffer.from(files.get(p) ?? new Uint8Array()),
-    readdir: async (p) => [...files.keys()].filter((k) => k.startsWith(`${p}/`)).map((k) => k.slice(p.length + 1)),
+    readdir: async (p) => [...files.keys()].filter((k) => k.startsWith(`${p}${sep}`)).map((k) => k.slice(p.length + 1)),
     rm: async (p) => {
       removedDirs.push(p)
     },
@@ -87,7 +87,7 @@ function setup(runResult: Partial<RunResult> = {}, outputs: Record<string, Uint8
     run: async (cmd, opts) => {
       runs.push({ cmd, opts })
       const out = (cmd.args[cmd.args.indexOf('--outputdir') + 1])
-      for (const [name, data] of Object.entries(outputs)) files.set(`${out}/${name}`, data)
+      for (const [name, data] of Object.entries(outputs)) files.set(join(out, name), data)
       return { code: 0, log: ['ok'], timedOut: false, aborted: false, ...runResult }
     },
   }
@@ -100,16 +100,17 @@ describe('handleSlice', () => {
   it('baixa, fatia, lê, sobe a saída e devolve a entrada para o loop apagar', async () => {
     const { deps, files, uploads, removedDirs, runs } = setup()
     const r = await handleSlice(job, deps)
-    expect(files.get('/tmp/printhub-XYZ/peca.stl')).toEqual(Buffer.from('STL'))
+    const T = join('/tmp', 'printhub-XYZ')
+    expect(files.get(join(T, 'peca.stl'))).toEqual(Buffer.from('STL'))
     const cmd = runs[0].cmd as { file: string; args: string[] }
     expect(cmd.file).toBe('/o/orca')
     expect(cmd.args).toEqual([
-      '/tmp/printhub-XYZ/peca.stl',
-      '--load-settings', '/p/machine/n4.json;/p/process/020.json',
-      '--load-filaments', '/p/filament/pla.json',
+      join(T, 'peca.stl'),
+      '--load-settings', `${profiles.machine[0].file};${profiles.process[0].file}`,
+      '--load-filaments', profiles.filament[0].file,
       '--slice', '0',
       '--export-3mf', 'peca.gcode.3mf',
-      '--outputdir', '/tmp/printhub-XYZ/out',
+      '--outputdir', join(T, 'out'),
     ])
     expect((runs[0].opts as { timeoutMs: number }).timeoutMs).toBe(15 * 60 * 1000)
     expect(r.outputPath).toBe('user1/job1/output.gcode.3mf')
@@ -120,7 +121,7 @@ describe('handleSlice', () => {
     expect(r.parsed.printerModel).toBe('Neptune 4 Pro')
     expect(uploads).toEqual([['user1/job1/output.gcode.3mf', slicedZip.byteLength, 'application/octet-stream']])
     expect(r.cleanup).toEqual(['user1/job1/peca.stl'])
-    expect(removedDirs).toEqual(['/tmp/printhub-XYZ'])
+    expect(removedDirs).toEqual([T])
   })
 
   it('aceita saída .gcode quando não há .gcode.3mf', async () => {
@@ -141,8 +142,8 @@ describe('handleSlice', () => {
     const { deps, files, runs, uploads } = setup({}, { 'Peça ção.gcode.3mf': slicedZip })
     const j = { ...job, payload: { ...job.payload, inputPath: 'user1/job1/input.stl', fileName: 'Peça ção.stl' } }
     const r = await handleSlice(j, deps)
-    expect(files.get('/tmp/printhub-XYZ/Peça ção.stl')).toBeDefined()
-    expect((runs[0].cmd as { args: string[] }).args[0]).toBe('/tmp/printhub-XYZ/Peça ção.stl')
+    expect(files.get(join('/tmp/printhub-XYZ', 'Peça ção.stl'))).toBeDefined()
+    expect((runs[0].cmd as { args: string[] }).args[0]).toBe(join('/tmp/printhub-XYZ', 'Peça ção.stl'))
     expect(r.outputName).toBe('Peça ção.gcode.3mf')
     expect(uploads[0][0]).toBe('user1/job1/output.gcode.3mf')
   })
