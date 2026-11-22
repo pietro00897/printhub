@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { ensureSeeds } from '../db/seeds'
@@ -41,7 +41,7 @@ test('pesar mostra o líquido e a diferença e grava a pesagem com a tara nova',
   await userEvent.type(screen.getByLabelText('Tara (g)'), '250')
   expect(screen.getByText(/Líquido: 650 g/)).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-  await vi.waitFor(async () => expect(await remaining()).toBe(650))
+  await waitFor(async () => expect(await remaining()).toBe(650))
   expect((await repo.spools.get(spoolId))?.tareG).toBe(250)
 })
 
@@ -52,7 +52,7 @@ test('consumir valida gramas > 0 e grava o consumo', async () => {
   await userEvent.type(screen.getByLabelText('Gramas'), '35')
   await userEvent.type(screen.getByLabelText('Nota'), 'teste')
   await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
-  await vi.waitFor(async () => expect(await remaining()).toBe(965))
+  await waitFor(async () => expect(await remaining()).toBe(965))
 })
 
 test('mover lista Em trânsito primeiro, desabilita o local atual e grava a movimentação', async () => {
@@ -63,7 +63,7 @@ test('mover lista Em trânsito primeiro, desabilita o local atual e grava a movi
   expect(names.slice(0, 3)).toEqual(['Em trânsito', 'Casa A', 'Casa B'])
   expect(screen.getByRole('button', { name: 'Casa A' })).toBeDisabled()
   await userEvent.click(screen.getByRole('button', { name: 'Em trânsito' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.locationId).toBe('seed-location-transito'))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.locationId).toBe('seed-location-transito'))
   const moves = (await repo.spoolEvents.list()).filter((e) => e.kind === 'move')
   expect(moves).toHaveLength(1)
 })
@@ -75,7 +75,7 @@ test('consumo que zera o rolo oferece marcar vazio', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
   expect(await screen.findByText('Rolo acabou?')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Marcar vazio' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('empty'))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('empty'))
   expect(screen.queryByText('Rolo acabou?')).toBeNull()
 })
 

@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
@@ -27,7 +27,7 @@ test('REV-D: configuração parcial aparece como só avisar e salvar não conced
  const form = await screen.findByRole('form',{name:'Impressora Flashforge AD5X'})
  expect(within(form).getByLabelText('Pausar sozinho após (min)')).toHaveValue('0')
  await userEvent.click(within(form).getByRole('button',{name:'Salvar'}))
- await vi.waitFor(async()=>expect((await repo.printers.get(p.id))?.ai).toEqual({enabled:true,sensitivity:'media',autoPauseMin:0}))
+ await waitFor(async()=>expect((await repo.printers.get(p.id))?.ai).toEqual({enabled:true,sensitivity:'media',autoPauseMin:0}))
 })
 test('REV-D2: selecionar prazo positivo a partir do bloco parcial é autorização explícita completa', async () => {
  const p = (await repo.printers.get('seed-printer-ad5x'))!
@@ -37,7 +37,7 @@ test('REV-D2: selecionar prazo positivo a partir do bloco parcial é autorizaç�
  const min = within(form).getByLabelText('Pausar sozinho após (min)')
  await userEvent.clear(min); await userEvent.type(min,'5')
  await userEvent.click(within(form).getByRole('button',{name:'Salvar'}))
- await vi.waitFor(async()=>expect((await repo.printers.get(p.id))?.ai).toEqual({enabled:true,sensitivity:'media',autoPauseMin:5}))
+ await waitFor(async()=>expect((await repo.printers.get(p.id))?.ai).toEqual({enabled:true,sensitivity:'media',autoPauseMin:5}))
 })
 test('REV-B/REV-D: prazo maior que a validade bloqueia salvar sem alterar dados persistidos', async () => {
  render(<SettingsScreen />)

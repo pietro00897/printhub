@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Agent, Job, MarketSourceResult } from '../domain/types'
@@ -79,7 +79,7 @@ test('agente online: a Amazon aparece buscando e chega depois, e é salva', asyn
   expect(await screen.findByText('Buscando no agente PC Casa A…')).toBeInTheDocument()
   expect(h.createMarketJob).toHaveBeenCalledWith('amazon', 'vaso')
   expect(onResults).toHaveBeenCalledWith('vaso', results)
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   act(() => h.watchers[0].cb(job('amazon', { status: 'done', result: amazonOk })))
   expect(await screen.findByText(/7 anúncios/)).toBeInTheDocument()
   expect(screen.queryByText('Buscando no agente PC Casa A…')).toBeNull()
@@ -104,7 +104,7 @@ test('Shopee bloqueada é substituída pelo resultado do job', async () => {
   expect(await screen.findByText('Buscando no agente PC Casa A…')).toBeInTheDocument()
   expect(h.createMarketJob).toHaveBeenCalledTimes(1)
   expect(h.createMarketJob).toHaveBeenCalledWith('shopee', 'vaso')
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   act(() => h.watchers[0].cb(job('shopee', { status: 'done', result: shopeeOk })))
   expect(await screen.findByText(/9 anúncios/)).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Ver na Shopee' })).toBeNull()
@@ -115,7 +115,7 @@ test('Shopee não bloqueada não cria job; falha do job da Amazon mostra o link'
   const okResults = [results[0], shopeeOk]
   render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:amazon', 'market:shopee'])]} search={vi.fn().mockResolvedValue(okResults)} />)
   await userEvent.click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   expect(h.createMarketJob).toHaveBeenCalledTimes(1)
   act(() => h.watchers[0].cb(job('amazon', { status: 'failed', error: 'x' })))
   expect(await screen.findByRole('button', { name: 'Ver na Amazon' })).toBeInTheDocument()
@@ -124,7 +124,7 @@ test('Shopee não bloqueada não cria job; falha do job da Amazon mostra o link'
 test('desmontar encerra os watchers dos jobs', async () => {
   const { unmount } = render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:amazon'])]} search={vi.fn().mockResolvedValue(results)} />)
   await userEvent.click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   unmount()
   expect(h.watchers[0].stop).toHaveBeenCalled()
 })
@@ -132,7 +132,7 @@ test('desmontar encerra os watchers dos jobs', async () => {
 test('nova busca cancela o job da Amazon ainda pendente', async () => {
   render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:amazon'])]} search={vi.fn().mockResolvedValue(results)} />)
   await userEvent.click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   expect(h.cancelJob).not.toHaveBeenCalled()
   await userEvent.click(screen.getByRole('button', { name: 'Comparar' }))
   expect(h.cancelJob).toHaveBeenCalledWith('job-amazon')
@@ -142,7 +142,7 @@ test('nova busca cancela o job da Amazon ainda pendente', async () => {
 test('desmontar cancela os jobs pendentes; job já terminado não é cancelado', async () => {
   const { unmount } = render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:amazon'])]} search={vi.fn().mockResolvedValue(results)} />)
   await userEvent.click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   unmount()
   expect(h.cancelJob).toHaveBeenCalledWith('job-amazon')
 
@@ -150,7 +150,7 @@ test('desmontar cancela os jobs pendentes; job já terminado não é cancelado',
   h.watchers.length = 0
   const second = render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:amazon'])]} search={vi.fn().mockResolvedValue(results)} />)
   await userEvent.click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   act(() => h.watchers[0].cb(job('amazon', { status: 'done', result: amazonOk })))
   second.unmount()
   expect(h.cancelJob).not.toHaveBeenCalled()
@@ -170,7 +170,7 @@ test('timeout de 2 min: Amazon vira link e o job é cancelado', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:amazon'])]} search={vi.fn().mockResolvedValue(results)} />)
   await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   expect(screen.getByText('Buscando no agente PC Casa A…')).toBeInTheDocument()
   await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60 * 1000) })
   expect(h.cancelJob).toHaveBeenCalledWith('job-amazon')
@@ -183,7 +183,7 @@ test('timeout de 2 min na Shopee: continua bloqueada com o link', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:shopee'])]} search={vi.fn().mockResolvedValue(results)} />)
   await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   await act(async () => { await vi.advanceTimersByTimeAsync(2 * 60 * 1000) })
   expect(h.cancelJob).toHaveBeenCalledWith('job-shopee')
   expect(screen.queryByText('Buscando no agente PC Casa A…')).toBeNull()
@@ -195,7 +195,7 @@ test('antes dos 2 min o job segue pendente e não é cancelado', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online agents={[agent(['market:amazon'])]} search={vi.fn().mockResolvedValue(results)} />)
   await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByRole('button', { name: 'Comparar' }))
-  await vi.waitFor(() => expect(h.watchers).toHaveLength(1))
+  await waitFor(() => expect(h.watchers).toHaveLength(1))
   await act(async () => { await vi.advanceTimersByTimeAsync(119_000) })
   expect(h.cancelJob).not.toHaveBeenCalled()
   expect(screen.getByText('Buscando no agente PC Casa A…')).toBeInTheDocument()

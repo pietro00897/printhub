@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
@@ -31,7 +31,7 @@ test('salvar cadastra N rolos com evento de cadastro', async () => {
   await userEvent.clear(screen.getByLabelText('Quantidade'))
   await userEvent.type(screen.getByLabelText('Quantidade'), '3')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(() => expect(onDone).toHaveBeenCalled())
+  await waitFor(() => expect(onDone).toHaveBeenCalled())
   const spools = await repo.spools.list()
   expect(spools.map((s) => s.code).sort()).toEqual(['R-001', 'R-002', 'R-003'])
   expect(spools.every((s) => s.locationId === locations[1].id)).toBe(true)
@@ -61,7 +61,7 @@ test('local padrão arquivado ou inexistente cai no primeiro local selecionável
   render(<SpoolForm filaments={filaments} locations={[locations[0], archived]} spools={[]} defaultLocationId={archived.id} onDone={() => {}} />)
   expect(screen.getByLabelText('Local')).toHaveValue(locations[0].id)
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => expect((await repo.spools.list())[0]?.locationId).toBe(locations[0].id))
+  await waitFor(async () => expect((await repo.spools.list())[0]?.locationId).toBe(locations[0].id))
 })
 
 test('local padrão válido é usado', async () => {

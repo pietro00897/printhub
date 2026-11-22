@@ -36,6 +36,12 @@ const status = (printerId: string, state: PrinterState): PrinterStatus => ({
 })
 const job = (patch: Partial<Job>) => ({ id: 'j1', kind: 'printer', status: 'queued', error: null, ...patch }) as Job
 
+const clickImprimir = async () => {
+  const btn = await screen.findByRole('button', { name: 'Imprimir' })
+  await waitFor(() => expect(btn).toBeEnabled()) // habilita só quando a impressora carrega
+  await userEvent.click(btn)
+}
+
 beforeEach(async () => {
   await db.delete()
   await db.open()
@@ -115,7 +121,7 @@ test('1 ferramenta ou sem IFS: sem selects de slot e sem ifs no payload', async 
 test('arquivo local: sobe para o job-files e depois manda o print', async () => {
   const localId = await putLocalFile('pr1', new Uint8Array([1, 2, 3]).buffer, 'text/plain')
   render(<PrintToDialog source={{ localFileId: localId }} fileName="x.gcode" toolCount={1} onClose={vi.fn()} />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Imprimir' }))
+  await clickImprimir()
   await waitFor(() => expect(m.sendCommand).toHaveBeenCalled())
   expect(m.uploadJobFile).toHaveBeenCalledTimes(1)
   expect(m.uploadJobFile.mock.calls[0][1]).toBe('x.gcode')
@@ -124,14 +130,14 @@ test('arquivo local: sobe para o job-files e depois manda o print', async () => 
 
 test('saída do fatiamento (job-files existente) não pede limpeza ao agente', async () => {
   render(<PrintToDialog source={{ jobFilesPath: 'u/j/output.gcode.3mf' }} fileName="x.gcode.3mf" toolCount={1} onClose={vi.fn()} />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Imprimir' }))
+  await clickImprimir()
   await waitFor(() => expect(m.sendCommand).toHaveBeenCalled())
   expect(m.sendCommand.mock.calls[0][1]).not.toHaveProperty('cleanup')
 })
 
 test('arquivo local ausente mostra erro e não envia', async () => {
   render(<PrintToDialog source={{ localFileId: 'nope' }} fileName="x.gcode" toolCount={1} onClose={vi.fn()} />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Imprimir' }))
+  await clickImprimir()
   expect(await screen.findByRole('alert')).toHaveTextContent('Arquivo não encontrado neste aparelho.')
   expect(m.sendCommand).not.toHaveBeenCalled()
 })
@@ -141,7 +147,7 @@ test('com peça: job concluído vira peça Imprimindo e projeto Imprimindo', asy
   const part = { id: 'pt1', name: 'Vaso', printerId: '', printHours: 1, quantity: 1, reprints: 0, materials: [], status: 'todo' as const, fileIds: [] }
   await repo.projects.save({ ...p, id: 'pr1', status: 'queued', parts: [part] })
   render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={1} projectId="pr1" partId="pt1" onClose={vi.fn()} />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Imprimir' }))
+  await clickImprimir()
   await screen.findByText('Enviando para a impressora…')
   expect((await repo.projects.get('pr1'))!.parts[0].status).toBe('todo') // ainda não confirmou o início
   act(() => m.emit?.(job({ status: 'done' })))
@@ -156,7 +162,7 @@ test('job falhou: mostra o erro e não muda a peça', async () => {
   const p = newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
   await repo.projects.save({ ...p, id: 'pr1', status: 'approved', parts: [{ id: 'pt1', name: 'V', printerId: '', printHours: 1, quantity: 1, reprints: 0, materials: [], status: 'todo', fileIds: [] }] })
   render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={1} projectId="pr1" partId="pt1" onClose={vi.fn()} />)
-  await userEvent.click(await screen.findByRole('button', { name: 'Imprimir' }))
+  await clickImprimir()
   await screen.findByText('Enviando para a impressora…')
   act(() => m.emit?.(job({ status: 'failed', error: 'A impressora está ocupada.' })))
   expect(await screen.findByRole('alert')).toHaveTextContent('Falhou: A impressora está ocupada.')

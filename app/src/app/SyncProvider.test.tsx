@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, waitFor } from '@testing-library/react'
 import { useEffect } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { RemoteStore } from '../sync/types'
@@ -79,7 +79,7 @@ test('depois do sync limpa blobs órfãos', async () => {
   await db.localFiles.put({ id: 'orfao', projectId: 'p', mime: 'x', data: new ArrayBuffer(1), createdAt: '' })
   render(<SyncProvider remote={remote}><Probe /></SyncProvider>)
   await act(async () => { state.releases[0]() })
-  await vi.waitFor(async () => expect(await db.localFiles.get('orfao')).toBeUndefined())
+  await waitFor(async () => expect(await db.localFiles.get('orfao')).toBeUndefined())
 })
 
 test('registro pendente gravado em qualquer tela dispara o sync sem esperar o intervalo', async () => {
@@ -90,7 +90,7 @@ test('registro pendente gravado em qualquer tela dispara o sync sem esperar o in
   await act(async () => {
     await db.locations.put({ id: 'loc-pendente', name: 'Casa C', order: 9, archived: false, updatedAt: '2026-10-20T00:00:00.000Z', deleted: false, dirty: 1 })
   })
-  await vi.waitFor(() => expect(state.calls).toBe(2))
+  await waitFor(() => expect(state.calls).toBe(2))
   await act(async () => { state.releases[1]() })
   await db.locations.delete('loc-pendente')
 })

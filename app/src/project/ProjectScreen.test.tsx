@@ -163,7 +163,7 @@ test('marcar peça como Impressa salva o status e abre o diálogo de desconto', 
   await waitFor(async () => expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(1))
   const ev = (await repo.spoolEvents.list()).find((e) => e.kind === 'consume')!
   expect([ev.spoolId, ev.deltaG, ev.projectId]).toEqual([spool.id, 40, p.id])
-  expect(screen.queryByRole('form', { name: 'Descontar do estoque' })).toBeNull()
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Descontar do estoque' })).toBeNull())
 })
 
 test('não abre o diálogo se a peça já tem desconto (sem desconto duplo)', async () => {

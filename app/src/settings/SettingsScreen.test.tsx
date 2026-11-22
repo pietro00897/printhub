@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
@@ -25,14 +25,14 @@ test('salva a tarifa de energia', async () => {
   await userEvent.clear(tarifa)
   await userEvent.type(tarifa, '1,10')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(110))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(110))
 })
 
 test('lista impressoras e canais iniciais e chama sair', async () => {
   const onLogout = vi.fn()
   render(<SettingsScreen onLogout={onLogout} />)
   expect(await screen.findByDisplayValue('Flashforge AD5X')).toBeInTheDocument()
-  expect(screen.getByDisplayValue('Mercado Livre (Clássico)')).toBeInTheDocument()
+  expect(await screen.findByDisplayValue('Mercado Livre (Clássico)')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
   expect(onLogout).toHaveBeenCalled()
 })
@@ -47,7 +47,7 @@ test('Enter no campo de dinheiro salva o valor digitado', async () => {
   const tarifa = await screen.findByLabelText('Tarifa de energia (R$/kWh)')
   await userEvent.clear(tarifa)
   await userEvent.type(tarifa, '1,10{Enter}')
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(110))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(110))
 })
 
 const orcaAgent: Agent = {
@@ -69,7 +69,7 @@ test('perfis padrão: texto livre sem agentes', async () => {
   const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
   await userEvent.type(within(neptune).getByLabelText('Perfil de máquina'), 'Meu perfil')
   await userEvent.click(within(neptune).getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => expect((await repo.printers.get('seed-printer-n4pro'))?.slicePresets?.machine).toBe('Meu perfil'))
+  await waitFor(async () => expect((await repo.printers.get('seed-printer-n4pro'))?.slicePresets?.machine).toBe('Meu perfil'))
 })
 
 test('perfis padrão: opções vêm dos agentes para o fatiador e o salvo é persistido', async () => {
@@ -78,7 +78,7 @@ test('perfis padrão: opções vêm dos agentes para o fatiador e o salvo é per
   const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
   await userEvent.selectOptions(within(neptune).getByLabelText('Perfil de processo'), '0.20mm Standard')
   await userEvent.click(within(neptune).getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const saved = await repo.printers.get('seed-printer-n4pro')
     expect(saved?.slicePresets?.process).toBe('0.20mm Standard')
     expect(saved?.slicer).toBe('orca')
@@ -98,7 +98,7 @@ test('salva as opções de IA da impressora', async () => {
   await userEvent.clear(min)
   await userEvent.type(min, '0')
   await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const p = (await repo.printers.list()).find((x) => x.name === 'Flashforge AD5X')
     expect(p?.ai).toEqual({ enabled: false, sensitivity: 'alta', autoPauseMin: 0 })
   })
@@ -112,7 +112,7 @@ test('perfil sem autorização explícita começa em só avisar; prazo positivo 
   await userEvent.clear(min)
   await userEvent.type(min, '5')
   await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const p = (await repo.printers.list()).find((x) => x.name === 'Flashforge AD5X')
     expect(p?.ai).toEqual({ enabled: true, sensitivity: 'media', autoPauseMin: 5 })
   })
@@ -134,7 +134,7 @@ test('mostra a seção Notificações', async () => {
 test('escolher o estilo do PDF grava pdfStyle nas settings', async () => {
   render(<SettingsScreen />)
   await userEvent.click(await screen.findByRole('button', { name: /Vitrine/ }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
   expect(screen.getByRole('button', { name: /Vitrine/ })).toHaveAttribute('aria-pressed', 'true')
 })
 
@@ -153,7 +153,7 @@ test('preenchimento da estimativa: padrão 40, ajuda, erro fora de 5 a 100 e sal
   await userEvent.clear(campo)
   await userEvent.type(campo, '55')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.estimateFillPercent).toBe(55))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.estimateFillPercent).toBe(55))
 })
 
 test('velocidade média da impressora: padrão 15, erro com 0 e salva', async () => {
@@ -170,7 +170,7 @@ test('velocidade média da impressora: padrão 15, erro com 0 e salva', async ()
   await userEvent.clear(campo)
   await userEvent.type(campo, '22')
   await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => expect((await repo.printers.list()).find((p) => p.id === 'seed-printer-ad5x')?.gramsPerHour).toBe(22))
+  await waitFor(async () => expect((await repo.printers.list()).find((p) => p.id === 'seed-printer-ad5x')?.gramsPerHour).toBe(22))
 })
 
 test('com ?impressora=id na rota, foca o perfil de máquina vazio daquela impressora', async () => {
@@ -178,7 +178,7 @@ test('com ?impressora=id na rota, foca o perfil de máquina vazio daquela impres
   try {
     render(<SettingsScreen />)
     const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
-    await vi.waitFor(() => expect(within(neptune).getByLabelText('Perfil de máquina')).toHaveFocus())
+    await waitFor(() => expect(within(neptune).getByLabelText('Perfil de máquina')).toHaveFocus())
   } finally {
     window.location.hash = ''
   }
@@ -190,7 +190,7 @@ test('com ?impressora=id e máquina já escolhida, foca o perfil de processo', a
   try {
     render(<SettingsScreen />)
     const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
-    await vi.waitFor(() => expect(within(neptune).getByLabelText('Perfil de processo')).toHaveFocus())
+    await waitFor(() => expect(within(neptune).getByLabelText('Perfil de processo')).toHaveFocus())
   } finally {
     window.location.hash = ''
   }
@@ -220,7 +220,7 @@ test('escolher estilo não grava campos de custo não salvos', async () => {
   await userEvent.clear(tarifa)
   await userEvent.type(tarifa, '7,77')
   await userEvent.click(screen.getByRole('button', { name: /Vitrine/ }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
   expect((await repo.settings.get(SETTINGS_ID))?.energyCentsPerKwh).toBe(antes)
   expect(await screen.findByText('Estilo salvo.')).toBeInTheDocument()
 })
@@ -228,12 +228,12 @@ test('escolher estilo não grava campos de custo não salvos', async () => {
 test('mudar o estilo e depois salvar custos mantém os dois', async () => {
   render(<SettingsScreen />)
   await userEvent.click(await screen.findByRole('button', { name: /Vitrine/ }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.pdfStyle).toBe('vitrine'))
   const margem = screen.getByLabelText('Margem padrão (%)')
   await userEvent.clear(margem)
   await userEvent.type(margem, '45')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
-  await vi.waitFor(async () => {
+  await waitFor(async () => {
     const s = await repo.settings.get(SETTINGS_ID)
     expect(s?.marginPct).toBe(45)
     expect(s?.pdfStyle).toBe('vitrine')
@@ -251,12 +251,12 @@ test('cada botão grava só os próprios campos', async () => {
   await userEvent.clear(nome)
   await userEvent.type(nome, 'Loja Nova')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(33))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(33))
   expect((await repo.settings.get(SETTINGS_ID))?.headerName).toBe(antes.headerName)
   await userEvent.clear(margem)
   await userEvent.type(margem, '50')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar nome e contato' }))
-  await vi.waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.headerName).toBe('Loja Nova'))
+  await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.headerName).toBe('Loja Nova'))
   expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(33)
   expect(await screen.findByText('Nome e contato salvos.')).toBeInTheDocument()
 })
