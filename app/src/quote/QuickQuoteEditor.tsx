@@ -395,7 +395,7 @@ export function QuickQuoteEditor({
 
         <fieldset disabled={frozen} className="m-0 min-w-0 border-0 p-0">
           {!multi && (
-            <label className="mb-6 flex cursor-pointer items-center gap-3.5 rounded-xl border-[1.5px] border-dashed border-zinc-400 px-4 py-3.5 text-zinc-500 transition-[border-color,background-color] duration-150 focus-within:border-orange-600 hover:border-orange-600 hover:bg-orange-600/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:disabled]:hover:border-zinc-400 has-[:disabled]:hover:bg-transparent">
+            <label className="mb-6 flex cursor-pointer items-center gap-3.5 rounded-xl border-[1.5px] border-dashed border-zinc-400 px-4 py-3.5 text-zinc-500 transition-[border-color,background-color] duration-150 focus-within:border-bed-top dark:focus-within:border-orange-300 hover:border-orange-600 hover:bg-orange-600/5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60 has-[:disabled]:hover:border-zinc-400 has-[:disabled]:hover:bg-transparent">
               <UploadIcon size={28} stroke={1.6} />
               <span>
                 <strong className="block font-semibold text-zinc-900 dark:text-zinc-100">Preencher com arquivos</strong>
