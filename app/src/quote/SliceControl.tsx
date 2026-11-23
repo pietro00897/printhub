@@ -125,11 +125,11 @@ export function SliceControl({
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3">
       {doesNotFit && multi && (
-        <span role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <span role="alert" className="text-sm text-danger">
           As {pecas(multi.parts)} não cabem numa mesa da {multi.printerName}. Separe em itens ou escolha outra impressora.
         </span>
       )}
-      {state?.status === 'failed' && !doesNotFit && <span role="alert" className="text-sm text-red-700 dark:text-red-400">O fatiamento falhou: {state.message}.</span>}
+      {state?.status === 'failed' && !doesNotFit && <span role="alert" className="text-sm text-danger">O fatiamento falhou: {state.message}.</span>}
       <button
         ref={state?.status === 'failed' ? retryRef : startRef}
         type="button"

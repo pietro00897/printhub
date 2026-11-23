@@ -30,7 +30,7 @@ export const surfaceCls = 'rounded-xl border border-zinc-300 bg-white dark:borde
 /** Diálogo inline: borda dourada fina, fundo de superfície. */
 export const dialogCls = 'rounded-xl border border-orange-600 bg-white dark:border-orange-300 dark:bg-zinc-900'
 
-export const errorCls = 'text-sm text-red-700 dark:text-red-400'
+export const errorCls = 'text-sm text-danger'
 export const noticeCls = 'rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200'
 
 export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {

@@ -145,7 +145,7 @@ export function ItemImageField({
         pickers
       )}
       {busy && <p role="status" className="m-0 text-sm text-zinc-500">Gerando imagem…</p>}
-      {error && <p id={errorId} role="alert" className="m-0 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p id={errorId} role="alert" className="m-0 text-sm text-danger">{error}</p>}
       {adjusting && model && (
           <LazyViewerModal
             file={model.ref}

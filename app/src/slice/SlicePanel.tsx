@@ -182,7 +182,7 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput, pr
       </div>
       {status && <p role="status" className="text-sm">{status}</p>}
       {failedMsg && (
-        <div role="alert" className="space-y-2 text-sm text-red-600">
+        <div role="alert" className="space-y-2 text-sm text-danger">
           <p>Falhou: {failedMsg}</p>
           <div className="flex gap-2">
             <button type="button" className={secondaryButtonCls} onClick={() => setShowLog((s) => !s)}>Ver log</button>
@@ -214,7 +214,7 @@ export function SlicePanel({ file, printer, agents, onResult, onAttachOutput, pr
           onClose={() => setPrinting(false)}
         />
       )}
-      {attachError && <p role="alert" className="text-sm text-red-600">{attachError}</p>}
+      {attachError && <p role="alert" className="text-sm text-danger">{attachError}</p>}
     </section>
   )
 }
