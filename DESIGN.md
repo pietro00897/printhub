@@ -141,7 +141,7 @@ O resto do app é produto padrão e quieto: inputs, selects e botões nativos, l
 Grafite frio e esverdeado, chapa crua clara, um único acento dourado. O Tailwind `zinc` foi remapeado para grafite e `orange` para dourado PEI em `@theme`; telas usam as classes `zinc-*` e `orange-*` e recebem a paleta Placa PEI.
 
 ### Primary
-- **Dourado PEI** (pei, #b8862b): foco visível (outline 2px), cursor de texto, borda de foco dos campos no tema claro, diálogos inline (borda fina).
+- **Dourado PEI** (pei, #9c7428 no claro, #b8862b no escuro): foco visível (outline 2px), cursor de texto, borda de foco dos campos no tema claro, diálogos inline (borda fina).
 - **Dourado Filamento** (pei-claro, #e0b04f): fundo do botão primário, camada de lucro, texto de lucro no painel, bico do trilho, borda de foco no escuro. Hover do botão em pei-hover (#e8be62).
 - **Dourado Escuro** (pei-texto, #85601a) e **Dourado Sombra** (pei-sombra, #9c7428): texto de chip dourado no claro e a base da pilha de camadas.
 
@@ -152,7 +152,7 @@ Grafite frio e esverdeado, chapa crua clara, um único acento dourado. O Tailwin
 - **Mudo** (zinc-500 via `--muted`): #59616a no claro, #a3abb3 no escuro. Texto secundário e rótulos; o único cinza que muda por tema.
 - **Trilho** (#20262c, #191d22 no escuro) e **Placa** (#20262c claro, #2b3238 escuro; borda #3a434c / #46505a; tinta #eef0ec; mudo #a9b1b8).
 - **Camadas de custo**: escala fria de cinzas-azulados #56616b, #6c7882, #828e98, #97a2ab, #c3cad0 (energia, desgaste, mão de obra, falhas, extras, taxas); filamento usa a cor real da bobina.
-- **Estados**: prejuízo #f2867b na placa, erro #b42318 / #f2867b, ok #2f7d4f / #7bc79a.
+- **Estados**: prejuízo #f2867b na placa, erro #b42318 / #f2867b, ok #2f7d4f / #7bc79a. Contorno de campo editável sobre a placa: `graphite-field` #828e98 (3:1 nos dois temas).
 
 ### Named Rules
 **The Real Filament Rule.** A cor de uma bobina nunca é aproximada: a camada de filamento e a amostra redonda usam a cor cadastrada, com contorno inset para não sumir contra o fundo.
@@ -206,7 +206,7 @@ Cantos suaves e consistentes: campos 8px, botões 10px, superfícies e listas 12
 ### Inputs / Fields
 - **Style:** fundo papel (grafite 900 no escuro), borda 1px, raio 8px, 42px de altura, rótulo acima em 13px mudo. Placeholder em mudo a 70%.
 - **Focus:** borda dourada e anel de 3px a 30%. Campos de duração (`DurationInput`) aceitam 4h20, 37min ou 1:22 e mostram a leitura (`= 4h20`) ou o erro abaixo; destaque de campo por anel âmbar de 2px.
-- **Error:** texto vermelho 700 (400 no escuro) sob o campo, com `aria-invalid`.
+- **Error:** texto de erro = `text-danger` / `errorCls` (#b42318 claro, #f2867b escuro), sob o campo, com `aria-invalid`.
 
 ### Cards / Containers
 - **Corner Style:** 12px. **Background:** papel / grafite 900. **Border:** 1px, sem sombra. Listas: superfície única com `divide-y`, linhas `px-4 py-3`, hover em 4% de tinta.
@@ -215,7 +215,7 @@ Cantos suaves e consistentes: campos 8px, botões 10px, superfícies e listas 12
 - Pílula, 12px, peso 600. Tons: neutro, ok, bad, gold, warn; fundo claro com texto escuro no tema claro e o inverso no escuro.
 
 ### Navigation
-Trilho grafite (#20262c; #191d22 no escuro) com marca de camadas empilhadas, "PrintHub" em wdth 118 e itens de 14,5px; ícones de traço 1,8px. Item ativo: peso 600, tinta clara e fundo branco a 6%. Selo de pendências em dourado. No celular vira barra inferior com rótulos de 11px. Indicador de sincronização com ponto de cor (verde, dourado pulsante, vermelho, cinza).
+Trilho grafite (#20262c; #191d22 no escuro) com marca de camadas empilhadas, "PrintHub" em wdth 118 e itens de 14,5px; ícones de traço 1,8px. Item ativo: peso 600, tinta clara e fundo branco a 6%. Selo de pendências em dourado. No celular vira barra inferior com rótulos de 11px. Indicador de sincronização com ponto de cor (verde, dourado pulsante, vermelho, cinza). O ponto tem tons por fundo (trilho escuro × página), em `DOT_RAIL` e `DOT_PAGE`.
 
 ### O Bico (signature)
 Marca dourada que desliza até o item ativo em 320 ms (ease-out forte): barra vertical de 4x20px no trilho, horizontal de 22x3px na barra inferior.
@@ -234,7 +234,7 @@ Mesma placa grafite (raio 16px, mesma borda e sombra) com "Preço combinado" em 
 - **Do** usar os tokens remapeados (`zinc-*`, `orange-*`, `white`) e `--muted` para texto secundário; cor nova só com motivo de dado (cor de filamento).
 - **Do** usar `num` em todo valor monetário, hora e quantidade.
 - **Do** reservar o grafite escuro (#20262c) a trilho e painéis de preço/resumo; manter suas cores internas fixas nos dois temas.
-- **Do** manter o foco visível: outline de 2px em #b8862b e, em campos, anel dourado de 3px.
+- **Do** manter o foco visível: outline de 2px em #9c7428 no claro e #b8862b no escuro e, em campos, anel dourado de 3px.
 - **Do** respeitar movimento reduzido: sem tween nem impressão de camada, apenas fade curto.
 - **Do** dar alvos de toque de pelo menos 44px.
 

@@ -68,7 +68,7 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
         onSave({ ...draft, printHours: parseHoursInput(hoursText) ?? 0 })
       }}
     >
-      <label className="block cursor-pointer rounded-xl border-[1.5px] border-dashed border-zinc-400 p-3 text-center text-sm text-zinc-500 transition-colors duration-150 hover:border-orange-600 hover:bg-orange-600/5 focus-within:border-orange-600 dark:border-zinc-600 dark:hover:border-orange-300">
+      <label className="block cursor-pointer rounded-xl border-[1.5px] border-dashed border-zinc-400 p-3 text-center text-sm text-zinc-500 transition-colors duration-150 hover:border-orange-600 hover:bg-orange-600/5 focus-within:border-bed-top dark:border-zinc-600 dark:focus-within:border-orange-300 dark:hover:border-orange-300">
         Preencher com arquivo fatiado (.gcode, .3mf, .gx) ou .stl para fatiar
         <input
           type="file"

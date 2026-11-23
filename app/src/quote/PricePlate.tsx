@@ -109,7 +109,7 @@ function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents:
     <label className="mt-5 grid gap-1.5">
       <span className={`text-[13px] font-medium ${MUTED}`}>Preço final</span>
       <input
-        className={`min-h-[42px] w-full rounded-lg border border-plate-edge bg-white/5 px-3 py-2 text-xl font-semibold tabular-nums transition-[border-color,box-shadow] duration-150 outline-none [font-stretch:80%] hover:border-graphite-muted focus:border-orange-300 focus:ring-[3px] focus:ring-orange-300/30 ${INK}`}
+        className={`min-h-[42px] w-full rounded-lg border border-graphite-field bg-white/5 px-3 py-2 text-xl font-semibold tabular-nums transition-[border-color,box-shadow] duration-150 outline-none [font-stretch:80%] hover:border-graphite-muted focus:border-orange-300 focus:ring-[3px] focus:ring-orange-300/30 ${INK}`}
         inputMode="decimal"
         value={text}
         onChange={(e) => {

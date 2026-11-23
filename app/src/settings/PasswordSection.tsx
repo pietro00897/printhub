@@ -41,7 +41,7 @@ export function PasswordSection({ changePassword }: { changePassword: (password:
         </Field>
         {tooShort && <p className="text-sm text-amber-900 dark:text-amber-200">Use pelo menos 8 caracteres.</p>}
         {mismatch && <p className="text-sm text-amber-900 dark:text-amber-200">As senhas não conferem.</p>}
-        {msg && <p role="status" className={`text-sm ${msg.ok ? 'text-green-800 dark:text-green-300' : 'text-red-700 dark:text-red-400'}`}>{msg.text}</p>}
+        {msg && <p role="status" className={`text-sm ${msg.ok ? 'text-green-800 dark:text-green-300' : 'text-danger'}`}>{msg.text}</p>}
         <button className={buttonCls} disabled={!canSave}>Trocar senha</button>
       </form>
     </section>

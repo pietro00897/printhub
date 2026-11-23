@@ -14,11 +14,18 @@ const LINKS: { to: string; label: string; short?: string; end: boolean; Icon: Co
   { to: '/config', label: 'Config', end: false, Icon: SlidersIcon },
 ]
 
-const DOT: Record<SyncStatus, string> = {
+const DOT_RAIL: Record<SyncStatus, string> = {
+  idle: 'bg-graphite-ok',
+  syncing: 'animate-pulse bg-orange-300',
+  error: 'bg-graphite-loss',
+  offline: 'bg-graphite-muted',
+}
+
+const DOT_PAGE: Record<SyncStatus, string> = {
   idle: 'bg-success',
-  syncing: 'animate-pulse bg-orange-600 dark:bg-orange-300',
+  syncing: 'animate-pulse bg-orange-700 dark:bg-orange-300',
   error: 'bg-danger',
-  offline: 'bg-zinc-400',
+  offline: 'bg-zinc-500',
 }
 
 // O "bico" dourado desliza até o item ativo: vertical no trilho, horizontal na barra inferior.
@@ -108,7 +115,7 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
         </ul>
         {syncLabel && (
           <span role="status" className="mt-auto hidden items-center gap-2 p-2.5 text-[13px] text-graphite-muted md:flex">
-            <span aria-hidden="true" className={`size-2 rounded-full transition-colors ${DOT[syncStatus]}`} />
+            <span aria-hidden="true" className={`size-2 rounded-full transition-colors ${DOT_RAIL[syncStatus]}`} />
             {syncLabel}
           </span>
         )}
@@ -116,7 +123,7 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
       <main className={`mx-auto w-full ${wide ? 'max-w-[1200px]' : 'max-w-3xl'} min-w-0 px-4 pt-[18px] pb-24 md:flex-1 md:px-10 md:py-8`}>
         {syncLabel && (
           <p role="status" className="mb-3 flex items-center gap-1.5 text-[13px] text-zinc-500 md:hidden">
-            <span aria-hidden="true" className={`size-[7px] rounded-full transition-colors ${DOT[syncStatus]}`} />
+            <span aria-hidden="true" className={`size-[7px] rounded-full transition-colors ${DOT_PAGE[syncStatus]}`} />
             {syncLabel}
           </p>
         )}

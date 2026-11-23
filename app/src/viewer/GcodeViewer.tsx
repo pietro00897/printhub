@@ -56,7 +56,7 @@ export function GcodeViewer({ data, latin1, onThumbnail }: Props) {
 
   // resultado de outro arquivo conta como "carregando"
   const res = loaded && loaded.data === data && loaded.latin1 === latin1 ? loaded : null
-  if (res?.error) return <p role="alert" className="p-4 text-red-600">{res.error}</p>
+  if (res?.error) return <p role="alert" className="p-4 text-danger">{res.error}</p>
   const toolpath = res?.toolpath
   if (!toolpath) return <p className="p-4">Lendo G-code…</p>
 

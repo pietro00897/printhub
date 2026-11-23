@@ -27,7 +27,7 @@ function JobState({ jobId, label }: { jobId: string; label: string }) {
   }
   if (job.status === 'done') return <p role="status" className="text-sm text-green-800 dark:text-green-300">{label}: feito</p>
   return (
-    <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+    <p role="alert" className="text-sm text-danger">
       {label}: falhou{job.error ? ` (${job.error})` : job.status === 'cancelled' ? ' (cancelado)' : ''}
     </p>
   )
@@ -125,7 +125,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
               </div>
             )
           })}
-          {tempError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{tempError}</p>}
+          {tempError && <p role="alert" className="text-sm text-danger">{tempError}</p>}
         </div>
       )}
 
@@ -228,7 +228,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
         </div>
       )}
 
-      {sendError && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{sendError}</p>}
+      {sendError && <p role="alert" className="text-sm text-danger">{sendError}</p>}
       {last && <JobState key={last.jobId} jobId={last.jobId} label={last.label} />}
     </section>
   )

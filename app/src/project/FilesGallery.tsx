@@ -170,7 +170,7 @@ export function FilesGallery(props: {
                 <p className="truncate text-sm font-medium">{file.name}</p>
                 <p className="text-xs text-zinc-500">{formatSize(file.sizeBytes)}{part ? ` · ${part.name}` : ''}</p>
                 {!local && <Chip>Em outro aparelho</Chip>}
-                {missing && <p className="text-xs text-red-700 dark:text-red-400">Arquivo não encontrado neste aparelho</p>}
+                {missing && <p className="text-xs text-danger">Arquivo não encontrado neste aparelho</p>}
                 <div className="flex flex-wrap gap-1">
                   {canOpen && (
                     <button

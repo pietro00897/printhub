@@ -238,7 +238,7 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
               setAi({ autoPauseMin: text.trim() === '' ? NaN : Number(text.replace(',', '.')) })
             }} />
         </Field>
-        <p id={`printer-ai-delay-help-${p.id}`} className={`mt-1 mb-0 text-[12.5px] ${pauseOk ? 'text-zinc-500' : 'text-red-700 dark:text-red-400'}`}>
+        <p id={`printer-ai-delay-help-${p.id}`} className={`mt-1 mb-0 text-[12.5px] ${pauseOk ? 'text-zinc-500' : 'text-danger'}`}>
           {pauseOk ? `0 = só avisar, sem pausar sozinho. Máximo: ${MAX_AUTO_PAUSE_MIN} minutos.` : `Use um número de 0 a ${MAX_AUTO_PAUSE_MIN}. O alerta vale por até 2 horas.`}
         </p>
       </div>

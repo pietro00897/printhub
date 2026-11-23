@@ -115,7 +115,7 @@ function HistoryDeductForm({ entry, locationId, onDone, onBack }: { entry: Print
           </fieldset>
         )
       })}
-      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       <div className="flex gap-2">
         <button className={buttonCls} disabled={busy}>Descontar</button>
         <button type="button" className={secondaryButtonCls} disabled={busy} onClick={onBack}>Voltar</button>
@@ -176,7 +176,7 @@ export function FinishedPrintsBanner() {
 
   return (
     <section aria-label="Impressões terminadas" className="space-y-2">
-      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {pending.map((h) => {
         const g = totalGrams(h)
         const isOpen = open?.id === h.id

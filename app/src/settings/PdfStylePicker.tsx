@@ -49,7 +49,7 @@ export function PdfStylePicker({ value, onChange, labelledBy }: { value: PdfStyl
               aria-pressed={on}
               onClick={() => onChange(s.id)}
               className={`flex min-w-0 flex-col items-start gap-2 rounded-xl p-2 text-left transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05] ${
-                on ? 'outline-2 -outline-offset-2 outline-orange-600 dark:outline-orange-300' : ''
+                on ? 'outline-2 -outline-offset-2 outline-bed-top dark:outline-orange-300' : ''
               }`}
             >
               <Thumb style={s.id} />
