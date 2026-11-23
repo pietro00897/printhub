@@ -35,7 +35,7 @@ export function DurationInput({
           onChange={(e) => onChange(e.target.value)}
         />
       </label>
-      <p id={helpId} className={`mt-1 text-[12.5px] ${invalid ? 'text-red-600 dark:text-red-400' : 'text-zinc-500'}`}>
+      <p id={helpId} className={`mt-1 text-[12.5px] ${invalid ? 'text-danger' : 'text-zinc-500'}`}>
         {empty
           ? 'Também vale 37min ou 1:22'
           : invalid

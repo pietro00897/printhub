@@ -52,6 +52,8 @@
   --color-graphite-line: #46505a;
   --color-graphite-loss: #f2867b;
   --color-graphite-ok: #9fddb7;
+  /* contorno de campo editável sobre a placa */
+  --color-graphite-field: #828e98;
   --color-success-strong: #2f7d4f;
   --color-nozzle: #fff6de;
   --color-bed-top: #9c7428;
@@ -74,7 +76,7 @@
   :root {
     color-scheme: light dark;
     --muted: #59616a;
-    --pei: #b8862b;
+    --pei: #9c7428;
     --line-strong: #a9b0aa;
     --plate: #20262c;
     --plate-edge: #3a434c;
@@ -88,6 +90,7 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --muted: #a3abb3;
+      --pei: #b8862b;
       --line-strong: #56606a;
       --plate: #2b3238;
       --plate-edge: #46505a;

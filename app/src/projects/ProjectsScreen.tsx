@@ -92,7 +92,7 @@ export function ProjectsScreen({ today = localToday() }: { today?: string }) {
                   <div className="mt-0.5 flex flex-wrap gap-x-3 text-sm text-zinc-500">
                     <span>{p.customer || '—'}</span>
                     {p.dueDate && (
-                      <span data-testid="due" className={`num ${overdue ? 'font-medium text-red-700 dark:text-red-400' : ''}`}>{formatDue(p.dueDate)}</span>
+                      <span data-testid="due" className={`num ${overdue ? 'font-medium text-danger' : ''}`}>{formatDue(p.dueDate)}</span>
                     )}
                     <span>{printed}/{total} peças</span>
                   </div>

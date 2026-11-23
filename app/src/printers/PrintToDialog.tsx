@@ -130,11 +130,11 @@ export function PrintToDialog(props: {
             ))}
         </>
       )}
-      {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {sent && (!job || job.status === 'queued' || job.status === 'running') && <p role="status" className="text-sm text-zinc-500">Enviando para a impressora…</p>}
       {job?.status === 'done' && <p role="status" className="text-sm text-green-800 dark:text-green-300">Impressão iniciada.</p>}
       {(job?.status === 'failed' || job?.status === 'cancelled') && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">Falhou{job.error ? `: ${job.error}` : ''}</p>
+        <p role="alert" className="text-sm text-danger">Falhou{job.error ? `: ${job.error}` : ''}</p>
       )}
       <div className="flex gap-2">
         {!sent && <button type="button" className={buttonCls} disabled={!selected || busy} onClick={() => void confirm()}>Imprimir</button>}

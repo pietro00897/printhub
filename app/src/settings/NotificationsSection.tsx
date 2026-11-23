@@ -99,7 +99,7 @@ export function NotificationsSection() {
             </div>
             {!canNotify && <p className="text-[12.5px] text-zinc-500">Nenhum agente online com notificações</p>}
             {confirming && <p className="text-[12.5px] text-amber-900 dark:text-amber-200">O tópico atual deixa de funcionar: você precisará assinar o novo no ntfy.</p>}
-            {message && <p role={message.error ? 'alert' : 'status'} className={`text-sm ${message.error ? 'text-red-700 dark:text-red-400' : 'text-green-800 dark:text-green-300'}`}>{message.text}</p>}
+            {message && <p role={message.error ? 'alert' : 'status'} className={`text-sm ${message.error ? 'text-danger' : 'text-green-800 dark:text-green-300'}`}>{message.text}</p>}
           </>
         )}
       </div>

@@ -50,8 +50,8 @@ test('mostra nome, cliente, status, prazo, progresso e marca vencido em vermelho
   expect(await screen.findByText('Vaso')).toBeInTheDocument()
   expect(screen.getByText('Ana')).toBeInTheDocument()
   expect(screen.getByText('1/2 peças')).toBeInTheDocument()
-  expect(screen.getByText('10/10')).toHaveClass('text-red-700')
-  expect(screen.getByText('20/10')).not.toHaveClass('text-red-700')
+  expect(screen.getByText('10/10')).toHaveClass('text-danger')
+  expect(screen.getByText('20/10')).not.toHaveClass('text-danger')
 })
 
 test('entregue com prazo passado não fica vermelho e só aparece em Todos', async () => {
@@ -59,7 +59,7 @@ test('entregue com prazo passado não fica vermelho e só aparece em Todos', asy
   renderScreen()
   await userEvent.selectOptions(await screen.findByLabelText('Status'), 'Todos')
   expect(await screen.findByText('Caixa')).toBeInTheDocument()
-  expect(screen.getByText('01/10')).not.toHaveClass('text-red-700')
+  expect(screen.getByText('01/10')).not.toHaveClass('text-danger')
 })
 
 test('padrão Em aberto esconde entregues; busca filtra por cliente', async () => {

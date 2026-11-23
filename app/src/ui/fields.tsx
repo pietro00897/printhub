@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { parseBRL } from '../domain/money'
 
 export const inputCls =
-  'min-h-[42px] w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-zinc-500/70 hover:border-zinc-400 focus:border-orange-600 focus:ring-[3px] focus:ring-orange-300/30 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:focus:border-orange-300'
+  'min-h-[42px] w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-zinc-500/70 hover:border-zinc-400 focus:border-bed-top focus:ring-[3px] focus:ring-orange-300/30 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:focus:border-orange-300'
 export const buttonCls =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-orange-300 px-4 py-2 font-semibold text-zinc-950 transition-[background-color,transform] duration-150 hover:bg-accent-hover active:translate-y-px disabled:opacity-40'
 export const secondaryButtonCls =
@@ -66,7 +66,7 @@ export function NumberInput(props: { label: string; value: number; onChange: (n:
   return (
     <div>
       {field}
-      <p id={noteId} className={`mt-1 mb-0 text-[12.5px] ${props.error ? 'text-red-700 dark:text-red-400' : 'text-zinc-500'}`}>{note}</p>
+      <p id={noteId} className={`mt-1 mb-0 text-[12.5px] ${props.error ? 'text-danger' : 'text-zinc-500'}`}>{note}</p>
     </div>
   )
 }

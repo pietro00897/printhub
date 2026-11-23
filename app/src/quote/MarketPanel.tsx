@@ -236,7 +236,7 @@ export function MarketPanel(props: {
         </button>
       </div>
       {!props.online && <p className="text-xs text-zinc-500">Comparação precisa de internet.</p>}
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {median !== null && (
         <p data-testid="market-position" className="text-sm font-medium">
           {POSITION_LABELS[positionVsMarket(props.priceCents, median)]} (mediana {formatBRL(median)})

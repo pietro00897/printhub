@@ -37,7 +37,7 @@ export function LoginScreen({ signIn }: { signIn: (email: string, password: stri
           <Field label="Senha">
             <input type="password" autoComplete="current-password" className={inputCls} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          {error && <p role="alert" className="text-sm text-red-700 dark:text-danger">{error}</p>}
+          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
           <button className={`${buttonCls} w-full`} disabled={busy}>Entrar</button>
         </form>
       </main>

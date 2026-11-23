@@ -77,7 +77,7 @@ export function AiAlertBanner({
         </div>
       )}
       {open && noReply && <p>Impressora sem resposta</p>}
-      {error && <p role="alert" className="text-red-700">{error}</p>}
+      {error && <p role="alert" className="text-danger">{error}</p>}
     </section>
   )
 }
