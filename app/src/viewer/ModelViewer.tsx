@@ -40,7 +40,7 @@ export function ModelViewer({ kind, data, onThumbnail, renderRef }: Props) {
   }, [renderRef, loaded])
   const [sizeOverride, setSizeOverride] = useState<[number, number, number] | null>(null)
 
-  if (!result.model) return <p role="alert" className="p-4 text-red-600">{result.error}</p>
+  if (!result.model) return <p role="alert" className="p-4 text-danger">{result.error}</p>
   const { model } = result
   const size = sizeOverride ?? model.size
 

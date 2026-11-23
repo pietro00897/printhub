@@ -35,7 +35,7 @@ test('texto inválido mostra erro', () => {
   const input = screen.getByRole('textbox')
   expect(input).toHaveAttribute('aria-invalid', 'true')
   const msg = screen.getByText('Não entendi. Use 4h20, 37min ou 1:22.')
-  expect(msg).toHaveClass('text-red-600')
+  expect(msg).toHaveClass('text-danger')
 })
 
 test("item estimado marca a origem na ajuda", () => {
