@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import * as stockService from '../stock/stockService'
@@ -45,9 +45,9 @@ test('sugere o rolo do local do aparelho e desconta gramas x (quantidade + reimp
   render(<DeductDialog projectId="pr1" part={part} onClose={onClose} />)
   expect(await screen.findByText(/30 g/)).toBeInTheDocument()
   const select = screen.getByRole('combobox')
-  await vi.waitFor(() => expect(select).toHaveValue(b.id))
+  await waitFor(() => expect(select).toHaveValue(b.id))
   await userEvent.click(screen.getByRole('button', { name: 'Descontar' }))
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
   expect(await remaining(b.id)).toBe(470)
   expect(await remaining(a.id)).toBe(1000)
   const ev = (await repo.spoolEvents.list()).find((e) => e.kind === 'consume')!
@@ -60,7 +60,7 @@ test('Não descontar e Pular não gravam consumo', async () => {
   render(<DeductDialog projectId="pr1" part={part} onClose={onClose} />)
   await userEvent.selectOptions(await screen.findByRole('combobox'), 'Não descontar')
   await userEvent.click(screen.getByRole('button', { name: 'Descontar' }))
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
   await userEvent.click(screen.getByRole('button', { name: 'Pular' }))
   expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(0)
 })
@@ -77,13 +77,13 @@ test('desabilita os botões enquanto grava e não grava duas vezes', async () =>
   const onClose = vi.fn()
   render(<DeductDialog projectId="pr1" part={part} onClose={onClose} />)
   const button = await screen.findByRole('button', { name: 'Descontar' })
-  await vi.waitFor(() => expect(screen.getByRole('combobox')).not.toHaveValue(''))
+  await waitFor(() => expect(screen.getByRole('combobox')).not.toHaveValue(''))
   await userEvent.click(button)
   expect(button).toBeDisabled()
   expect(screen.getByRole('button', { name: 'Pular' })).toBeDisabled()
   await userEvent.click(button)
   release()
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
+  await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1))
   expect(vi.mocked(stockService.deductForPart)).toHaveBeenCalledTimes(1)
   expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(1)
 })
@@ -92,10 +92,10 @@ test('não desconta se a peça deixou de estar impressa enquanto o diálogo esta
   const [a] = await createSpools({ filamentId: fil, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
   const onClose = vi.fn()
   render(<DeductDialog projectId="pr1" part={part} onClose={onClose} />)
-  await vi.waitFor(() => expect(screen.getByRole('combobox')).toHaveValue(a.id))
+  await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue(a.id))
   await repo.projects.update('pr1', (p) => ({ ...p, parts: p.parts.map((x) => ({ ...x, status: 'todo' as const })) }))
   await userEvent.click(screen.getByRole('button', { name: 'Descontar' }))
-  await vi.waitFor(() => expect(onClose).toHaveBeenCalled())
+  await waitFor(() => expect(onClose).toHaveBeenCalled())
   expect((await repo.spoolEvents.list()).filter((e) => e.kind === 'consume')).toHaveLength(0)
 })
 
@@ -105,5 +105,5 @@ test('ignora o local do aparelho quando ele está arquivado', async () => {
   await setDeviceLocation('seed-location-casa-b')
   await repo.locations.update('seed-location-casa-b', (l) => ({ ...l, archived: true }))
   render(<DeductDialog projectId="pr1" part={part} onClose={vi.fn()} />)
-  await vi.waitFor(() => expect(screen.getByRole('combobox')).toHaveValue(a.id))
+  await waitFor(() => expect(screen.getByRole('combobox')).toHaveValue(a.id))
 })

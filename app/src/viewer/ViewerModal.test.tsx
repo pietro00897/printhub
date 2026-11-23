@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FileRef } from '../domain/types'
 import { ViewerModal } from './ViewerModal'
@@ -86,7 +86,7 @@ describe('ViewerModal', () => {
     render(<ViewerModal file={file('stl')} data={data} onClose={() => {}} onCapture={onCapture} colorHex="#12ab34" />)
     await screen.findByText('modelo-stl')
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta imagem' }))
-    await vi.waitFor(() => expect(onCapture).toHaveBeenCalledWith('data:image/jpeg;base64,RENDER'))
+    await waitFor(() => expect(onCapture).toHaveBeenCalledWith('data:image/jpeg;base64,RENDER'))
     expect(renderer).toHaveBeenCalledWith('#12ab34')
     mv.renderer = null
   })
