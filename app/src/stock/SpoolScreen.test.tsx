@@ -1,7 +1,7 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
 import { ensureSeeds } from '../db/seeds'
@@ -61,22 +61,22 @@ test('edita código e notas', async () => {
   await userEvent.type(code, 'R-042')
   await userEvent.type(screen.getByLabelText('Notas'), 'prateleira 2')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.code).toBe('R-042'))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.code).toBe('R-042'))
   expect((await repo.spools.get(spoolId))?.notes).toBe('prateleira 2')
 })
 
 test('marcar vazio e reativar', async () => {
   renderAt(spoolId)
   await userEvent.click(await screen.findByRole('button', { name: 'Marcar vazio' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('empty'))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('empty'))
   await userEvent.click(await screen.findByRole('button', { name: 'Reativar' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('active'))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('active'))
 })
 
 test('arquivar muda o status', async () => {
   renderAt(spoolId)
   await userEvent.click(await screen.findByRole('button', { name: 'Arquivar' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('archived'))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.status).toBe('archived'))
 })
 
 test('excluir pede confirmação, apaga e volta ao estoque', async () => {
@@ -94,10 +94,10 @@ test('salvar o form só com notas editadas não desfaz a tara mudada por uma pes
   renderAt(spoolId)
   const notes = await screen.findByLabelText('Notas')
   await weighSpool(spoolId, 900, { tareG: 250, now: T(5) })
-  await vi.waitFor(() => expect(screen.getByLabelText('Tara (g)')).toHaveValue('250'))
+  await waitFor(() => expect(screen.getByLabelText('Tara (g)')).toHaveValue('250'))
   await userEvent.type(notes, 'prateleira')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.notes).toBe('prateleira'))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.notes).toBe('prateleira'))
   expect((await repo.spools.get(spoolId))?.tareG).toBe(250)
 })
 
@@ -108,7 +108,7 @@ test('mudar o peso inicial sem pesagem acompanha o evento de cadastro', async ()
   await userEvent.clear(net)
   await userEvent.type(net, '800')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.initialNetG).toBe(800))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.initialNetG).toBe(800))
   const create = (await repo.spoolEvents.list()).find((e) => e.kind === 'create')
   expect(create?.netG).toBe(800)
 })
@@ -120,7 +120,7 @@ test('mudar o peso inicial depois de uma pesagem só muda o campo', async () => 
   await userEvent.clear(net)
   await userEvent.type(net, '800')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar' }))
-  await vi.waitFor(async () => expect((await repo.spools.get(spoolId))?.initialNetG).toBe(800))
+  await waitFor(async () => expect((await repo.spools.get(spoolId))?.initialNetG).toBe(800))
   expect((await repo.spoolEvents.list()).find((e) => e.kind === 'create')?.netG).toBe(1000)
 })
 

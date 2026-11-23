@@ -107,11 +107,11 @@ test('alerta aberto: cartão com borda vermelha e selo Possível falha', async (
   m.statuses = new Map([['p1', status({})], ['p2', status({ printerId: 'p2' })]])
   m.open = [{ id: 'al', printerId: 'p1' }]
   renderScreen()
-  await screen.findByText('Neptune')
+  await waitFor(() => expect(screen.getAllByTestId('printer-card')).toHaveLength(2))
   const cards = screen.getAllByTestId('printer-card')
   const neptune = cards.find((c) => c.textContent?.includes('Neptune'))!
   const ender = cards.find((c) => c.textContent?.includes('Ender'))!
-  expect(within(neptune).getByText('Possível falha')).toBeInTheDocument()
+  await waitFor(() => expect(within(neptune).getByText('Possível falha')).toBeInTheDocument())
   expect(neptune.className).toContain('border-red-500')
   expect(within(ender).queryByText('Possível falha')).not.toBeInTheDocument()
 })
