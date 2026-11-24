@@ -129,3 +129,12 @@ Os alertas autorizam no máximo duas horas, contadas conservadoramente desde a c
 Blocos parciais, como `ai: { autoPauseMin: 5 }`, aparecem como só avisar e são salvos sem conceder permissão. Uma escolha deliberada de prazo positivo com IA ligada gera configuração completa; blocos completos válidos continuam funcionando. Não há migração nem concessão implícita a partir de valores visuais.
 
 Continuam os limites de propagação e a impossibilidade de recolher comando entregue ao driver. Sem ID universal do firmware, reinício do mesmo arquivo inteiramente entre observações e sem mudança perceptível continua indistinguível. A correção não modifica a fila manual, parâmetros físicos, firmware ou o detector ONNX. Atualize aplicativo e agentes somente numa implantação futura autorizada; nenhuma validação em mock certifica hardware real.
+
+## Catálogo de fatiados (`watchFolders`)
+
+O agente vigia as pastas onde os fatiadores deixam o arquivo fatiado, copia o arquivo na hora (o Flash Studio apaga e sobrescreve a cada envio), lê gramas, tempo e filamentos com o mesmo leitor do app e registra tudo no catálogo da nuvem (tabela `sliced_files`, bucket privado `sliced-files`). O mesmo conteúdo (SHA-256) nunca entra duas vezes.
+
+- **Copias locais:** `fatiados/` ao lado do `agent.json` (índice e pendentes em `fatiados/index.json`). Sem login ou sem nuvem, a cópia fica guardada e o envio é refeito na varredura seguinte (a cada 30 s). Cópias já enviadas há mais de 30 dias são apagadas.
+- **Padrão no Windows** (quando o campo não existe no `agent.json`): `%TEMP%\orca-flashforge\slice` (Flash Studio, `.3mf`, com o log em `%APPDATA%\Orca-Flashforge\log` para o nome do projeto e os slots do IFS) e `%TEMP%\orcaslicer_model` (OrcaSlicer, recursivo, `.gcode`). Fora do Windows o padrão é nenhuma pasta. `"watchFolders": []` desliga (use no Pi).
+- **Campos de cada pasta:** `path` (aceita `%VAR%`; variável inexistente deixa a pasta indisponível, com aviso no log), `source` (`flash-studio`, `orcaslicer` ou `folder`, padrão `folder`), `recursive` (padrão `false`), `extensions` (minúsculas, com ponto; padrão `[".3mf", ".gcode", ".gx"]`) e `logDir` (só `flash-studio`; padrão `null`).
+- O log do Flash Studio não é uma API: a leitura dele é melhor esforço, e o arquivo entra no catálogo mesmo que o log não seja entendido.

@@ -21,6 +21,7 @@ import { createStartup } from './startup'
 import { promptCredentials, type Credentials } from './prompt'
 import { createSessionStorage } from './session'
 import { createDetectDeps, detectCapabilities, type Detected } from './slicer/detect'
+import { createSlicedWatcher, type SlicedWatcher } from './slicer/watch'
 
 export interface CliArgs {
   headless: boolean
@@ -406,11 +407,25 @@ async function main(): Promise<void> {
   })
   if (!started) process.exit(args.login ? 0 : 1)
 
+  // Catálogo de fatiados: vigia as pastas dos fatiadores. Falha aqui nunca derruba o agente.
+  let sliced: SlicedWatcher | null = null
+  if (config.watchFolders.length > 0) {
+    try {
+      sliced = createSlicedWatcher({ folders: config.watchFolders, copyDir: join(baseDir, 'fatiados'), cloud, log })
+      sliced.start()
+    } catch (e) {
+      sliced = null
+      log.warn(`Não consegui iniciar o vigia de fatiados: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
   let tray: Tray | null = null
   const shutdown = (): void => {
     log.info('Encerrando o agente.')
     instance?.release()
     void (tray?.close() ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => sliced?.stop())
       .catch(() => {})
       .then(() => started.printers?.stop())
       .then(() => started.loop.stop())
