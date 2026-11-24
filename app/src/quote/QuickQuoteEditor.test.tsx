@@ -205,3 +205,11 @@ test('título de orçamento com vários itens e sem descrição resume os itens'
   render(<QuickQuoteEditor ctx={ctx} initial={quote} />)
   expect(screen.getByText('Pé e mais 1 item')).toBeInTheDocument()
 })
+
+// Proteção contra a regressão da rolagem lateral a 360 px (VZ6): o jsdom não mede layout.
+test('lista de itens usa coluna única com minmax(0,1fr) para não estourar a largura', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  const list = screen.getAllByRole('heading', { level: 3 })[0].closest('section')!.parentElement!
+  expect(list).toHaveClass('grid', 'grid-cols-1')
+})

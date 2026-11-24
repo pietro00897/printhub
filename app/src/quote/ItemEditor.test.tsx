@@ -56,3 +56,41 @@ test('item sem estimated não mostra o selo', () => {
   render(<ItemEditor item={{ ...emptyItem(ctx), name: 'Vaso' }} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} />)
   expect(screen.queryByText('estimado')).toBeNull()
 })
+
+// Proteção contra a regressão da rolagem lateral a 360 px (VZ6): o jsdom não mede
+// layout, então conferimos as classes que mantêm o cabeçalho e a lista contidos.
+test('cabeçalho do item: layout B abaixo de 768 px sem estourar a largura', () => {
+  const item = { ...emptyItem(ctx), name: 'Nome muito longo '.repeat(8) }
+  render(
+    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={() => {}} onFiles={() => {}} />,
+  )
+  const h3 = screen.getByRole('heading', { level: 3 })
+  const header = h3.parentElement!
+  const actions = header.lastElementChild!
+  const label = actions.querySelector('label')!
+  const remove = screen.getByRole('button', { name: /^Remover / })
+  expect(h3).toHaveClass('min-w-0', 'truncate')
+  expect(header).toHaveClass('max-md:grid', 'max-md:grid-cols-[minmax(0,1fr)_auto]')
+  expect(actions).toHaveClass('max-md:contents')
+  expect(label).toHaveClass('max-md:col-span-2', 'max-md:row-start-2', 'max-md:justify-self-start')
+  expect(remove).toHaveClass('max-md:size-11', 'max-md:row-start-1', 'max-md:col-start-2')
+  expect(header.closest('section')).toHaveClass('min-w-0')
+  // ordem do DOM: nome, link, remover
+  expect(h3.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(label.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test('cabeçalho do item: sem link ou sem remover continua íntegro', () => {
+  const item = { ...emptyItem(ctx), name: 'Vaso' }
+  const { unmount } = render(
+    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={() => {}} />,
+  )
+  expect(screen.getByRole('button', { name: 'Remover Vaso' })).toHaveClass('max-md:col-start-2')
+  expect(screen.queryByText('Preencher com arquivo fatiado')).toBeNull()
+  unmount()
+  render(
+    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} onFiles={() => {}} />,
+  )
+  expect(screen.getByText('Preencher com arquivo fatiado').closest('label')).toHaveClass('max-md:row-start-2')
+  expect(screen.queryByRole('button', { name: /^Remover / })).toBeNull()
+})
