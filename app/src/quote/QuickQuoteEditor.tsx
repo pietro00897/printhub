@@ -455,7 +455,7 @@ export function QuickQuoteEditor({
           </section>
 
           {multi ? (
-            <div ref={listRef} className="mt-5 grid gap-4">
+            <div ref={listRef} className="mt-5 grid grid-cols-1 gap-4">
               {form.items.map((it, i) => (
                 <ItemEditor
                   key={it.id}
