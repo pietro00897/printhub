@@ -1,6 +1,7 @@
 import type { Cloud, PrintHistoryRow } from '../cloud'
 import type { Logger } from '../log'
 import type { PrinterDriver } from './driver'
+import type { FinishedJob } from './types'
 
 export type HistoryResult = 'completed' | 'cancelled' | 'error'
 
@@ -15,6 +16,8 @@ export interface HistoryRecord {
   fileName: string | null
   startedAt: Date
   result: HistoryResult
+  /** Último progresso visto imprimindo (0 a 1). */
+  progress?: number
   /** Motivo extra (só vai para o log; a tabela não tem coluna de mensagem). */
   message?: string
 }
@@ -31,7 +34,7 @@ export interface History {
 
 export interface HistoryDeps {
   cloud: Pick<Cloud, 'insertHistory'>
-  drivers: ReadonlyMap<string, Pick<PrinterDriver, 'fileGrams'>>
+  drivers: ReadonlyMap<string, Pick<PrinterDriver, 'fileGrams' | 'finishedJob'>>
   log: Pick<Logger, 'info' | 'warn' | 'error'>
   now?: () => Date
   /** Espera entre as tentativas (substituível nos testes). */
@@ -119,23 +122,46 @@ export function createHistory(deps: HistoryDeps): History {
         const recent = rec.startedAt.getTime() - mine.at <= RECENT_MS && rec.startedAt.getTime() >= mine.at - RECENT_MS
         if (sameName || recent) match = mine
       }
-      let grams: Array<{ tool: number; grams: number }> | null = null
+      const driver = deps.drivers.get(rec.printerId)
+      let fileGrams: Array<{ tool: number; grams: number }> | null = null
       try {
-        const driver = deps.drivers.get(rec.printerId)
-        grams = driver && rec.fileName ? await driver.fileGrams(rec.fileName) : null
-        if (grams && grams.length === 0) grams = null
+        fileGrams = driver && rec.fileName ? await driver.fileGrams(rec.fileName) : null
+        if (fileGrams && fileGrams.length === 0) fileGrams = null
       } catch (e) {
         deps.log.warn(`Não consegui ler as gramas de ${fileName}: ${errMsg(e)}`)
+      }
+      let job: FinishedJob | null = null
+      if (driver?.finishedJob) {
+        try {
+          job = await driver.finishedJob(rec.fileName)
+        } catch (e) {
+          deps.log.warn(`Não consegui ler o histórico da impressora para ${fileName}: ${errMsg(e)}`)
+        }
+      }
+      const result = job?.result ?? rec.result
+      let grams = fileGrams
+      let progress: number | null = null
+      // só o driver com histórico próprio (Moonraker) tem fim confiável para gravar o progresso e as gramas gastas
+      if (driver?.finishedJob && result !== 'completed') {
+        progress = job?.progress ?? rec.progress ?? null
+        grams =
+          job?.usedGrams && job.usedGrams.length > 0
+            ? job.usedGrams
+            : progress !== null && fileGrams
+              ? fileGrams.map((g) => ({ tool: g.tool, grams: Math.round(g.grams * progress! * 10) / 10 }))
+              : null
       }
       const row: PrintHistoryRow = {
         printer_id: rec.printerId,
         file_name: fileName,
         started_at: rec.startedAt.toISOString(),
         finished_at: now().toISOString(),
-        result: rec.result,
+        result,
         grams,
         project_id: match?.projectId ?? null,
         part_id: match?.partId ?? null,
+        external_id: job?.externalId ?? null,
+        progress,
       }
       if (queue.length > 0) await flush()
       if (await insertWithRetry(row)) {

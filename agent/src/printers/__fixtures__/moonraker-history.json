@@ -1,0 +1,46 @@
+{
+  "result": {
+    "count": 3,
+    "jobs": [
+      {
+        "job_id": "000123",
+        "user": "_TRUSTED_USER_",
+        "filename": "torre.gcode",
+        "status": "in_progress",
+        "start_time": 1793000000.5,
+        "end_time": null,
+        "print_duration": 120.2,
+        "total_duration": 130.4,
+        "filament_used": 120.0,
+        "metadata": { "filament_total": 8040.2, "filament_weight_total": 24.0 },
+        "auxiliary_data": []
+      },
+      {
+        "job_id": "000122",
+        "user": "_TRUSTED_USER_",
+        "filename": "cubo.gcode",
+        "status": "cancelled",
+        "start_time": 1792990000.1,
+        "end_time": 1792992000.9,
+        "print_duration": 1850.3,
+        "total_duration": 2000.8,
+        "filament_used": 3456.7,
+        "metadata": { "filament_total": 8040.2, "filament_weight_total": 24.0, "filament_weights": [24.0] },
+        "auxiliary_data": []
+      },
+      {
+        "job_id": "000121",
+        "user": "_TRUSTED_USER_",
+        "filename": "vaso.gcode",
+        "status": "completed",
+        "start_time": 1792900000.0,
+        "end_time": 1792910000.0,
+        "print_duration": 9800.0,
+        "total_duration": 10000.0,
+        "filament_used": 5100.4,
+        "metadata": { "filament_total": 5100.4, "filament_weight_total": 15.5 },
+        "auxiliary_data": []
+      }
+    ]
+  }
+}

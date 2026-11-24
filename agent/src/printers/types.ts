@@ -30,4 +30,16 @@ export interface FilamentGrams {
   grams: number
 }
 
+/** Fim de uma impressão lido do histórico da própria impressora (hoje só o Moonraker). */
+export interface FinishedJob {
+  /** Id do trabalho na impressora (Moonraker `job_id`): chave única do histórico. */
+  externalId: string
+  result: 'completed' | 'cancelled' | 'error'
+  fileName: string
+  /** Gramas por ferramenta: gastas de verdade (cancelada/interrompida) ou do arquivo (concluída); null sem dados. */
+  usedGrams: FilamentGrams[] | null
+  /** Quanto foi impresso, 0 a 1; null sem dados. */
+  progress: number | null
+}
+
 export type FetchFn = typeof fetch
