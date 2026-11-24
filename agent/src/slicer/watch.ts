@@ -92,6 +92,8 @@ export interface WatcherDeps {
   retentionDays?: number
   /** Quantas vezes insistir num arquivo que ainda está crescendo, ao reagir a um evento. */
   maxSettleTries?: number
+  /** Tamanho máximo aceito pelo catálogo (padrão: 50 MB). */
+  maxBytes?: number
 }
 
 export interface SlicedWatcher {
@@ -103,6 +105,8 @@ export interface SlicedWatcher {
   idle(): Promise<void>
 }
 
+/** Limite do bucket `sliced-files` (50 MB). */
+export const MAX_SLICED_BYTES = 52428800
 const DAY_MS = 24 * 60 * 60 * 1000
 const PARTIAL_SUFFIXES = ['.tmp', '.part', '.download', '.crdownload', '.partial', '~']
 const MAX_DEPTH = 6
@@ -168,6 +172,7 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
   const scanIntervalMs = deps.scanIntervalMs ?? 30_000
   const retentionMs = (deps.retentionDays ?? 30) * DAY_MS
   const maxSettleTries = deps.maxSettleTries ?? 40
+  const maxBytes = deps.maxBytes ?? MAX_SLICED_BYTES
   const { log, cloud, copyDir } = deps
   const indexPath = join(copyDir, 'index.json')
 
@@ -231,6 +236,7 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
     if (!resolveState(s)) return false
     const dir = s.dir as string
     const st = await fs.stat(dir)
+    if (stopped) return false
     if (!st || !st.isDirectory) {
       if (s.handle) {
         s.handle.close()
@@ -371,6 +377,12 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
       await fs.rm(tmp).catch(() => {})
       return 'gone'
     }
+    const copied = await fs.stat(tmp)
+    if (copied && copied.size > maxBytes) {
+      await fs.rm(tmp).catch(() => {})
+      log.warn(`${name} tem ${fmt(copied.size / 1048576, 1)} MB, acima do limite de ${fmt(maxBytes / 1048576, 0)} MB do catálogo; não vou enviar`)
+      return 'ignored'
+    }
     const ext = extname(name).toLowerCase()
     let buf: Buffer
     let sha: string
@@ -487,6 +499,13 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
     for (const entry of Object.values(idx)) {
       if (stopped) return
       if (entry.sentAt !== null) continue
+      if (entry.row.size_bytes > maxBytes) {
+        log.warn(`${entry.row.file_name} tem ${fmt(entry.row.size_bytes / 1048576, 1)} MB, acima do limite de ${fmt(maxBytes / 1048576, 0)} MB do catálogo; não vou enviar`)
+        await fs.rm(join(copyDir, `${entry.sha256}${entry.ext}`)).catch(() => {})
+        delete idx[entry.sha256]
+        await saveIndex()
+        continue
+      }
       const present = await fs.stat(join(copyDir, `${entry.sha256}${entry.ext}`))
       if (!present) {
         log.warn(`A cópia local de ${entry.row.file_name} sumiu antes do envio. Descartando o pendente.`)
