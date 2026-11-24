@@ -52,6 +52,10 @@ describe('matchFilament', () => {
     expect(matchFilament({ type: 'PLA', colorHex: '#F8F8F8' }, ctx.filaments)?.id).toBe('white')
     expect(matchFilament({ type: 'petg', colorHex: '#000000' }, ctx.filaments)?.id).toBe('petg-red')
   })
+  test('PLA+ casa PLA Plus', () => {
+    const plus: Filament = { ...white, id: 'plus', type: 'PLA Plus' }
+    expect(matchFilament({ type: 'PLA+', colorHex: '#FFFFFF' }, [petgRed, plus])?.id).toBe('plus')
+  })
   test('tipo desconhecido cai para todos os filamentos', () => {
     expect(matchFilament({ type: 'ABS', colorHex: '#FFFFFF' }, ctx.filaments)?.id).toBe('white')
   })
