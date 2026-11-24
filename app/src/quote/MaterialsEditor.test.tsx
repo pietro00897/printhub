@@ -41,3 +41,17 @@ test('filamento com rolos, mas nenhum ativo, mostra 0 g e que não dá para a pe
   expect(await screen.findByText(/0 g no estoque/)).toBeInTheDocument()
   expect(screen.getByText(/não dá para esta peça/)).toBeInTheDocument()
 })
+
+test('abaixo de 768 px o filamento ocupa a linha inteira e Gramas + X vão embaixo', () => {
+  render(
+    <MaterialsEditor
+      materials={[{ filamentId: fil, grams: 50 }, { filamentId: fil, grams: 20 }]}
+      filaments={SEED_FILAMENTS}
+      onChange={noop}
+    />,
+  )
+  const select = screen.getByLabelText('Filamento 1')
+  expect(select.closest('div.grid')).toHaveClass('max-md:grid-cols-[minmax(0,1fr)_2.75rem]')
+  expect(select.closest('[class~="max-md:col-span-2"]')).not.toBeNull()
+  expect(screen.getByRole('button', { name: 'Remover filamento 1' })).toHaveClass('max-md:size-11')
+})
