@@ -1,4 +1,4 @@
-import type { Axis, Capability, FilamentGrams, PrintOptions, PrinterStatus } from './types'
+import type { Axis, Capability, FilamentGrams, FinishedJob, PrintOptions, PrinterStatus } from './types'
 
 export interface PrinterDriver {
   readonly capabilities: readonly Capability[]
@@ -18,4 +18,6 @@ export interface PrinterDriver {
   cameraStreamUrl(): string | null
   /** Gramas por ferramenta de um arquivo já na impressora, quando disponível. */
   fileGrams(fileName: string): Promise<FilamentGrams[] | null>
+  /** Opcional: o último trabalho do arquivo no histórico da impressora. null se não há, se ainda imprime ou se falhou. */
+  finishedJob?(fileName: string | null): Promise<FinishedJob | null>
 }
