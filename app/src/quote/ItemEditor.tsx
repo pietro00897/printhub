@@ -152,7 +152,7 @@ export function ItemEditor({
         {printer}
         {time}
         {quantity}
-        <NumberInput label="Mão de obra (h por unidade)" value={item.laborHours} onChange={(laborHours) => onChange({ laborHours })} />
+        <NumberInput label="Mão de obra (h/un)" ariaLabel="Mão de obra, em horas por unidade" value={item.laborHours} onChange={(laborHours) => onChange({ laborHours })} />
       </div>
 
       <div className="mt-4">

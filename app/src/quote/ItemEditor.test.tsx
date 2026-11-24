@@ -94,3 +94,13 @@ test('cabeçalho do item: sem link ou sem remover continua íntegro', () => {
   expect(screen.getByText('Preencher com arquivo fatiado').closest('label')).toHaveClass('max-md:row-start-2')
   expect(screen.queryByRole('button', { name: /^Remover / })).toBeNull()
 })
+
+test('Mão de obra mostra "h/un" e o leitor de tela ouve "em horas por unidade"', () => {
+  render(
+    <ItemEditor item={{ ...emptyItem(ctx), name: 'Vaso' }} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} />,
+  )
+  expect(screen.getByText('Mão de obra (h/un)')).toBeInTheDocument()
+  const input = screen.getByRole('textbox', { name: 'Mão de obra, em horas por unidade' })
+  expect(input).not.toHaveAttribute('aria-describedby')
+  expect(screen.queryByText('Por unidade.')).toBeNull()
+})
