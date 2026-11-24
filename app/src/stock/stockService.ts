@@ -13,7 +13,7 @@ export interface NewSpoolInput {
   quantity?: number
 }
 
-function blankEvent(spoolId: string, kind: SpoolEventKind, now: Date, extra: Partial<SpoolEvent>): SpoolEvent {
+export function blankEvent(spoolId: string, kind: SpoolEventKind, now: Date, extra: Partial<SpoolEvent>): SpoolEvent {
   // `at` nunca passa do relógio de quem grava (um `at` no futuro dominaria a ordenação dos outros aparelhos)
   const at = new Date(Math.min(now.getTime(), Date.now()))
   return {
