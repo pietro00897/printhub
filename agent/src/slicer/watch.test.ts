@@ -341,6 +341,36 @@ describe('vigia de fatiados', () => {
     })
   })
 
+  it('arquivo acima do limite do bucket: não envia e avisa uma vez só', async () => {
+    const slice = join(root, 'slice')
+    await put(slice, '9004.3mf', make3mf(5))
+    const w = build([flashFolder(slice)], { maxBytes: 100 })
+    await w.scan()
+    await w.scan()
+    expect(cloud.uploadSliced).not.toHaveBeenCalled()
+    expect(log.warn.mock.calls.filter((c) => String(c[0]).includes('acima do limite'))).toHaveLength(1)
+    expect((await readdir(copyDir)).filter((n) => n.endsWith('.3mf') || n.startsWith('.copiando'))).toEqual([])
+  })
+
+  it('stop durante a checagem da pasta não abre o vigia', async () => {
+    const slice = join(root, 'slice')
+    await mkdir(slice, { recursive: true })
+    const watch = vi.fn(() => ({ close() {} }))
+    let w: ReturnType<typeof build>
+    const fs: WatchFs = {
+      ...defaultWatchFs,
+      watch,
+      stat: async (p) => {
+        const r = await defaultWatchFs.stat(p)
+        void w.stop()
+        return r
+      },
+    }
+    w = build([flashFolder(slice)], { fs })
+    await w.scan()
+    expect(watch).not.toHaveBeenCalled()
+  })
+
   describe('nuvem', () => {
     it('conflito de (dono, sha256) é "já catalogado", não erro nem reenvio', async () => {
       const slice = join(root, 'slice')
