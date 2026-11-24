@@ -107,12 +107,12 @@ export function ItemEditor({
   const subtotalCents = breakdown?.subtotalCents ?? unitCents * item.quantity
 
   return (
-    <section aria-labelledby={titleId} data-item-id={item.id} className="rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
-      <div className="mb-3.5 flex items-start justify-between gap-3">
+    <section aria-labelledby={titleId} data-item-id={item.id} className="min-w-0 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
+      <div className="mb-3.5 flex items-start justify-between gap-3 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-0">
         <h3 id={titleId} className="min-w-0 truncate text-[15px] [font-stretch:106%] [font-weight:650]">{name}</h3>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3 max-md:contents">
           {onFiles && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded min-h-11 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
+            <label className="inline-flex cursor-pointer max-md:col-span-2 max-md:row-start-2 max-md:justify-self-start items-center gap-1.5 rounded min-h-11 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
               <UploadIcon size={16} stroke={2} />
               Preencher com arquivo fatiado
               <input
@@ -134,7 +134,7 @@ export function ItemEditor({
             <button
               type="button"
               aria-label={`Remover ${name}`}
-              className="grid size-9 place-items-center rounded-lg border border-zinc-300 text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-900 disabled:opacity-40 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
+              className="grid size-9 place-items-center max-md:col-start-2 max-md:row-start-1 max-md:size-11 rounded-lg border border-zinc-300 text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-900 disabled:opacity-40 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
               disabled={frozen}
               onClick={onRemove}
             >
