@@ -35,7 +35,7 @@ export function TextInput(props: { id?: string; label: string; value: string; on
 
 const toNumber = (text: string) => Number(text.replace(',', '.'))
 
-export function NumberInput(props: { label: string; value: number; onChange: (n: number) => void; highlight?: boolean; id?: string; help?: string; error?: string }) {
+export function NumberInput(props: { label: string; value: number; onChange: (n: number) => void; highlight?: boolean; id?: string; help?: string; error?: string; ariaLabel?: string }) {
   const [text, setText] = useState(String(props.value))
   const [seen, setSeen] = useState(props.value)
   const noteId = useId()
@@ -52,6 +52,7 @@ export function NumberInput(props: { label: string; value: number; onChange: (n:
         className={inputCls}
         inputMode="decimal"
         value={text}
+        aria-label={props.ariaLabel}
         aria-invalid={props.error ? true : undefined}
         aria-describedby={note ? noteId : undefined}
         onChange={(e) => {

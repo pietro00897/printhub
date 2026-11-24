@@ -51,29 +51,31 @@ export function MaterialsEditor(props: {
           const filament = props.filaments.find((f) => f.id === m.filamentId)
           return (
             <div key={i}>
-              <div className="grid grid-cols-[minmax(0,1fr)_7rem_2.25rem] items-end gap-2.5">
-                <Field label={`Filamento ${i + 1}`}>
-                  <span className="relative block">
-                    <i
-                      aria-hidden="true"
-                      className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/.25)] transition-colors duration-200"
-                      style={{ backgroundColor: filament?.colorHex ?? 'transparent' }}
-                    />
-                    <select className={`${inputCls} pl-[38px]`} value={m.filamentId} onChange={(e) => set(i, { filamentId: e.target.value })}>
-                      {props.filaments
-                        .filter((f) => !f.archived || f.id === m.filamentId)
-                        .map((f) => (
-                          <option key={f.id} value={f.id}>{filamentLabel(f)}{f.archived ? ' (arquivado)' : ''}</option>
-                        ))}
-                    </select>
-                  </span>
-                </Field>
+              <div className="grid grid-cols-[minmax(0,1fr)_7rem_2.25rem] max-md:grid-cols-[minmax(0,1fr)_2.75rem] items-end gap-2.5">
+                <div className="max-md:col-span-2">
+                  <Field label={`Filamento ${i + 1}`}>
+                    <span className="relative block">
+                      <i
+                        aria-hidden="true"
+                        className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/.25)] transition-colors duration-200"
+                        style={{ backgroundColor: filament?.colorHex ?? 'transparent' }}
+                      />
+                      <select className={`${inputCls} pl-[38px]`} value={m.filamentId} onChange={(e) => set(i, { filamentId: e.target.value })}>
+                        {props.filaments
+                          .filter((f) => !f.archived || f.id === m.filamentId)
+                          .map((f) => (
+                            <option key={f.id} value={f.id}>{filamentLabel(f)}{f.archived ? ' (arquivado)' : ''}</option>
+                          ))}
+                      </select>
+                    </span>
+                  </Field>
+                </div>
                 <NumberInput label={`Gramas ${i + 1}`} value={m.grams} onChange={(grams) => set(i, { grams })} />
                 {props.materials.length > 1 ? (
                   <button
                     type="button"
                     aria-label={`Remover filamento ${i + 1}`}
-                    className="grid h-[42px] w-9 place-items-center rounded-lg border border-zinc-300 text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
+                    className="grid h-[42px] w-9 max-md:size-11 place-items-center rounded-lg border border-zinc-300 text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
                     onClick={() => props.onChange(props.materials.filter((_, j) => j !== i))}
                   >
                     <CloseIcon size={16} stroke={2} />
