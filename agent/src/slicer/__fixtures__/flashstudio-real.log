@@ -1,0 +1,5 @@
+[info]	2026-11-22 17:54:55.570558[Thread 0x000063e8]:Slic3r::GUI::Plater::priv::reset10293 call set_project_filename: empty
+[info]	2026-11-22 17:55:02.965089[Thread 0x000063e8]:Slic3r::GUI::Plater::load_project15027 call set_project_filename: C:\Users\Fulano\Downloads\bia_ajustado_PLA_otimizado.3mf
+[info]	2026-11-22 17:55:18.081778[Thread 0x000063e8]:SendToPrinterDialog::onSendClicked total_machines=1, useMatlStation=1, mappings=[{toolId=0, slotId=2, materialName=PLA, slotMaterialColor=#161616}{toolId=1, slotId=3, materialName=PLA, slotMaterialColor=#BCBCBC}]
+[info]	2026-11-22 17:55:18.081778[Thread 0x000063e8]:begin send_to_printer: plate_idx 0, gcodeDstName: bia_ajustado_PLA_otimizado.3mf, printNow: true, levelingBeforePrint: true, flowCalibration: false, firstLayerInspection: false, timeLapseVideo: false, useMatlStationtrue, materialMappings size2
+[info]	2026-11-22 17:55:18.108548[Thread 0x000063e8]:export_temp_file: slice_path: C:\Users\FULANO~1\AppData\Local\Temp\orca-flashforge\slice\9004.3mf, thumb_path: C:\Users\FULANO~1\AppData\Local\Temp\orca-flashforge\slice\9004.png

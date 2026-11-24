@@ -161,4 +161,40 @@ describe('loadConfig', () => {
     await expect(loadConfig('a.json', fsWith({ ...base, ai: { modelSha256: 'xyz' } }))).rejects.toThrow('ai.modelSha256')
     await expect(loadConfig('a.json', fsWith({ ...base, ai: 3 }))).rejects.toThrow('"ai"')
   })
+
+  describe('watchFolders', () => {
+    it('padrões no Windows: Flash Studio e OrcaSlicer', async () => {
+      const cfg = await loadConfig('agent.json', fsWith(base), 'win32')
+      expect(cfg.watchFolders).toEqual([
+        { path: String.raw`%TEMP%\orca-flashforge\slice`, source: 'flash-studio', recursive: false, extensions: ['.3mf'], logDir: String.raw`%APPDATA%\Orca-Flashforge\log` },
+        { path: String.raw`%TEMP%\orcaslicer_model`, source: 'orcaslicer', recursive: true, extensions: ['.gcode'], logDir: null },
+      ])
+    })
+
+    it('fora do Windows a lista padrão é vazia', async () => {
+      expect((await loadConfig('agent.json', fsWith(base), 'linux')).watchFolders).toEqual([])
+    })
+
+    it('lista vazia explícita desliga o vigia', async () => {
+      expect((await loadConfig('agent.json', fsWith({ ...base, watchFolders: [] }), 'win32')).watchFolders).toEqual([])
+    })
+
+    it('aplica os padrões de cada campo e normaliza as extensões', async () => {
+      const cfg = await loadConfig('agent.json', fsWith({ ...base, watchFolders: [{ path: 'C:/Downloads' }, { path: 'x', extensions: ['.GCODE'] }] }), 'win32')
+      expect(cfg.watchFolders[0]).toEqual({ path: 'C:/Downloads', source: 'folder', recursive: false, extensions: ['.3mf', '.gcode', '.gx'], logDir: null })
+      expect(cfg.watchFolders[1].extensions).toEqual(['.gcode'])
+    })
+
+    it('rejeita valores inválidos', async () => {
+      const bad = (w: unknown) => loadConfig('a.json', fsWith({ ...base, watchFolders: w }), 'win32')
+      await expect(bad('x')).rejects.toThrow('"watchFolders"')
+      await expect(bad([3])).rejects.toThrow('watchFolders[0]')
+      await expect(bad([{}])).rejects.toThrow('watchFolders[0].path')
+      await expect(bad([{ path: 'x', source: 'cura' }])).rejects.toThrow('watchFolders[0].source')
+      await expect(bad([{ path: 'x', recursive: 'sim' }])).rejects.toThrow('watchFolders[0].recursive')
+      await expect(bad([{ path: 'x', extensions: [] }])).rejects.toThrow('watchFolders[0].extensions')
+      await expect(bad([{ path: 'x', extensions: ['3mf'] }])).rejects.toThrow('watchFolders[0].extensions[0]')
+      await expect(bad([{ path: 'x', logDir: 'y' }])).rejects.toThrow('watchFolders[0].logDir')
+    })
+  })
 })

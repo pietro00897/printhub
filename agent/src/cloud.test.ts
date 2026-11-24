@@ -13,6 +13,7 @@ const config: AgentConfig = {
   market: { amazon: true, shopee: true, browser: 'chromium' },
   printers: [],
   ai: { enabled: true, intervalS: 15, modelPath: null, modelUrl: 'u', modelSha256: 'h', threads: 2 },
+  watchFolders: [],
 }
 const storage: SessionStorage = { getItem: async () => null, setItem: async () => {}, removeItem: async () => {} }
 const NOW = new Date('2026-10-14T12:00:00Z')
@@ -255,6 +256,24 @@ describe('createCloud', () => {
     expect(await cloud.uploadSnapshot('p1', Buffer.from('x'))).toBe('user-1/p1/latest.jpg')
     expect(fake.calls[0].target).toBe('storage:cams')
     expect(op(fake.calls[0], 'upload')).toEqual(['user-1/p1/latest.jpg', expect.anything(), { contentType: 'image/jpeg', upsert: true }])
+  })
+
+  it('uploadSliced grava <uid>/<nome> no bucket sliced-files com upsert', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    expect(await cloud.uploadSliced('abc.3mf', Buffer.from('x'), 'application/octet-stream')).toBe('user-1/abc.3mf')
+    expect(fake.calls[0].target).toBe('storage:sliced-files')
+    expect(op(fake.calls[0], 'upload')).toEqual(['user-1/abc.3mf', expect.anything(), { contentType: 'application/octet-stream', upsert: true }])
+  })
+
+  it('insertSlicedFile grava com o agent_id e trata conflito de sha256 como já catalogado', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    expect(await cloud.insertSlicedFile({ sha256: 'a', file_name: 'x.3mf' } as never)).toBe(true)
+    expect(fake.calls[0].target).toBe('from:sliced_files')
+    expect(op(fake.calls[0], 'insert')).toEqual([expect.objectContaining({ sha256: 'a', agent_id: 'id1' })])
+    const dup = setup({ respond: () => ({ error: { message: 'duplicate key', code: '23505' } as never }) }, 'id1')
+    expect(await dup.cloud.insertSlicedFile({ sha256: 'a' } as never)).toBe(false)
+    const bad = setup({ respond: () => ({ error: { message: 'boom' } }) }, 'id1')
+    await expect(bad.cloud.insertSlicedFile({ sha256: 'a' } as never)).rejects.toThrow('Não consegui registrar o fatiado')
   })
 
   it('broadcast e onBroadcast usam canal privado', async () => {

@@ -26,6 +26,7 @@ const config: AgentConfig = {
   market: { amazon: false, shopee: false, browser: 'chromium' },
   printers: [],
   ai: { enabled: true, intervalS: 15, modelPath: null, modelUrl: 'u', modelSha256: 'h', threads: 2 },
+  watchFolders: [],
 }
 
 const job: JobRow = {
