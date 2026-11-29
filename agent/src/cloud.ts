@@ -92,6 +92,10 @@ export interface PrintHistoryRow {
   grams: Array<{ tool: number; grams: number }> | null
   project_id: string | null
   part_id: string | null
+  /** Id do trabalho na impressora (Moonraker job_id); único por dono e impressora. */
+  external_id?: string | null
+  /** Quanto foi impresso (0 a 1) quando o fim não foi concluída; null sem fim confiável. */
+  progress?: number | null
 }
 
 export interface SlicedFileInsert {
@@ -369,6 +373,8 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
 
     async insertHistory(row) {
       const { error } = await client.from('print_history').insert({ ...row, deducted: false })
+      // violação do índice único (dono, impressora, external_id): este trabalho já foi gravado
+      if ((error as { code?: string } | null)?.code === '23505') return
       check(error, 'Não consegui gravar o histórico')
     },
 

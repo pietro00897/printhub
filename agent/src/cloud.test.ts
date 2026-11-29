@@ -251,6 +251,22 @@ describe('createCloud', () => {
     expect(op(fake.calls[0], 'insert')).toEqual([expect.objectContaining({ deducted: false })])
   })
 
+  it('insertHistory grava external_id e progress', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.insertHistory({ printer_id: 'p1', file_name: 'a', external_id: '000122', progress: 0.43 } as never)
+    expect(op(fake.calls[0], 'insert')).toEqual([expect.objectContaining({ external_id: '000122', progress: 0.43 })])
+  })
+
+  it('insertHistory: violação do índice único (23505) é duplicata já gravada, não erro', async () => {
+    const { cloud } = setup({ respond: () => ({ error: { message: 'duplicate key', code: '23505' } as never }) }, 'id1')
+    await expect(cloud.insertHistory({ printer_id: 'p1', file_name: 'a', external_id: '1' } as never)).resolves.toBeUndefined()
+  })
+
+  it('insertHistory: outros erros continuam lançando', async () => {
+    const { cloud } = setup({ respond: () => ({ error: { message: 'boom', code: '42501' } as never }) }, 'id1')
+    await expect(cloud.insertHistory({ printer_id: 'p1', file_name: 'a' } as never)).rejects.toThrow('boom')
+  })
+
   it('uploadSnapshot grava <uid>/<printer>/latest.jpg no bucket cams', async () => {
     const { cloud, fake } = setup({}, 'id1')
     expect(await cloud.uploadSnapshot('p1', Buffer.from('x'))).toBe('user-1/p1/latest.jpg')

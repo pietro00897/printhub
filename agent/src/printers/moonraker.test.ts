@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -32,12 +33,16 @@ let seen: Req[]
 let status: unknown
 let webcams: unknown
 let metadata: unknown
+let history: unknown
+let historyStatus = 200
 
 beforeEach(async () => {
   seen = []
   status = stats()
   webcams = { result: { webcams: [] } }
   metadata = { result: {} }
+  history = JSON.parse(readFileSync(new URL('./__fixtures__/moonraker-history.json', import.meta.url), 'utf8'))
+  historyStatus = 200
   server = createServer((req, res) => {
     const chunks: Buffer[] = []
     req.on('data', (c) => chunks.push(c))
@@ -51,6 +56,10 @@ beforeEach(async () => {
       if (path === '/printer/objects/query') return json(status)
       if (path === '/server/webcams/list') return json(webcams)
       if (path === '/server/files/metadata') return json(metadata)
+      if (path === '/server/history/list') {
+        res.statusCode = historyStatus
+        return json(history)
+      }
       if (path === '/cam/snap.jpg') {
         res.setHeader('content-type', 'image/jpeg')
         return void res.end(Buffer.from([0xff, 0xd8, 0xff, 0xd9]))
@@ -250,5 +259,112 @@ describe('fileGrams', () => {
   })
   it('sem metadata -> null', async () => {
     expect(await driver().fileGrams('a.gcode')).toBeNull()
+  })
+})
+
+describe('finishedJob', () => {
+  const jobs = () => (history as { result: { jobs: Array<Record<string, any>> } }).result.jobs
+
+  it('cancelada: job_id, mm reais convertidos em gramas e progresso', async () => {
+    const j = await driver().finishedJob!('cubo.gcode')
+    expect(j).toEqual({
+      externalId: '000122',
+      result: 'cancelled',
+      fileName: 'cubo.gcode',
+      usedGrams: [{ tool: 0, grams: 10.3 }],
+      progress: expect.closeTo(0.43, 2),
+    })
+    expect(seen.find((r) => r.url.startsWith('/server/history/list'))!.url).toBe('/server/history/list?limit=5&order=desc')
+  })
+
+  it('trabalho in_progress do arquivo devolve null', async () => {
+    expect(await driver().finishedJob!('torre.gcode')).toBeNull()
+  })
+
+  it('usa o mais recente do arquivo, mesmo havendo um antigo concluído', async () => {
+    jobs().push({ ...jobs()[1], job_id: '000100', status: 'completed' })
+    expect((await driver().finishedJob!('cubo.gcode'))?.externalId).toBe('000122')
+  })
+
+  it('concluída: gramas do arquivo', async () => {
+    const j = await driver().finishedJob!('vaso.gcode')
+    expect(j).toMatchObject({ externalId: '000121', result: 'completed', usedGrams: [{ tool: 0, grams: 15.5 }], progress: 1 })
+  })
+
+  it('fileName null pega o mais recente (in_progress → null)', async () => {
+    expect(await driver().finishedJob!(null)).toBeNull()
+    jobs().shift()
+    expect((await driver().finishedJob!(null))?.externalId).toBe('000122')
+  })
+
+  it('compara o nome do arquivo ignorando a pasta', async () => {
+    expect((await driver().finishedJob!('pasta/vaso.gcode'))?.externalId).toBe('000121')
+  })
+
+  it('arquivo sem trabalho no histórico → null', async () => {
+    expect(await driver().finishedJob!('outro.gcode')).toBeNull()
+  })
+
+  it.each([
+    ['error', 'error'],
+    ['klippy_shutdown', 'error'],
+    ['klippy_disconnect', 'error'],
+    ['server_exit', 'error'],
+    ['interrupted', 'error'],
+  ])('status %s vira %s', async (status, result) => {
+    jobs()[1].status = status
+    expect((await driver().finishedJob!('cubo.gcode'))?.result).toBe(result)
+  })
+
+  it('sem metadados no trabalho, busca em /server/files/metadata', async () => {
+    delete jobs()[1].metadata
+    metadata = { result: { filament_total: 8040.2, filament_weight_total: 24.0 } }
+    const j = await driver().finishedJob!('cubo.gcode')
+    expect(j?.usedGrams).toEqual([{ tool: 0, grams: 10.3 }])
+    expect(seen.some((r) => r.url.startsWith('/server/files/metadata?filename=cubo.gcode'))).toBe(true)
+  })
+
+  it('sem metadados em lugar nenhum: gramas e progresso null', async () => {
+    delete jobs()[1].metadata
+    const j = await driver().finishedJob!('cubo.gcode')
+    expect(j).toMatchObject({ result: 'cancelled', usedGrams: null, progress: null })
+  })
+
+  it('reparte por ferramenta proporcionalmente ao peso de cada uma', async () => {
+    jobs()[1].metadata = { filament_total: 10000, filament_weight_total: 30, filament_weights: [10, 20] }
+    jobs()[1].filament_used = 5000
+    const j = await driver().finishedJob!('cubo.gcode')
+    expect(j?.usedGrams).toEqual([
+      { tool: 0, grams: 5 },
+      { tool: 1, grams: 10 },
+    ])
+    expect(j?.progress).toBe(0.5)
+  })
+
+  it('progress é limitado a 0..1', async () => {
+    jobs()[1].filament_used = 99999
+    expect((await driver().finishedJob!('cubo.gcode'))?.progress).toBe(1)
+  })
+
+  it('falha HTTP → null, sem lançar', async () => {
+    historyStatus = 500
+    expect(await driver().finishedJob!('cubo.gcode')).toBeNull()
+  })
+
+  it('sem componente history (resposta sem jobs) ou JSON ruim → null', async () => {
+    history = { error: { code: 404, message: 'Not Found' } }
+    expect(await driver().finishedJob!('cubo.gcode')).toBeNull()
+    history = 'lixo'
+    expect(await driver().finishedJob!('cubo.gcode')).toBeNull()
+  })
+
+  it('impressora offline → null', async () => {
+    const d = createMoonrakerDriver({ host: '127.0.0.1:1', timeoutMs: 500 })
+    expect(await d.finishedJob!('cubo.gcode')).toBeNull()
+  })
+
+  it('estado cancelled do print_stats continua idle para o app', async () => {
+    status = stats({ print_stats: { state: 'cancelled', filename: 'cubo.gcode', print_duration: 5 } })
+    expect((await driver().status()).state).toBe('idle')
   })
 })

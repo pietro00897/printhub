@@ -188,6 +188,7 @@ export function createMonitor(deps: MonitorDeps): Monitor {
             fileName: prev?.fileName ?? next.fileName,
             startedAt,
             result,
+            progress: prev?.progress,
             ...(interrupted ? { message: 'Interrompida (impressora ficou offline)' } : {}),
           })
         }

@@ -466,6 +466,9 @@ export interface PrintHistory {
   projectId: string | null
   partId: string | null
   deducted: boolean
+  /** Quanto foi impresso (0–1) quando o fim não foi "concluída"; null se a impressora não informa. */
+  progress: number | null
+  externalId: string | null
 }
 
 export type PrinterCommand =

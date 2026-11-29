@@ -14,3 +14,13 @@ Fonte: https://github.com/Parallel-7/flashforge-api-docs (baixado em 2026-10-14)
   `PAUSED` (`MoveMode: PAUSED`) e `READY` (`MoveMode: READY`, `CurrentFile:` vazio, `Layer: 0/0`).
   `BUILDING_FROM_SD`, `HEATING`, `BUSY`, `PAUSING`, `BUILDING_COMPLETED` e `COMPLETED` vêm só da documentação.
 - A câmera MJPEG da AD5X fica em `http://IP:8080/?action=stream` (sem modo LAN).
+
+## Moonraker (Neptune)
+
+Fonte: documentação oficial do Moonraker, https://moonraker.readthedocs.io/en/latest/external_api/history/ (`GET /server/history/list`)
+e https://moonraker.readthedocs.io/en/latest/external_api/file_manager/#get-gcode-metadata (`GET /server/files/metadata`).
+As impressoras estavam fora de alcance: os valores são inventados, mas o formato segue a documentação.
+
+- `moonraker-history.json`: resposta de `/server/history/list?limit=5&order=desc` com um trabalho `in_progress`, um `cancelled`
+  (`filament_used` 3456.7 mm de `filament_total` 8040.2 mm, `filament_weight_total` 24.0 g) e um `completed`. `filament_used` está em mm.
+  Status possíveis documentados: `completed`, `cancelled`, `klippy_shutdown`, `klippy_disconnect`, `server_exit`, `interrupted`, `in_progress`.
