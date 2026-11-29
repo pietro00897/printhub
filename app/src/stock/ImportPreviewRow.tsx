@@ -5,7 +5,7 @@ import { filamentLabel } from '../quote/form'
 import { inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, CloseIcon } from '../ui/icons'
 import { Chip, Swatch } from '../ui/layout'
-import { captionCls, QuantityInput, removeCls } from '../ui/rowParts'
+import { captionCls, previewTableCols, QuantityInput, removeCls } from '../ui/rowParts'
 import type { Tone } from '../ui/tones'
 import { formatG } from './format'
 import { parseBrNumber } from './importList'
@@ -15,8 +15,10 @@ const STATUS_LABEL: Record<PreviewStatus, string> = { existe: 'existe', novo: 'n
 const STATUS_TONE: Record<PreviewStatus, Tone> = { existe: 'ok', novo: 'neutral', conferir: 'warn', 'nao-entendi': 'bad' }
 
 const centsToText = (cents: number) => (cents / 100).toFixed(2).replace('.', ',')
-const smallCaption = 'mb-1 block text-[13px] text-zinc-500'
+const smallCaption = 'mb-1 block text-[13px] text-zinc-500 @4xl:hidden'
+const fieldCls = `${inputCls} aria-invalid:border-danger`
 const MSG_PICK = 'Escolha o filamento.'
+const MSG_QTY = 'Use de 1 a 50.'
 const MSG_NEW = 'Informe marca, tipo e cor.'
 
 /** Campo numérico em texto: deixa digitar "89," sem apagar e reescreve só quando o valor muda por fora. */
@@ -42,7 +44,7 @@ function DecimalField<T extends number | null>({ label, value, placeholder, inva
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
       inputMode="decimal"
-      className={`${inputCls} num`}
+      className={`${fieldCls} num`}
       value={text}
       placeholder={placeholder}
       onChange={(e) => {
@@ -66,7 +68,7 @@ function FilamentPicker({ row, filaments, onChange, describedBy, invalid }: { ro
         aria-label={`Filamento da linha ${row.lineNo}`}
         aria-invalid={invalid || undefined}
         aria-describedby={describedBy}
-        className={`${inputCls} pl-[38px]`}
+        className={`${fieldCls} pl-[38px]`}
         value={current}
         onChange={(e) => onChange(pickFilament(row, e.target.value))}
       >
@@ -118,7 +120,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
           <span className="sr-only">Linha {n}, não entendi</span>
           <span aria-hidden className="contents"><Chip tone="bad">não entendi</Chip><span className="font-medium">Linha {n}</span></span>
         </p>
-        <input aria-label={`Texto da linha ${n}`} aria-describedby={`${row.key}-help`} className={inputCls} value={row.raw} onChange={(e) => set({ raw: e.target.value })} />
+        <input aria-label={`Texto da linha ${n}`} aria-describedby={`${row.key}-help`} className={fieldCls} value={row.raw} onChange={(e) => set({ raw: e.target.value })} />
         <p id={`${row.key}-help`} className="m-0 mt-1 text-[12.5px] text-zinc-500">Corrija o texto e leia de novo, ou descarte.</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className={secondaryButtonCls} aria-label={`Ler de novo a linha ${n}`} onClick={() => onChange(reparseRow(row, row.raw, { ...ctx, preselectConferir: true }))}>Ler de novo</button>
@@ -153,7 +155,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
 
   const errIds = errors.length ? errId : undefined
   return (
-    <li aria-labelledby={titleId} className="grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3 @2xl:grid-cols-[4.5rem_6rem_7rem_minmax(0,1fr)_2.75rem] @4xl:grid-cols-[6.5rem_minmax(0,1fr)_4.5rem_6rem_7rem_9rem_2.75rem]">
+    <li aria-labelledby={titleId} className={`grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3 @2xl:grid-cols-[4.5rem_6rem_7rem_minmax(0,1fr)_2.75rem] ${previewTableCols}`}>
       <p id={titleId} className="col-span-2 row-start-1 m-0 flex min-w-0 items-center gap-2 @2xl:col-span-4 @4xl:col-span-1 @4xl:min-h-[42px]">
         <span className="sr-only">Linha {n}, {STATUS_LABEL[row.status]}, {label}</span>
         <span aria-hidden className="contents">
@@ -175,15 +177,15 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
           <div className="mt-2 grid grid-cols-2 gap-2 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
             <label className="block min-w-0">
               <span className={smallCaption}>Marca</span>
-              <input aria-label={`Marca da linha ${n}`} aria-invalid={has(MSG_NEW) || undefined} aria-describedby={errIds} className={inputCls} value={row.newFilament.brand} onChange={(e) => setNew({ brand: e.target.value })} />
+              <input aria-label={`Marca da linha ${n}`} aria-invalid={(has(MSG_NEW) && !row.newFilament.brand.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.brand} onChange={(e) => setNew({ brand: e.target.value })} />
             </label>
             <label className="block min-w-0">
               <span className={smallCaption}>Tipo</span>
-              <input aria-label={`Tipo da linha ${n}`} aria-invalid={has(MSG_NEW) || undefined} aria-describedby={errIds} className={inputCls} value={row.newFilament.type} onChange={(e) => setNew({ type: e.target.value })} />
+              <input aria-label={`Tipo da linha ${n}`} aria-invalid={(has(MSG_NEW) && !row.newFilament.type.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.type} onChange={(e) => setNew({ type: e.target.value })} />
             </label>
             <label className="block min-w-0">
               <span className={smallCaption}>Cor</span>
-              <input aria-label={`Cor da linha ${n}`} aria-invalid={has(MSG_NEW) || undefined} aria-describedby={errIds} className={inputCls} value={row.newFilament.colorName} onChange={(e) => setNew({ colorName: e.target.value })} />
+              <input aria-label={`Cor da linha ${n}`} aria-invalid={(has(MSG_NEW) && !row.newFilament.colorName.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.colorName} onChange={(e) => setNew({ colorName: e.target.value })} />
             </label>
             <label className="block min-w-0">
               <span className={smallCaption}>Amostra</span>
@@ -198,7 +200,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
 
       <div className="min-w-0 @2xl:col-start-1 @2xl:row-start-2 @4xl:col-start-3 @4xl:row-start-1">
         <span className={captionCls}>Qtd.</span>
-        <QuantityInput label={`Quantidade da linha ${n}`} value={row.quantity} disabled={false} onChange={(q) => set({ quantity: q })} />
+        <QuantityInput label={`Quantidade da linha ${n}`} value={row.quantity} disabled={false} invalid={has(MSG_QTY)} describedBy={errIds} onChange={(q) => set({ quantity: q })} />
       </div>
       <div className="min-w-0 @2xl:col-start-2 @2xl:row-start-2 @4xl:col-start-4 @4xl:row-start-1">
         <span className={captionCls}>Peso (g)</span>
@@ -227,7 +229,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
       </div>
       <div className="col-span-3 min-w-0 @2xl:col-span-1 @2xl:col-start-4 @2xl:row-start-2 @4xl:col-start-6 @4xl:row-start-1">
         <span className={captionCls}>Local</span>
-        <select aria-label={`Local da linha ${n}`} className={inputCls} value={row.locationId} onChange={(e) => set({ locationId: e.target.value })}>
+        <select aria-label={`Local da linha ${n}`} className={fieldCls} value={row.locationId} onChange={(e) => set({ locationId: e.target.value })}>
           {!places.some((l) => l.id === row.locationId) && <option value={row.locationId}>Sem local</option>}
           {places.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>

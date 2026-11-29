@@ -4,11 +4,12 @@ import { Link } from 'react-router-dom'
 import { getDeviceLocation } from '../db/deviceLocation'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { ChevronLeftIcon } from '../ui/icons'
+import { previewTableCols } from '../ui/rowParts'
 import { EmptyState, errorCls, h1Cls, h2Cls, surfaceCls } from '../ui/layout'
 import { clearDraft, loadDraft, saveDraft } from './importDraft'
 import { parseStockList, type StockColumn } from './importList'
 import {
-  appendRows as appendPreviewRows, autoPickedNotice, buildPreviewRows, hintsFromFilaments, nextRowKey, previewSummary, priceChange, rowErrors,
+  appendRows as appendPreviewRows, autoPickedNotice, buildPreviewRows, hintsFromFilaments, needsAttention, nextRowKey, previewSummary, priceChange, rowErrors,
   type PreviewContext, type PreviewRow, type StockImportLine,
 } from './importPreview'
 import { launchStockImport, newBatchId, type StockImportResult } from './importService'
@@ -21,7 +22,6 @@ const TABLE_MIN_WIDTH = 896
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const countLines = (text: string) => text.split(/\r\n|\r|\n/).filter((l) => l.trim() !== '').length
-const needsAttention = (r: PreviewRow) => r.status === 'conferir' || r.status === 'nao-entendi' || rowErrors(r).length > 0
 
 function headerNoteOf(header: 'detected' | 'assumed' | null, columns: StockColumn[]): string {
   if (!header) return ''
@@ -79,6 +79,19 @@ export function StockImportScreen() {
   const places = (stock?.locations ?? []).filter((l) => !l.archived)
   const defaultLocationId = (stock ? usableLocationId(stock.locations, deviceLocationId) : null) ?? places[0]?.id ?? ''
   const ctx: PreviewContext = { filaments, defaultLocationId, preselectConferir: true }
+
+  // Com a prévia na tela, a barra fixa cobre o campo focado: reserva a altura dela na rolagem.
+  useEffect(() => {
+    if (!previewShown || result) return
+    const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 768px)') : null
+    const apply = () => { document.documentElement.style.scrollPaddingBottom = mq?.matches ? '100px' : '220px' }
+    apply()
+    mq?.addEventListener?.('change', apply)
+    return () => {
+      mq?.removeEventListener?.('change', apply)
+      document.documentElement.style.scrollPaddingBottom = ''
+    }
+  }, [previewShown, result])
 
   // Rascunho só na aba; nada vai ao banco antes do "Lançar".
   useEffect(() => {
@@ -152,7 +165,7 @@ export function StockImportScreen() {
     fieldErrors > 0 ? `Corrija ${plural(fieldErrors, 'campo', 'campos')}` : '',
     summary.naoEntendi > 0 ? `Resolva ${plural(summary.naoEntendi, 'linha não entendida', 'linhas não entendidas')}` : '',
   ].filter(Boolean)
-  const totalSpools = rows.reduce((s, r) => (r.status === 'nao-entendi' || !Number.isInteger(r.quantity) ? s : s + r.quantity), 0)
+  const totalSpools = summary.totalSpools
   const spoolsLabel = plural(totalSpools, 'carretel', 'carretéis')
   const summaryParts = [
     summary.ready - summary.autoPicked > 0 ? plural(summary.ready - summary.autoPicked, 'pronta', 'prontas') : '',
@@ -253,7 +266,7 @@ export function StockImportScreen() {
   const pastedLines = countLines(pastedText)
 
   return (
-    <div className={`space-y-4 [scroll-padding-bottom:140px] ${previewShown ? 'pb-40 md:pb-4' : ''}`}>
+    <div className={`space-y-4 ${previewShown ? 'pb-40 md:pb-4' : ''}`}>
       {backLink}
       <h1 className={h1Cls}>Lançar lista</h1>
 
@@ -270,7 +283,7 @@ export function StockImportScreen() {
               value={text}
               onChange={(e) => setText(e.target.value)}
             />
-            <p id={helpId} className="m-0 text-[12.5px] text-zinc-500">
+            <p id={helpId} className="m-0 max-w-[75ch] text-[12.5px] text-zinc-500">
               Uma compra por linha, como 3 PETG preto 1kg Voolt 89. Também aceita colunas separadas por tabulação ou ponto e vírgula: Marca;Tipo;Cor;Peso;Preço;Qtd.
             </p>
             <div className="flex flex-wrap gap-2">
@@ -318,6 +331,9 @@ export function StockImportScreen() {
           </div>
 
           {shown.length === 0 && <EmptyState>Nada para conferir.</EmptyState>}
+          <div aria-hidden className={`mb-1 hidden gap-x-3 px-4 text-[13px] text-zinc-500 @4xl:grid ${previewTableCols}`}>
+            {['', 'Filamento', 'Qtd.', 'Peso (g)', 'Preço (R$)', 'Local', ''].map((h, i) => <span key={i}>{h}</span>)}
+          </div>
           <fieldset disabled={launching} className="m-0 min-w-0 border-0 p-0">
             <ul
               ref={listRef}
@@ -352,7 +368,7 @@ export function StockImportScreen() {
             )}
           </div>
 
-          <div className="fixed inset-x-0 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[9] border-t border-zinc-300 bg-white px-4 py-3 md:sticky md:inset-x-auto md:bottom-0 md:rounded-xl md:border dark:border-zinc-700 dark:bg-zinc-900">
+          <div className="fixed inset-x-0 bottom-[calc(54px+env(safe-area-inset-bottom))] z-[9] border-t border-zinc-300 bg-white px-4 py-3 md:sticky md:inset-x-auto md:bottom-0 md:rounded-xl md:border dark:border-zinc-700 dark:bg-zinc-900">
             <div className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-x-4 gap-y-2">
               <div role="status" className="min-w-0 flex-1 basis-48 text-[13px]">
                 {launching ? (
@@ -365,7 +381,7 @@ export function StockImportScreen() {
                 {summary.autoPicked > 0 && <p className="m-0 mt-0.5 text-amber-900 dark:text-amber-200">{autoPickedNotice(summary.autoPicked)}</p>}
               </div>
               {launchError && <p ref={errorRef} tabIndex={-1} className={`m-0 w-full outline-none ${errorCls}`}>{launchError}</p>}
-              <button type="button" className={`${buttonCls} max-md:w-full`} disabled={blockers.length > 0 || launching} onClick={() => void launch()}>
+              <button type="button" className={`${buttonCls} max-sm:w-full`} disabled={blockers.length > 0 || launching} onClick={() => void launch()}>
                 {launching ? 'Lançando…' : launchError ? 'Tentar de novo' : `Lançar ${spoolsLabel}`}
               </button>
             </div>

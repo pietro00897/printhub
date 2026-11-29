@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { Filament } from '../domain/types'
 import { parseStockList } from './importList'
 import {
-  appendRows, autoPickedNotice, buildPreviewRows, NEW_FILAMENT, pickFilament, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
+  appendRows, autoPickedNotice, buildPreviewRows, needsAttention, NEW_FILAMENT, pickFilament, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
 } from './importPreview'
 
 const fil = (id: string, brand: string, type: string, colorName: string, colorHex: string, extra: Partial<Filament> = {}): Filament => ({
@@ -130,4 +130,15 @@ test('D3: mexer no select zera autoPicked', () => {
   expect(pickFilament(r, NEW_FILAMENT)).toMatchObject({ autoPicked: false, choice: 'new', filamentId: null })
   expect(pickFilament(r, '')).toMatchObject({ autoPicked: false, choice: null })
   expect(previewSummary([pickFilament(r, other)]).autoPicked).toBe(0)
+})
+
+test('F6: depois de mexer no select, conferir sai de "para conferir" e entra em "prontas"', () => {
+  const [r] = buildPreviewRows([confLine], { ...ctx, preselectConferir: true })
+  expect(needsAttention(r)).toBe(true)
+  const other = r.candidates.find((id) => id !== r.filamentId) as string
+  const touched = pickFilament(r, other)
+  expect(touched.status).toBe('conferir')
+  expect(needsAttention(touched)).toBe(false)
+  expect(previewSummary([touched])).toMatchObject({ ready: 1, autoPicked: 0 })
+  expect(needsAttention(pickFilament(r, ''))).toBe(true)
 })
