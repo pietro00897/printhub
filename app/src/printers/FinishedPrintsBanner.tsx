@@ -292,7 +292,7 @@ export function FinishedPrintsBanner() {
           <div key={h.id} className={`space-y-2 text-sm ${isOpen ? '' : 'rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900'}`}>
             <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
               {chip && <Chip tone={h.result === 'error' ? 'bad' : 'warn'}>{chip}</Chip>}
-              <p className="min-w-0 basis-full [overflow-wrap:anywhere] md:basis-auto">{noticeText(h, nameOf(h.printerId))}</p>
+              <p className="min-w-0 basis-full [overflow-wrap:anywhere] md:basis-0 md:flex-1">{noticeText(h, nameOf(h.printerId))}</p>
             </div>
             {!isOpen && (
               <div className="flex gap-2">
