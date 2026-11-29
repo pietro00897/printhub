@@ -152,6 +152,13 @@ export function priceChange(row: PreviewRow, filaments: Filament[]): { fromCents
   return { fromCents: f.pricePaidCents, toCents: row.priceCents }
 }
 
+/** Linha que ainda pede olho: não entendida, com erro, ou "conferir" sem escolha ou com escolha automática. Escolha manual tira da lista. */
+export function needsAttention(r: PreviewRow): boolean {
+  if (r.status === 'nao-entendi') return true
+  if (rowErrors(r).length > 0) return true
+  return r.status === 'conferir' && (r.choice === null || r.autoPicked)
+}
+
 export interface PreviewSummary {
   /** Linhas sem nenhum erro. */
   ready: number

@@ -323,3 +323,22 @@ test('sessionStorage indisponível não quebra a tela', async () => {
   expect(screen.getByRole('list', { name: 'Prévia da lista' })).toBeInTheDocument()
   spy.mockRestore()
 })
+
+test('F4: o total no botão soma só as linhas válidas', async () => {
+  renderScreen()
+  await paste('3 PETG preto 1kg Voolt 89\nzzzz qqq')
+  expect(launchBtn()).toHaveTextContent(/Lançar 3 carretéis/)
+})
+
+test('F3/B4: erro marca só o campo errado', async () => {
+  renderScreen()
+  await paste('PLA branco neve Voolt 60')
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filamento da linha 1' }), 'Criar filamento novo')
+  await userEvent.clear(screen.getByLabelText('Marca da linha 1'))
+  expect(screen.getByLabelText('Marca da linha 1')).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByLabelText('Tipo da linha 1')).not.toHaveAttribute('aria-invalid')
+  expect(screen.getByLabelText('Cor da linha 1')).not.toHaveAttribute('aria-invalid')
+  await userEvent.clear(screen.getByLabelText('Quantidade da linha 1'))
+  await userEvent.type(screen.getByLabelText('Quantidade da linha 1'), '60')
+  expect(screen.getByLabelText('Quantidade da linha 1')).toHaveAttribute('aria-invalid', 'true')
+})
