@@ -1,0 +1,6 @@
+[2026-11-22 17:40:02.100] [0x00001a2c] [info] load_project: opening C:\Users\Pedro\Downloads\antigo.3mf
+[2026-11-22 17:41:10.512] [0x00001a2c] [info] set_project_filename: C:\Users\Pedro\Downloads\antigo.3mf
+[2026-11-22 17:50:44.001] [0x00001a2c] [info] set_project_filename: C:\Users\Pedro\Downloads\bia_ajustado_PLA_otimizado.3mf
+[2026-11-22 17:55:17.880] [0x00001a2c] [info] SendToPrinter::onSendClicked gcodeDstName=Bia ajustado.3mf, mapping: toolId=0, slotId=2, materialName=PLA, slotMaterialColor=#161616; toolId=1, slotId=4, materialName=PETG, slotMaterialColor=#A0A0A0FF
+[2026-11-22 17:55:18.002] [0x00001a2c] [info] export_temp_file: slice_path: C:\Users\Pedro\AppData\Local\Temp\orca-flashforge\slice\9004.3mf
+[2026-11-22 17:55:19.300] [0x00001a2c] [info] send request accepted

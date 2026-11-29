@@ -94,6 +94,21 @@ export interface PrintHistoryRow {
   part_id: string | null
 }
 
+export interface SlicedFileInsert {
+  source: 'flash-studio' | 'orcaslicer' | 'folder'
+  file_name: string
+  project_name: string | null
+  storage_path: string
+  thumb_path: string | null
+  materials: unknown[]
+  hours: number | null
+  printer_model: string | null
+  ifs_slots: unknown[] | null
+  warnings: string[]
+  sha256: string
+  size_bytes: number
+}
+
 export interface Cloud {
   login(email: string, password: string): Promise<void>
   isLoggedIn(): Promise<boolean>
@@ -122,6 +137,10 @@ export interface Cloud {
   insertHistory(row: PrintHistoryRow): Promise<void>
   /** Grava `<uid>/<printerId>/latest.jpg` no bucket `cams` e devolve o caminho. */
   uploadSnapshot(printerId: string, jpeg: Buffer | Uint8Array): Promise<string>
+  /** Grava `<uid>/<nome>` no bucket `sliced-files` (upsert) e devolve o caminho. */
+  uploadSliced(name: string, data: Buffer | Uint8Array, contentType: string): Promise<string>
+  /** Catalogo de fatiados. Devolve `false` quando o (dono, sha256) já estava catalogado (não é erro). */
+  insertSlicedFile(row: SlicedFileInsert): Promise<boolean>
   /** Registros sincronizados do app (tabela `records`), sem os apagados. */
   fetchRecords(kind: string): Promise<Array<{ id: string; data: unknown }>>
   /** Grava `<uid>/<printerId>/alerts/<alertId>.jpg` no bucket `cams` e devolve o caminho. */
@@ -358,6 +377,22 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
       const { error } = await client.storage.from('cams').upload(path, jpeg, { contentType: 'image/jpeg', upsert: true })
       check(error, 'Não consegui enviar a foto')
       return path
+    },
+
+    async uploadSliced(name, data, contentType) {
+      const path = `${await userId()}/${name}`
+      const { error } = await client.storage.from('sliced-files').upload(path, data, { contentType, upsert: true })
+      check(error, 'Não consegui enviar o fatiado')
+      return path
+    },
+
+    async insertSlicedFile(row) {
+      const agent = await getAgentId()
+      const { error } = await client.from('sliced_files').insert({ ...row, agent_id: agent })
+      // 23505 = unique (owner_id, sha256): já catalogado
+      if (error && (error as { code?: string }).code === '23505') return false
+      check(error, 'Não consegui registrar o fatiado')
+      return true
     },
 
     async fetchRecords(kind) {
