@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
 import type { Part, PrintHistory } from '../domain/types'
@@ -11,10 +11,10 @@ import { suggestAllocations, usableLocationId } from '../stock/stock'
 import { consumeSpool, partDeductions } from '../stock/stockService'
 import { useStock } from '../stock/useStock'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { Chip } from '../ui/layout'
+import { chipLabel, consumeNote, estimateNote, isPartial, noticeText, prefillFilaments, subtitleText } from './deductionText'
 import { markDeducted } from './printersClient'
 import { notifyPendingChanged, usePendingDeductions } from './usePendingDeductions'
-
-const totalGrams = (h: PrintHistory): number => (h.grams ?? []).reduce((sum, g) => sum + g.grams, 0)
 
 const parseGrams = (text: string): number => {
   const n = Number(text.trim().replace(',', '.'))
@@ -25,21 +25,50 @@ interface Row {
   tool: number
   gramsText: string
   filamentId: string
+  /** gramas estimadas originais (só cancelada/interrompida); null = sem estimativa */
+  estimateG: number | null
   /** undefined = vale a sugestão; null = "Não descontar" */
   spoolId?: string | null
 }
 
-/** Baixa sem peça: o usuário diz o filamento de cada ferramenta; as gramas vêm do histórico (ou à mão). */
-function HistoryDeductForm({ entry, locationId, onDone, onBack }: { entry: PrintHistory; locationId: string | null; onDone: () => void; onBack: () => void }) {
+interface RowErrors {
+  filament?: boolean
+  grams?: boolean
+}
+
+const mutedCls = 'mt-1 text-[12.5px] text-zinc-500'
+const errorCls = 'mt-1 text-[12.5px] text-danger'
+
+/** Baixa sem DeductDialog: o usuário diz o filamento de cada ferramenta; as gramas vêm do histórico (ou à mão). */
+function HistoryDeductForm({
+  entry, partName, partFilamentIds, locationId, onDone, onBack,
+}: {
+  entry: PrintHistory
+  partName: string | null
+  partFilamentIds: string[]
+  locationId: string | null
+  onDone: () => void
+  onBack: () => void
+}) {
   const stock = useStock()
-  const [rows, setRows] = useState<Row[]>(() =>
-    entry.grams && entry.grams.length > 0
-      ? entry.grams.map((g) => ({ tool: g.tool, gramsText: String(Math.round(g.grams * 10) / 10), filamentId: '' }))
-      : [{ tool: 0, gramsText: '', filamentId: '' }],
-  )
+  const partial = isPartial(entry)
+  const [rows, setRows] = useState<Row[]>(() => {
+    const base: Row[] =
+      entry.grams && entry.grams.length > 0
+        ? entry.grams.map((g) => ({ tool: g.tool, gramsText: String(Math.round(g.grams * 10) / 10), filamentId: '', estimateG: g.grams }))
+        : [{ tool: 0, gramsText: '', filamentId: '', estimateG: null }]
+    const prefill = partial && partName ? prefillFilaments(partFilamentIds, base.length) : []
+    return base.map((r, i) => ({ ...r, filamentId: prefill[i] ?? '' }))
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [errs, setErrs] = useState<RowErrors[]>([])
   const usableLocation = stock ? usableLocationId(stock.locations, locationId) : null
+  const filamentRefs = useRef<(HTMLSelectElement | null)[]>([])
+  const gramsRefs = useRef<(HTMLInputElement | null)[]>([])
+  const focused = useRef(false)
+  const baseId = `ded-${entry.id}`
+  const subtitle = subtitleText(entry, partName)
 
   const suggested = useMemo(
     () =>
@@ -50,13 +79,34 @@ function HistoryDeductForm({ entry, locationId, onDone, onBack }: { entry: Print
       ),
     [rows, stock, usableLocation],
   )
-  if (!stock) return null
+
+  // ao abrir: primeiro campo vazio (ou Gramas, se tudo veio preenchido)
+  useEffect(() => {
+    if (!stock || focused.current) return
+    focused.current = true
+    const empty = rows.findIndex((r) => !r.filamentId)
+    if (empty >= 0) filamentRefs.current[empty]?.focus()
+    else gramsRefs.current[0]?.focus()
+  }, [stock, rows])
+
+  if (!stock) return <p role="status" className="text-sm text-zinc-500">Carregando estoque…</p>
 
   const chosen = (i: number) => (rows[i].spoolId !== undefined ? rows[i].spoolId : suggested[i])
-  const patchRow = (i: number, p: Partial<Row>) => setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
+  const patchRow = (i: number, p: Partial<Row>) => {
+    setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
+    setErrs((e) => e.map((x, j) => (j === i ? { ...x, ...(p.filamentId !== undefined ? { filament: false } : {}), ...(p.gramsText !== undefined ? { grams: false } : {}) } : x)))
+  }
   const locationName = (id: string) => stock.locations.find((l) => l.id === id)?.name ?? ''
 
   async function submit() {
+    const found: RowErrors[] = rows.map((r) => ({ filament: !r.filamentId, grams: !(parseGrams(r.gramsText) > 0) }))
+    if (found.some((x) => x.filament || x.grams)) {
+      setErrs(found)
+      const first = found.findIndex((x) => x.filament || x.grams)
+      ;(found[first].filament ? filamentRefs.current[first] : gramsRefs.current[first])?.focus()
+      return
+    }
+    setErrs([])
     setBusy(true)
     setError(null)
     try {
@@ -65,7 +115,7 @@ function HistoryDeductForm({ entry, locationId, onDone, onBack }: { entry: Print
         const grams = parseGrams(r.gramsText)
         if (!spoolId || !(grams > 0)) continue
         // id determinístico: repetir a baixa da mesma impressão não duplica
-        await consumeSpool(spoolId, grams, { id: `consume:history:${entry.id}:${r.tool}`, note: `Impressão: ${entry.fileName}` })
+        await consumeSpool(spoolId, grams, { id: `consume:history:${entry.id}:${r.tool}`, note: consumeNote(entry, partName) })
       }
       await markDeducted(entry.id)
       onDone()
@@ -78,50 +128,88 @@ function HistoryDeductForm({ entry, locationId, onDone, onBack }: { entry: Print
   return (
     <form
       aria-label="Descontar do estoque"
-      className="space-y-3 rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900"
+      aria-busy={busy}
+      aria-describedby={subtitle ? `${baseId}-sub` : undefined}
+      className="max-w-3xl space-y-3 rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900"
       onSubmit={(e) => {
         e.preventDefault()
         if (!busy) void submit()
       }}
     >
-      <h3 className="font-[650]">Descontar do estoque: {entry.fileName}</h3>
+      <h3 className="font-[650] [overflow-wrap:anywhere]">Descontar do estoque: {entry.fileName}</h3>
+      {subtitle && <p id={`${baseId}-sub`} className="text-sm text-zinc-500">{subtitle}</p>}
       {rows.map((r, i) => {
         const options = r.filamentId ? stock.views.filter((v) => v.spool.status === 'active' && v.spool.filamentId === r.filamentId) : []
         const n = rows.length > 1 ? ` ${i + 1}` : ''
+        const e = errs[i] ?? {}
+        const noteId = `${baseId}-note-${i}`
+        const gramsErrId = `${baseId}-gerr-${i}`
+        const filErrId = `${baseId}-ferr-${i}`
+        const describedBy = [partial ? noteId : '', e.grams ? gramsErrId : ''].filter(Boolean).join(' ') || undefined
         return (
-          <fieldset key={i} className="space-y-2">
-            <label className="block space-y-1">
+          <fieldset key={i} className="min-w-0 space-y-2 md:grid md:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)] md:gap-3 md:space-y-0">
+            {rows.length > 1 && <legend className="mb-1 text-sm font-semibold">Ferramenta {i + 1}</legend>}
+            <label className="block min-w-0 space-y-1">
               <span className="text-sm text-zinc-500">Filamento{n}</span>
-              <select className={inputCls} aria-label={`Filamento${n}`} value={r.filamentId} onChange={(e) => patchRow(i, { filamentId: e.target.value, spoolId: undefined })}>
+              <select
+                ref={(el) => { filamentRefs.current[i] = el }}
+                className={inputCls}
+                aria-label={`Filamento${n}`}
+                aria-invalid={e.filament || undefined}
+                aria-describedby={e.filament ? filErrId : undefined}
+                value={r.filamentId}
+                onChange={(ev) => patchRow(i, { filamentId: ev.target.value, spoolId: undefined })}
+              >
                 <option value="">Escolher…</option>
                 {stock.filaments.map((f) => <option key={f.id} value={f.id}>{filamentLabel(f)}</option>)}
               </select>
+              {e.filament && <p id={filErrId} className={errorCls}>Escolha o filamento.</p>}
             </label>
-            <label className="block space-y-1">
+            <label className="block min-w-0 space-y-1">
               <span className="text-sm text-zinc-500">Gramas{n}</span>
-              <input className={inputCls} inputMode="decimal" aria-label={`Gramas${n}`} value={r.gramsText} onChange={(e) => patchRow(i, { gramsText: e.target.value })} />
+              <input
+                ref={(el) => { gramsRefs.current[i] = el }}
+                className={inputCls}
+                inputMode="decimal"
+                aria-label={`Gramas${n}`}
+                aria-invalid={e.grams || undefined}
+                aria-describedby={describedBy}
+                value={r.gramsText}
+                onChange={(ev) => patchRow(i, { gramsText: ev.target.value })}
+              />
+              {partial && <p id={noteId} className={mutedCls}>{estimateNote(entry, r.estimateG)}</p>}
+              {e.grams && <p id={gramsErrId} className={errorCls}>Informe as gramas (maior que 0).</p>}
             </label>
             {r.filamentId && (
-              <label className="block space-y-1">
+              <label className="block min-w-0 space-y-1">
                 <span className="text-sm text-zinc-500">Rolo{n}</span>
-                <select className={inputCls} aria-label={`Rolo${n}`} value={chosen(i) ?? ''} onChange={(e) => patchRow(i, { spoolId: e.target.value || null })}>
+                <select className={inputCls} aria-label={`Rolo${n}`} aria-describedby={options.length === 0 ? `${baseId}-nospool-${i}` : undefined} value={chosen(i) ?? ''} onChange={(ev) => patchRow(i, { spoolId: ev.target.value || null })}>
                   <option value="">Não descontar</option>
                   {options.map((v) => (
                     <option key={v.spool.id} value={v.spool.id}>{v.spool.code} · {formatG(v.remainingG)} · {locationName(v.spool.locationId)}</option>
                   ))}
                 </select>
+                {options.length === 0 && <p id={`${baseId}-nospool-${i}`} className={mutedCls}>Nenhum rolo ativo deste filamento.</p>}
               </label>
             )}
           </fieldset>
         )
       })}
-      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="text-sm text-danger">Não foi possível descontar: {error}. Tente de novo.</p>}
       <div className="flex gap-2">
-        <button className={buttonCls} disabled={busy}>Descontar</button>
+        <button className={buttonCls} disabled={busy}>{busy ? 'Descontando…' : 'Descontar'}</button>
         <button type="button" className={secondaryButtonCls} disabled={busy} onClick={onBack}>Voltar</button>
       </div>
     </form>
   )
+}
+
+interface OpenState {
+  id: string
+  part: Part | null
+  projectId: string | null
+  ask?: boolean
+  reprint?: boolean
 }
 
 export function FinishedPrintsBanner() {
@@ -129,23 +217,36 @@ export function FinishedPrintsBanner() {
   const { agents } = useAgents()
   const printers = useLiveQuery(() => repo.printers.list(), [])
   // `reprint`: a peça já tinha desconto, o usuário confirmou descontar de novo; `ask`: aguardando essa resposta
-  const [open, setOpen] = useState<{ id: string; part: Part | null; projectId: string | null; ask?: boolean; reprint?: boolean } | null>(null)
+  const [open, setOpen] = useState<OpenState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const sectionRef = useRef<HTMLElement>(null)
+  // depois de fechar o formulário: 'card' = botão Descontar do card, 'next' = próximo card ou topo da seção
+  const focusAfter = useRef<{ kind: 'card' | 'next'; id: string } | null>(null)
+
+  useEffect(() => {
+    const target = focusAfter.current
+    if (!target || open) return
+    focusAfter.current = null
+    const section = sectionRef.current
+    if (target.kind === 'card') section?.querySelector<HTMLButtonElement>(`[data-deduct-for="${target.id}"]`)?.focus()
+    else (section?.querySelector<HTMLButtonElement>('[data-deduct-for]') ?? section)?.focus()
+  }, [open, pending])
 
   if (pending.length === 0) return null
 
   const nameOf = (id: string) => printers?.find((p) => p.id === id)?.name ?? 'Impressora'
   const locationOf = (printerId: string) => agents.find((a) => (a.printers ?? []).some((p) => p.printerId === printerId))?.locationId ?? null
 
-  const finish = async (id: string) => {
+  const finish = async (id: string, alreadyMarked = false) => {
     setOpen(null)
     setError(null)
     try {
-      await markDeducted(id)
+      if (!alreadyMarked) await markDeducted(id)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     }
+    focusAfter.current = { kind: 'next', id }
     notifyPendingChanged()
   }
 
@@ -157,6 +258,11 @@ export function FinishedPrintsBanner() {
         const project = await repo.projects.get(h.projectId)
         const part = project?.parts.find((p) => p.id === h.partId)
         if (project && part && partGrams(part) > 0) {
+          // cancelada/interrompida: só o formulário com a estimativa; a peça não muda de status nem pergunta reimpressão
+          if (isPartial(h)) {
+            setOpen({ id: h.id, part, projectId: project.id })
+            return
+          }
           // a peça só vira "impressa" quando o desconto for gravado (no próprio diálogo); Pular não mexe nela
           if ((await partDeductions(project.id, part.id)).length > 0) {
             setOpen({ id: h.id, part, projectId: project.id, ask: true })
@@ -175,19 +281,22 @@ export function FinishedPrintsBanner() {
   }
 
   return (
-    <section aria-label="Impressões terminadas" className="space-y-2">
+    <section ref={sectionRef} tabIndex={-1} aria-label="Impressões para baixa no estoque" className="space-y-2 outline-none">
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
       {pending.map((h) => {
-        const g = totalGrams(h)
         const isOpen = open?.id === h.id
+        const partial = isPartial(h)
+        const chip = chipLabel(h)
+        const useForm = isOpen && !open.ask && (partial || !open.part)
         return (
-          <div key={h.id} className={`space-y-2 text-sm ${isOpen ? "" : "rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900"}`}>
-            <p>
-              {nameOf(h.printerId)} terminou {h.fileName} — descontar {g > 0 ? `${Math.round(g)} g ` : ''}do estoque?
-            </p>
+          <div key={h.id} className={`space-y-2 text-sm ${isOpen ? '' : 'rounded-xl border border-orange-600 bg-white p-4 dark:border-orange-300 dark:bg-zinc-900'}`}>
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              {chip && <Chip tone={h.result === 'error' ? 'bad' : 'warn'}>{chip}</Chip>}
+              <p className="min-w-0 basis-full [overflow-wrap:anywhere] md:basis-0 md:flex-1">{noticeText(h, nameOf(h.printerId))}</p>
+            </div>
             {!isOpen && (
               <div className="flex gap-2">
-                <button type="button" className={buttonCls} disabled={busy} onClick={() => void startDeduct(h)}>Descontar</button>
+                <button type="button" data-deduct-for={h.id} className={buttonCls} disabled={busy} onClick={() => void startDeduct(h)}>Descontar</button>
                 <button type="button" className={secondaryButtonCls} disabled={busy} onClick={() => void finish(h.id)}>Pular</button>
               </div>
             )}
@@ -200,7 +309,7 @@ export function FinishedPrintsBanner() {
                 </div>
               </div>
             )}
-            {isOpen && !open.ask && open.part && open.projectId && (
+            {isOpen && !open.ask && !partial && open.part && open.projectId && (
               <DeductDialog
                 projectId={open.projectId}
                 part={open.part}
@@ -208,7 +317,16 @@ export function FinishedPrintsBanner() {
                 onClose={() => void finish(h.id)}
               />
             )}
-            {isOpen && !open.part && <HistoryDeductForm entry={h} locationId={locationOf(h.printerId)} onDone={() => void finish(h.id)} onBack={() => setOpen(null)} />}
+            {useForm && (
+              <HistoryDeductForm
+                entry={h}
+                partName={open.part?.name ?? null}
+                partFilamentIds={(open.part?.materials ?? []).map((m) => m.filamentId)}
+                locationId={locationOf(h.printerId)}
+                onDone={() => void finish(h.id, true)}
+                onBack={() => { setOpen(null); focusAfter.current = { kind: 'card', id: h.id } }}
+              />
+            )}
           </div>
         )
       })}

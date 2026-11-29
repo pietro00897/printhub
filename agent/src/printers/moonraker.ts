@@ -1,6 +1,6 @@
 import type { PrinterDriver } from './driver'
 import { assertIdleForMotion, validateAxes, validateJog, validateTemp } from './limits'
-import type { Axis, Capability, FetchFn, FilamentGrams, PrinterState, PrinterStatus } from './types'
+import type { Axis, Capability, FetchFn, FilamentGrams, FinishedJob, PrinterState, PrinterStatus } from './types'
 
 export interface MoonrakerOptions {
   host: string
@@ -36,11 +36,40 @@ function mapState(s: unknown): PrinterState {
     case 'error':
       return 'error'
     default:
-      return 'idle' // standby, cancelled
+      return 'idle' // standby; cancelled também: o fim cancelado é decidido pelo histórico (finishedJob), não pelo estado
   }
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const round1 = (n: number): number => Math.round(n * 10) / 10
+const baseName = (n: string): string => (n.split(/[\\/]/).pop() ?? n).trim().toLowerCase()
+
+interface JobMeta {
+  total: number | null
+  weightTotal: number | null
+  weights: number[]
+}
+
+function readMeta(m: any): JobMeta | null {
+  if (!m || typeof m !== 'object') return null
+  const weights = Array.isArray(m.filament_weights)
+    ? m.filament_weights.map((g: unknown) => num(g) ?? 0)
+    : []
+  const meta = { total: num(m.filament_total), weightTotal: num(m.filament_weight_total), weights }
+  return meta.total !== null || meta.weightTotal !== null || weights.some((g: number) => g > 0) ? meta : null
+}
+
+/** Gramas por ferramenta: `total` repartido pelo peso de cada ferramenta (ou tudo na 0 sem a divisão). */
+function splitGrams(total: number, weights: number[]): FilamentGrams[] | null {
+  if (!(total > 0)) return null
+  const sum = weights.reduce((a, b) => a + b, 0)
+  if (sum <= 0 || weights.filter((g) => g > 0).length <= 1) {
+    const tool = Math.max(0, weights.findIndex((g) => g > 0))
+    return [{ tool, grams: round1(total) }]
+  }
+  return weights.map((g, tool) => ({ tool, grams: round1((total * g) / sum) })).filter((e) => e.grams > 0)
+}
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v !== '' ? v : null)
 
 export function createMoonrakerDriver(opts: MoonrakerOptions): PrinterDriver {
@@ -211,6 +240,42 @@ export function createMoonrakerDriver(opts: MoonrakerOptions): PrinterDriver {
         }
         const total = num(r.filament_weight_total)
         return total !== null && total > 0 ? [{ tool: 0, grams: total }] : null
+      } catch {
+        return null
+      }
+    },
+
+    async finishedJob(fileName): Promise<FinishedJob | null> {
+      try {
+        const body = await json('/server/history/list?limit=5&order=desc')
+        const jobs: any[] = Array.isArray(body?.result?.jobs) ? body.result.jobs : []
+        const want = fileName ? baseName(fileName) : null
+        const job = jobs.find((j) => j && typeof j === 'object' && (want === null || (typeof j.filename === 'string' && baseName(j.filename) === want)))
+        const id = job?.job_id
+        if (!job || (typeof id !== 'string' && typeof id !== 'number') || String(id) === '') return null
+        const status = job.status
+        if (status === 'in_progress') return null
+        const result: FinishedJob['result'] = status === 'completed' ? 'completed' : status === 'cancelled' ? 'cancelled' : 'error'
+        const name = str(job.filename) ?? fileName ?? 'Impressão'
+
+        let meta = readMeta(job.metadata)
+        if (!meta) {
+          try {
+            meta = readMeta((await json(`/server/files/metadata?filename=${encodeURIComponent(name)}`))?.result)
+          } catch {
+            meta = null
+          }
+        }
+        const used = num(job.filament_used)
+        const ratio = used !== null && meta?.total ? used / meta.total : null
+        const progress = ratio === null ? null : Math.min(1, Math.max(0, ratio))
+        const weightTotal = meta ? (meta.weightTotal ?? (meta.weights.reduce((a, b) => a + b, 0) || null)) : null
+        let usedGrams: FilamentGrams[] | null = null
+        if (meta && weightTotal) {
+          if (result === 'completed') usedGrams = splitGrams(weightTotal, meta.weights)
+          else if (progress !== null) usedGrams = splitGrams(weightTotal * progress, meta.weights)
+        }
+        return { externalId: String(id), result, fileName: name, usedGrams, progress }
       } catch {
         return null
       }

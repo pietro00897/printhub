@@ -116,6 +116,18 @@ describe('createMonitor', () => {
     s.m.stop()
   })
 
+  it('passa o último progresso visto imprimindo no histórico', async () => {
+    const s = setup([
+      st({ state: 'printing', fileName: 'a.gcode', progress: 0.2, elapsedS: 60 }),
+      st({ state: 'printing', fileName: 'a.gcode', progress: 0.43, elapsedS: 120 }),
+      st({ state: 'idle', fileName: 'a.gcode', progress: 0 }),
+    ])
+    s.m.start()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(s.history.record).toHaveBeenCalledWith(expect.objectContaining({ result: 'cancelled', progress: 0.43 }))
+    s.m.stop()
+  })
+
   it('offline após 3 falhas; a volta do print terminado ainda grava histórico', async () => {
     const boom = new Error('x')
     const s = setup([st({ state: 'printing', fileName: 'a.gcode' }), boom, boom, st({ state: 'idle' })])
