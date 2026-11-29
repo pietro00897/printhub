@@ -4,5 +4,6 @@
   "supabaseUrl": "https://SEU-PROJETO.supabase.co",
   "supabaseAnonKey": "SUA-CHAVE-ANON",
   "slicers": {},
-  "market": { "amazon": true, "shopee": true, "browser": "chromium" }
+  "market": { "amazon": true, "shopee": true, "browser": "chromium" },
+  "watchFolders": []
 }

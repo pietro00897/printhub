@@ -19,6 +19,20 @@ export interface AgentConfig {
   market: { amazon: boolean; shopee: boolean; browser: BrowserKind }
   printers: PrinterConfig[]
   ai: AiConfig
+  watchFolders: WatchFolderConfig[]
+}
+
+export type WatchSource = 'flash-studio' | 'orcaslicer' | 'folder'
+
+/** Pasta que o agente vigia atrás de arquivos fatiados. `path` e `logDir` aceitam variáveis `%VAR%`. */
+export interface WatchFolderConfig {
+  path: string
+  source: WatchSource
+  recursive: boolean
+  /** Minúsculas, com ponto. */
+  extensions: string[]
+  /** Só `flash-studio`: pasta dos logs do fatiador (nome do projeto e slots do IFS). */
+  logDir: string | null
 }
 
 export interface AiConfig {
@@ -194,6 +208,51 @@ function parsePrinters(raw: unknown): PrinterConfig[] {
   })
 }
 
+const WATCH_SOURCES: WatchSource[] = ['flash-studio', 'orcaslicer', 'folder']
+
+/** Pastas vigiadas por padrão no Windows (os fatiadores do Pedro); nas outras plataformas, nenhuma. */
+export function defaultWatchFolders(platform: string): WatchFolderConfig[] {
+  if (platform !== 'win32') return []
+  return [
+    {
+      path: String.raw`%TEMP%\orca-flashforge\slice`,
+      source: 'flash-studio',
+      recursive: false,
+      extensions: ['.3mf'],
+      logDir: String.raw`%APPDATA%\Orca-Flashforge\log`,
+    },
+    { path: String.raw`%TEMP%\orcaslicer_model`, source: 'orcaslicer', recursive: true, extensions: ['.gcode'], logDir: null },
+  ]
+}
+
+function parseWatchFolders(raw: unknown, platform: string): WatchFolderConfig[] {
+  if (raw === undefined) return defaultWatchFolders(platform)
+  if (!Array.isArray(raw)) fail('watchFolders', 'deve ser uma lista')
+  return raw.map((entry, i): WatchFolderConfig => {
+    const f = `watchFolders[${i}]`
+    if (!isObject(entry)) fail(f, 'deve ser um objeto')
+    const path = requireString(entry, 'path', `${f}.path`).trim()
+    let source: WatchSource = 'folder'
+    if (entry.source !== undefined) {
+      if (typeof entry.source !== 'string' || !WATCH_SOURCES.includes(entry.source as WatchSource)) {
+        fail(`${f}.source`, `deve ser um destes: ${WATCH_SOURCES.join(', ')}`)
+      }
+      source = entry.source as WatchSource
+    }
+    let extensions = ['.3mf', '.gcode', '.gx']
+    if (entry.extensions !== undefined) {
+      if (!Array.isArray(entry.extensions) || entry.extensions.length === 0) fail(`${f}.extensions`, 'deve ser uma lista com ao menos uma extensão')
+      extensions = entry.extensions.map((e, j) => {
+        if (typeof e !== 'string' || !/^\.[^\s./\\]+$/.test(e.trim())) fail(`${f}.extensions[${j}]`, 'deve ser uma extensão com ponto, como ".3mf"')
+        return e.trim().toLowerCase()
+      })
+    }
+    const logDir = optionalString(entry, 'logDir', `${f}.logDir`)
+    if (logDir !== null && source !== 'flash-studio') fail(`${f}.logDir`, 'só vale para a fonte "flash-studio"')
+    return { path, source, recursive: optionalBool(entry, 'recursive', `${f}.recursive`, false), extensions, logDir }
+  })
+}
+
 export function parseConfig(raw: unknown, platform: string = process.platform): AgentConfig {
   if (!isObject(raw)) fail('(raiz)', 'deve ser um objeto JSON')
   const name = requireString(raw, 'name')
@@ -242,7 +301,17 @@ export function parseConfig(raw: unknown, platform: string = process.platform): 
     }
   }
 
-  return { name, locationId, supabaseUrl, supabaseAnonKey, slicers, market, printers: parsePrinters(raw.printers), ai: parseAi(raw.ai) }
+  return {
+    name,
+    locationId,
+    supabaseUrl,
+    supabaseAnonKey,
+    slicers,
+    market,
+    printers: parsePrinters(raw.printers),
+    ai: parseAi(raw.ai),
+    watchFolders: parseWatchFolders(raw.watchFolders, platform),
+  }
 }
 
 export async function loadConfig(
