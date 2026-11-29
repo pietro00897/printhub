@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { Filament } from '../domain/types'
 import { parseStockList } from './importList'
 import {
-  appendRows, buildPreviewRows, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
+  appendRows, autoPickedNotice, buildPreviewRows, NEW_FILAMENT, pickFilament, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
 } from './importPreview'
 
 const fil = (id: string, brand: string, type: string, colorName: string, colorHex: string, extra: Partial<Filament> = {}): Filament => ({
@@ -85,7 +85,7 @@ test('summary', () => {
     { raw: 'q', lineNo: 3, ok: false },
     line({ type: 'ABS', colorName: 'Azul', brand: 'A', lineNo: 4, quantity: 2 }),
   ], ctx)
-  expect(previewSummary(rows)).toEqual({ ready: 1, conferir: 1, naoEntendi: 1, totalSpools: 3, withErrors: 1 })
+  expect(previewSummary(rows)).toEqual({ ready: 1, conferir: 1, naoEntendi: 1, totalSpools: 3, withErrors: 1, autoPicked: 0 })
 })
 
 test('reparseRow lê de novo mantendo chave e local', () => {
@@ -101,4 +101,33 @@ test('integra com o leitor', () => {
   const rows = buildPreviewRows(lines, ctx)
   expect(rows[0].status).toBe('existe')
   expect(rows[1].status).toBe('novo')
+})
+
+const confLine = line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco neve', colorHex: '#fafafa', quantity: 2 })
+
+test('D3: conferir pré-escolhido vem autoPicked, segue conferir e não tem erro', () => {
+  const [r] = buildPreviewRows([confLine], { ...ctx, preselectConferir: true })
+  expect(r).toMatchObject({ status: 'conferir', autoPicked: true, choice: 'existing' })
+  expect(rowErrors(r)).toEqual([])
+  const [plain] = buildPreviewRows([confLine], ctx)
+  expect(plain.autoPicked).toBe(false)
+  const [igual] = buildPreviewRows([line({ brand: 'Voolt', type: 'PETG', colorName: 'Preto' })], { ...ctx, preselectConferir: true })
+  expect(igual.autoPicked).toBe(false)
+})
+
+test('D3: resumo conta autoPicked e as linhas seguem prontas', () => {
+  const rows = buildPreviewRows([confLine, { ...confLine, lineNo: 2 }, line({ brand: 'Voolt', type: 'PETG', colorName: 'Preto', lineNo: 3 })], { ...ctx, preselectConferir: true })
+  expect(previewSummary(rows)).toMatchObject({ ready: 3, conferir: 0, autoPicked: 2, totalSpools: 5 })
+  expect(autoPickedNotice(2)).toBe('2 linhas com filamento escolhido automaticamente. Confira antes de lançar.')
+  expect(autoPickedNotice(1)).toBe('1 linha com filamento escolhido automaticamente. Confira antes de lançar.')
+  expect(autoPickedNotice(0)).toBe('')
+})
+
+test('D3: mexer no select zera autoPicked', () => {
+  const [r] = buildPreviewRows([confLine], { ...ctx, preselectConferir: true })
+  const other = r.candidates.find((id) => id !== r.filamentId) as string
+  expect(pickFilament(r, other)).toMatchObject({ autoPicked: false, choice: 'existing', filamentId: other })
+  expect(pickFilament(r, NEW_FILAMENT)).toMatchObject({ autoPicked: false, choice: 'new', filamentId: null })
+  expect(pickFilament(r, '')).toMatchObject({ autoPicked: false, choice: null })
+  expect(previewSummary([pickFilament(r, other)]).autoPicked).toBe(0)
 })

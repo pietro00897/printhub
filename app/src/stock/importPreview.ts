@@ -46,6 +46,8 @@ export interface PreviewRow {
   netG: number
   priceCents: number | null
   locationId: string
+  /** Filamento da linha "conferir" escolhido automaticamente (o mais parecido); some quando a pessoa mexe no select. */
+  autoPicked: boolean
 }
 
 export interface PreviewContext {
@@ -79,7 +81,7 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
   const row: PreviewRow = {
     key, lineNo: line.lineNo, raw: line.raw, source: ctx.source ?? 'lista', status: 'nao-entendi', filamentId: null, choice: null, candidates: [],
     newFilament: { brand: '', type: '', colorName: '', colorHex: DEFAULT_HEX, colorEstimated: false },
-    quantity: 1, netG: DEFAULT_NET_G, priceCents: null, locationId: line.locationId ?? ctx.defaultLocationId,
+    quantity: 1, netG: DEFAULT_NET_G, priceCents: null, locationId: line.locationId ?? ctx.defaultLocationId, autoPicked: false,
   }
   if (!line.ok) return row
 
@@ -104,7 +106,10 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
     existing = match.filament
   } else if (match.kind === 'parecidos') {
     row.status = 'conferir'
-    if (ctx.preselectConferir) existing = match.candidates[0]
+    if (ctx.preselectConferir) {
+      existing = match.candidates[0]
+      row.autoPicked = !!existing
+    }
   } else {
     row.status = 'novo'
     row.choice = 'new'
@@ -157,11 +162,14 @@ export interface PreviewSummary {
   totalSpools: number
   /** Linhas só com erro de campo (fora conferir pendente e não entendidas). */
   withErrors: number
+  /** Linhas "conferir" com filamento escolhido automaticamente (já contadas em `ready` quando sem erro). */
+  autoPicked: number
 }
 
 export function previewSummary(rows: PreviewRow[]): PreviewSummary {
-  const s: PreviewSummary = { ready: 0, conferir: 0, naoEntendi: 0, totalSpools: 0, withErrors: 0 }
+  const s: PreviewSummary = { ready: 0, conferir: 0, naoEntendi: 0, totalSpools: 0, withErrors: 0, autoPicked: 0 }
   for (const r of rows) {
+    if (r.autoPicked && r.status === 'conferir') s.autoPicked++
     if (r.status === 'nao-entendi') s.naoEntendi++
     else if (r.choice === null) s.conferir++
     else if (rowErrors(r).length) s.withErrors++
@@ -181,4 +189,21 @@ export function reparseRow(row: PreviewRow, text: string, ctx: PreviewContext): 
     ? { ...first, raw: text.trim(), lineNo: row.lineNo, locationId: row.locationId }
     : { raw: text.trim(), lineNo: row.lineNo, ok: false }
   return buildRow(line, { ...ctx, defaultLocationId: row.locationId }, row.key)
+}
+
+export const NEW_FILAMENT = '__new'
+
+/** Troca do select de filamento: '' = sem escolha, NEW_FILAMENT = criar, senão o id. Zera `autoPicked`. */
+export function pickFilament(row: PreviewRow, value: string): PreviewRow {
+  if (value === '') return { ...row, filamentId: null, choice: null, autoPicked: false }
+  if (value === NEW_FILAMENT) return { ...row, filamentId: null, choice: 'new', autoPicked: false }
+  return { ...row, filamentId: value, choice: 'existing', autoPicked: false }
+}
+
+/** Frase do resumo antes de lançar (vazia quando não há nenhuma). */
+export function autoPickedNotice(n: number): string {
+  if (n <= 0) return ''
+  return n === 1
+    ? '1 linha com filamento escolhido automaticamente. Confira antes de lançar.'
+    : `${n} linhas com filamento escolhido automaticamente. Confira antes de lançar.`
 }

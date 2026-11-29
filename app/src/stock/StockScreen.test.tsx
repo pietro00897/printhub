@@ -32,8 +32,22 @@ beforeEach(async () => {
 
 test('sem rolos mostra o aviso e o resumo zerado', async () => {
   await renderScreen()
-  expect(await screen.findByText('Nenhum rolo cadastrado. Toque em Novo rolo.')).toBeInTheDocument()
+  expect(await screen.findByText('Nenhum rolo cadastrado. Cole sua planilha para lançar o estoque de uma vez, ou use Novo rolo.')).toBeInTheDocument()
   expect(screen.getByText(/0 rolos · 0,0 kg/)).toBeInTheDocument()
+})
+
+test('estoque vazio oferece Lançar lista', async () => {
+  await renderScreen()
+  const empty = (await screen.findByText(/Cole sua planilha para lançar o estoque/)).parentElement as HTMLElement
+  expect(within(empty).getByRole('link', { name: 'Lançar lista' })).toHaveAttribute('href', '/estoque/lancar')
+})
+
+test('com rolos, Lançar lista aparece ao lado de Novo rolo', async () => {
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  await screen.findByRole('region', { name: 'Casa A' })
+  expect(screen.getByRole('link', { name: 'Lançar lista' })).toHaveAttribute('href', '/estoque/lancar')
+  expect(screen.getByRole('button', { name: 'Novo rolo' })).toBeInTheDocument()
 })
 
 test('agrupa por local com resumo e restante formatado', async () => {

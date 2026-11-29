@@ -5,6 +5,7 @@ import { newId } from '../domain/ids'
 import { formatG } from '../stock/format'
 import { Modal } from '../ui/Modal'
 import { buttonCls, inputCls, secondaryButtonCls, TextInput } from '../ui/fields'
+import { captionCls, QuantityInput, removeCls } from '../ui/rowParts'
 import { AlertIcon, CloseIcon, UploadIcon } from '../ui/icons'
 import { Chip, EmptyState, errorCls, h2Cls, Swatch } from '../ui/layout'
 import type { QuoteContext } from './form'
@@ -31,10 +32,6 @@ const HINTS: Record<ImportMode, string> = {
 
 /** Colunas da linha no PC; o cabeçalho usa a mesma grade. */
 const DESKTOP_COLS = '@4xl:grid-cols-[minmax(0,1fr)_4.5rem_19rem_9.5rem_2.75rem]'
-const captionCls = 'mb-1 block text-[13px] text-zinc-500 @4xl:hidden'
-const removeCls =
-  'grid size-11 shrink-0 place-items-center rounded-lg border border-zinc-300 text-zinc-500 hover:border-zinc-400 hover:text-zinc-900 dark:border-zinc-700 dark:hover:text-zinc-100'
-
 function FilamentSelect({ row, ctx, onChange, describedBy }: { row: ImportRow; ctx: QuoteContext; onChange: (filamentId: string) => void; describedBy?: string }) {
   if (row.materials.length > 1) {
     const names = row.materials.map((m) => ctx.filaments.find((f) => f.id === m.filamentId)).map((f) => (f ? `${f.type} ${f.colorName}` : 'Filamento removido'))
@@ -61,31 +58,6 @@ function FilamentSelect({ row, ctx, onChange, describedBy }: { row: ImportRow; c
         ))}
       </select>
     </span>
-  )
-}
-
-/** Quantidade de 1 a 999: deixa apagar enquanto digita e volta ao valor válido ao sair do campo. */
-function QuantityInput({ label, value, disabled, onChange }: { label: string; value: number; disabled: boolean; onChange: (n: number) => void }) {
-  const [text, setText] = useState(String(value))
-  const [seen, setSeen] = useState(value)
-  if (seen !== value) {
-    setSeen(value)
-    if (Number(text) !== value) setText(String(value))
-  }
-  return (
-    <input
-      aria-label={label}
-      inputMode="numeric"
-      className={inputCls}
-      value={text}
-      disabled={disabled}
-      onChange={(ev) => {
-        const digits = ev.target.value.replace(/\D/g, '')
-        setText(digits)
-        if (digits) onChange(Math.min(999, Math.max(1, Number(digits))))
-      }}
-      onBlur={() => setText(String(value))}
-    />
   )
 }
 
