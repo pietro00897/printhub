@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { getDeviceLocation } from '../db/deviceLocation'
 import type { Filament, SpoolStatus } from '../domain/types'
 import { filamentLabel } from '../quote/form'
-import { buttonCls, inputCls } from '../ui/fields'
+import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { PlusIcon } from '../ui/icons'
 import { Chip, EmptyState, Swatch, WeightBar, h2Cls, listCls, rowCls, surfaceCls } from '../ui/layout'
 import { formatG, formatKg } from './format'
@@ -63,12 +63,15 @@ export function SpoolsTab() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <p className="num font-medium">{countLabel(activeViews.length)} · {formatKg(activeTotal)}</p>
-        <button type="button" className={buttonCls} onClick={() => setAdding(true)}>
-          <PlusIcon />
-          Novo rolo
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <p className="num w-full font-medium sm:w-auto">{countLabel(activeViews.length)} · {formatKg(activeTotal)}</p>
+        <div className="flex w-full gap-2 sm:w-auto">
+          <Link to="/estoque/lancar" className={`${secondaryButtonCls} flex-1 sm:flex-none`}>Lançar lista</Link>
+          <button type="button" className={`${buttonCls} flex-1 sm:flex-none`} onClick={() => setAdding(true)}>
+            <PlusIcon />
+            Novo rolo
+          </button>
+        </div>
       </div>
       {adding && (
         <SpoolForm
@@ -90,7 +93,11 @@ export function SpoolsTab() {
           {STATUS_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
       </div>
-      {views.length === 0 && <EmptyState>Nenhum rolo cadastrado. Toque em Novo rolo.</EmptyState>}
+      {views.length === 0 && (
+        <EmptyState action={<Link to="/estoque/lancar" className={buttonCls}>Lançar lista</Link>}>
+          Nenhum rolo cadastrado. Cole sua planilha para lançar o estoque de uma vez, ou use Novo rolo.
+        </EmptyState>
+      )}
       {views.length > 0 && shown.length === 0 && <EmptyState>Nenhum rolo encontrado com esses filtros.</EmptyState>}
       {groups.map(({ location, items }) => (
         <section key={location.id} aria-label={location.name} className="space-y-2 pt-2">

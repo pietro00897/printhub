@@ -17,6 +17,7 @@ import { QuickQuoteScreen } from './quote/QuickQuoteScreen'
 import { QuotesScreen } from './quotes/QuotesScreen'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { SpoolScreen } from './stock/SpoolScreen'
+import { StockImportScreen } from './stock/StockImportScreen'
 import { StockScreen } from './stock/StockScreen'
 import { createSupabaseRemote } from './sync/supabaseRemote'
 
@@ -64,6 +65,7 @@ export default function App() {
               <Route path="impressoras" element={<PrintersScreen />} />
               <Route path="impressora/:id" element={<PrinterDetail />} />
               <Route path="estoque" element={<StockScreen />} />
+              <Route path="estoque/lancar" element={<StockImportScreen />} />
               <Route path="rolo/:id" element={<SpoolScreen />} />
               <Route path="filamentos" element={<Navigate to="/estoque?aba=catalogo" replace />} />
               <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} changePassword={changePassword} />} />

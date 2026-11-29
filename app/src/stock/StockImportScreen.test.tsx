@@ -1,0 +1,325 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { db } from '../db/db'
+import { repo } from '../db/repo'
+import { ensureSeeds } from '../db/seeds'
+import { formatBRL } from '../domain/money'
+import type { Filament } from '../domain/types'
+import { DRAFT_KEY } from './importDraft'
+import { StockImportScreen } from './StockImportScreen'
+
+const mocks = vi.hoisted(() => ({ fail: false, calls: 0 }))
+vi.mock('./importService', async (orig) => {
+  const real = await orig<typeof import('./importService')>()
+  return {
+    ...real,
+    launchStockImport: vi.fn(async (...args: Parameters<typeof real.launchStockImport>) => {
+      mocks.calls++
+      if (mocks.fail) throw new Error('falha simulada')
+      return real.launchStockImport(...args)
+    }),
+  }
+})
+
+const fil = (id: string, type: string, colorName: string, colorHex: string, price = 7900): Filament => ({
+  id, brand: 'Voolt', type, colorName, colorHex, pricePaidCents: price, spoolWeightG: 1000, archived: false, updatedAt: '', deleted: false,
+})
+const LIST = ['3 PETG preto 1kg Voolt 89', '2 ABS vermelho 1kg Outra 95', 'PLA branco neve Voolt 60', 'zzzz qqq'].join('\n')
+
+function renderScreen() {
+  return render(
+    <MemoryRouter initialEntries={['/estoque/lancar']}>
+      <Routes>
+        <Route path="/estoque/lancar" element={<StockImportScreen />} />
+        <Route path="/estoque" element={<p>Tela do estoque</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+async function paste(text: string) {
+  const box = await screen.findByLabelText('Cole a planilha ou a lista')
+  fireEvent.change(box, { target: { value: text } })
+  const read = screen.getByRole('button', { name: /^Ler (lista|e adicionar)$/ })
+  await waitFor(() => expect(read).toBeEnabled())
+  await userEvent.click(read)
+}
+const row = (n: number) => screen.getByRole('listitem', { name: new RegExp(`^Linha ${n},`) })
+const launchBtn = () => screen.getByRole('button', { name: /^Lançar \d+ carret|^Tentar de novo|^Lançando/ })
+const counts = async () => ({
+  filaments: (await repo.filaments.list()).length,
+  spools: (await repo.spools.list()).length,
+  events: (await repo.spoolEvents.list()).length,
+})
+
+beforeEach(async () => {
+  mocks.fail = false
+  mocks.calls = 0
+  sessionStorage.clear()
+  await db.delete()
+  await db.open()
+  await ensureSeeds(db)
+  for (const f of [fil('f1', 'PETG', 'Preto', '#1a1a1a'), fil('f2', 'PLA', 'Branco', '#ffffff'), fil('f3', 'PLA', 'Branco gelo', '#f2f2f2')]) await repo.filaments.save(f)
+})
+
+test('vazio: Ler lista desabilitado e dica ligada ao campo', async () => {
+  renderScreen()
+  const box = await screen.findByLabelText('Cole a planilha ou a lista')
+  expect(screen.getByRole('button', { name: 'Ler lista' })).toBeDisabled()
+  expect(box).toHaveAccessibleDescription(/Uma compra por linha/)
+  expect(screen.queryByRole('list', { name: 'Prévia da lista' })).toBeNull()
+})
+
+test('lê a lista: selos, resumo, nomes únicos e foco no título; nada vai ao banco antes do Lançar', async () => {
+  const before = await counts()
+  renderScreen()
+  await paste(LIST)
+  const list = screen.getByRole('list', { name: 'Prévia da lista' })
+  expect(within(list).getAllByRole('listitem')).toHaveLength(4)
+  expect(screen.getByRole('heading', { name: 'Prévia · 4 linhas' })).toHaveFocus()
+  expect(screen.getByText('2 prontas · 1 para conferir · 1 não entendida')).toBeInTheDocument()
+  expect(row(1)).toHaveAccessibleName(/existe, PETG Preto \(Voolt\)/)
+  expect(row(2)).toHaveAccessibleName(/novo/)
+  expect(row(3)).toHaveAccessibleName(/conferir/)
+  expect(row(4)).toHaveAccessibleName(/não entendi/)
+  expect(screen.getByRole('textbox', { name: 'Texto da linha 4' })).toHaveValue('zzzz qqq')
+  for (const n of [2, 3]) {
+    expect(within(row(n)).getByRole('textbox', { name: `Quantidade da linha ${n}` })).toBeInTheDocument()
+    expect(within(row(n)).getByRole('textbox', { name: `Peso líquido da linha ${n}` })).toBeInTheDocument()
+    expect(within(row(n)).getByRole('textbox', { name: `Preço pago da linha ${n}` })).toBeInTheDocument()
+    expect(within(row(n)).getByRole('combobox', { name: `Local da linha ${n}` })).toBeInTheDocument()
+  }
+  expect(within(row(2)).getByRole('textbox', { name: 'Marca da linha 2' })).toHaveValue('Outra')
+  expect(await counts()).toEqual(before)
+})
+
+test('cabeçalho reconhecido e ordem usada sem cabeçalho', async () => {
+  renderScreen()
+  await paste('Marca;Tipo;Cor;Peso;Preço;Qtd\nVoolt;PETG;Preto;1kg;79;2')
+  expect(screen.getByText(/^Colunas lidas: Marca, Tipo, Cor, Peso, Preço, Qtd/)).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Descartar lista' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Sim, descartar' }))
+  await paste('Voolt;PETG;Preto;1kg;79;2')
+  expect(screen.getByText(/^Sem cabeçalho: li na ordem Marca, Tipo, Cor, Peso, Preço, Qtd/)).toBeInTheDocument()
+})
+
+test('100 linhas viram 100 linhas na prévia', async () => {
+  renderScreen()
+  await paste(Array.from({ length: 100 }, (_, i) => `1 PETG preto 1kg Voolt ${70 + (i % 5)}`).join('\n'))
+  expect(within(screen.getByRole('list', { name: 'Prévia da lista' })).getAllByRole('listitem')).toHaveLength(100)
+})
+
+test('D3: conferir vem com o parecido escolhido, aberta, com os outros no select, e o rodapé avisa', async () => {
+  renderScreen()
+  await paste(LIST)
+  const pick = within(row(3)).getByRole('combobox', { name: 'Filamento da linha 3' }) as HTMLSelectElement
+  expect(pick.value).not.toBe('')
+  const labels = Array.from(pick.options).map((o) => o.text)
+  expect(labels[0]).toBe('Escolha o filamento')
+  expect(labels[labels.length - 1]).toBe('Criar filamento novo')
+  expect(labels.filter((l) => l.startsWith('PLA Branco')).length).toBeGreaterThanOrEqual(2)
+  expect(screen.getByText('1 linha com filamento escolhido automaticamente. Confira antes de lançar.')).toBeInTheDocument()
+  // mexer no select zera o aviso
+  const other = Array.from(pick.options).find((o) => o.value && o.value !== pick.value && o.value !== '__new')!
+  await userEvent.selectOptions(pick, other.value)
+  expect(screen.queryByText(/escolhido automaticamente/)).toBeNull()
+})
+
+test('D3: linha autoPicked não bloqueia o Lançar', async () => {
+  renderScreen()
+  await paste('PLA branco neve Voolt 60')
+  expect(screen.getByText(/escolhido automaticamente/)).toBeInTheDocument()
+  expect(launchBtn()).toBeEnabled()
+})
+
+test('"Criar filamento novo" mostra Marca, Tipo, Cor e Amostra', async () => {
+  renderScreen()
+  await paste('PLA branco neve Voolt 60')
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filamento da linha 1' }), 'Criar filamento novo')
+  for (const f of ['Marca', 'Tipo', 'Cor', 'Amostra']) expect(screen.getByLabelText(`${f} da linha 1`)).toBeInTheDocument()
+  expect(screen.getByText('estimada')).toBeInTheDocument()
+})
+
+test('local padrão e Aplicar a todas', async () => {
+  renderScreen()
+  await paste('1 ABS vermelho 1kg Outra 95\n1 ABS azul 1kg Outra 95')
+  const loc = (n: number) => within(row(n)).getByRole('combobox', { name: `Local da linha ${n}` }) as HTMLSelectElement
+  expect(loc(1).selectedOptions[0].text).toBe('Casa A')
+  await userEvent.selectOptions(screen.getByLabelText('Local de todas'), 'Casa B')
+  await userEvent.click(screen.getByRole('button', { name: 'Aplicar a todas' }))
+  expect(loc(1).selectedOptions[0].text).toBe('Casa B')
+  expect(loc(2).selectedOptions[0].text).toBe('Casa B')
+  expect(screen.getByText('Local Casa B aplicado a 2 linhas.')).toBeInTheDocument()
+  await userEvent.selectOptions(loc(2), 'Casa A')
+  expect(loc(1).selectedOptions[0].text).toBe('Casa B')
+  expect(loc(2).selectedOptions[0].text).toBe('Casa A')
+})
+
+test('erros de campo marcam aria-invalid, bloqueiam o Lançar e a barra diz o que falta', async () => {
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 95')
+  const qty = within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })
+  await userEvent.clear(qty)
+  await userEvent.type(qty, '60')
+  expect(qty).toHaveValue('60')
+  expect(within(row(1)).getByText('Use de 1 a 50.')).toBeInTheDocument()
+  const status = screen.getAllByRole('status').find((s) => /Corrija/.test(s.textContent ?? ''))
+  expect(status).toHaveTextContent('Corrija 1 campo')
+  expect(launchBtn()).toBeDisabled()
+  await userEvent.clear(qty)
+  await userEvent.type(qty, '2')
+  const price = within(row(1)).getByRole('textbox', { name: 'Preço pago da linha 1' })
+  await userEvent.clear(price)
+  expect(price).toBeInvalid()
+  expect(within(row(1)).getByText('Informe o preço.')).toBeInTheDocument()
+  const weight = within(row(1)).getByRole('textbox', { name: 'Peso líquido da linha 1' })
+  await userEvent.clear(weight)
+  expect(weight).toBeInvalid()
+  expect(launchBtn()).toBeDisabled()
+  await userEvent.type(price, '95')
+  await userEvent.type(weight, '1000')
+  expect(launchBtn()).toBeEnabled()
+})
+
+test('preço diferente num "existe" mostra o aviso exato', async () => {
+  renderScreen()
+  await paste('3 PETG preto 1kg Voolt 89')
+  const warn = `Preço novo: ${formatBRL(8900)} (era ${formatBRL(7900)}). Vale para orçamentos novos.`.replace(/\s/g, ' ')
+  expect(await screen.findByText(warn)).toBeInTheDocument()
+  expect(within(row(1)).getByRole('textbox', { name: 'Preço pago da linha 1' })).toHaveAccessibleDescription(expect.stringContaining('Preço novo'))
+})
+
+test('D1: "existe" sem pendência fica compacta com Editar; com aviso de preço fica aberta', async () => {
+  renderScreen()
+  await paste('3 PETG preto 1kg Voolt 79\n1 PETG preto 1kg Voolt 89')
+  expect(within(row(1)).queryByRole('textbox', { name: 'Quantidade da linha 1' })).toBeNull()
+  expect(within(row(1)).getByText(/3 × 1\.000 g/)).toBeInTheDocument()
+  expect(within(row(2)).getByRole('textbox', { name: 'Quantidade da linha 2' })).toBeInTheDocument()
+  await userEvent.click(within(row(1)).getByRole('button', { name: 'Editar linha 1' }))
+  expect(within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })).toHaveValue('3')
+})
+
+test('remover atualiza o resumo e leva o foco à linha seguinte', async () => {
+  renderScreen()
+  await paste('1 ABS vermelho 1kg Outra 95\n2 ABS azul 1kg Outra 95\n3 ABS verde 1kg Outra 95')
+  expect(screen.getByRole('heading', { name: 'Prévia · 3 linhas' })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Remover linha 2' }))
+  expect(screen.getByRole('heading', { name: 'Prévia · 2 linhas' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Remover linha 3' })).toHaveFocus()
+  expect(screen.getByText('Linha 2 removida.')).toBeInTheDocument()
+  expect(launchBtn()).toHaveTextContent('Lançar 4 carretéis')
+})
+
+test('não entendida: Ler de novo corrige; Descartar remove; bloqueia o Lançar enquanto pendente', async () => {
+  renderScreen()
+  await paste('1 ABS vermelho 1kg Outra 95\nzzzz qqq\nwwww')
+  expect(screen.getByText(/Resolva 2 linhas não entendidas/)).toBeInTheDocument()
+  expect(launchBtn()).toBeDisabled()
+  const txt = screen.getByRole('textbox', { name: 'Texto da linha 2' })
+  await userEvent.clear(txt)
+  await userEvent.type(txt, '2 PETG preto 1kg Voolt 79')
+  await userEvent.click(screen.getByRole('button', { name: 'Ler de novo a linha 2' }))
+  expect(row(2)).toHaveAccessibleName(/existe/)
+  await userEvent.click(screen.getByRole('button', { name: 'Descartar a linha 3' }))
+  expect(screen.queryByText(/Resolva/)).toBeNull()
+  expect(launchBtn()).toBeEnabled()
+})
+
+test('filtro Para conferir e Ir para a próxima', async () => {
+  renderScreen()
+  await paste(LIST)
+  await userEvent.click(screen.getByRole('button', { name: /^Para conferir \(2\)/ }))
+  expect(within(screen.getByRole('list', { name: 'Prévia da lista' })).getAllByRole('listitem')).toHaveLength(2)
+  await userEvent.click(screen.getByRole('button', { name: 'Todas' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Ir para a próxima' }))
+  expect(within(row(3)).getByRole('combobox', { name: 'Filamento da linha 3' })).toHaveFocus()
+})
+
+test('Colar mais linhas e Ler e adicionar mantêm as edições e numeram em seguida', async () => {
+  renderScreen()
+  await paste('1 ABS vermelho 1kg Outra 95')
+  expect(screen.getByText('Texto colado · 1 linha')).toBeInTheDocument()
+  const qty = within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })
+  await userEvent.clear(qty)
+  await userEvent.type(qty, '7')
+  await userEvent.click(screen.getByRole('button', { name: 'Colar mais linhas' }))
+  await paste('2 ABS azul 1kg Outra 95')
+  expect(within(screen.getByRole('list', { name: 'Prévia da lista' })).getAllByRole('listitem')).toHaveLength(2)
+  expect(within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })).toHaveValue('7')
+  expect(within(row(2)).getByRole('textbox', { name: 'Quantidade da linha 2' })).toHaveValue('2')
+})
+
+test('Enter num campo não lança', async () => {
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 95')
+  await userEvent.type(within(row(1)).getByRole('textbox', { name: 'Marca da linha 1' }), '{Enter}')
+  expect(mocks.calls).toBe(0)
+  expect(await counts()).toMatchObject({ spools: 0 })
+})
+
+test('Lançar grava tudo, mostra o resumo e apaga o rascunho; duplo clique não duplica', async () => {
+  renderScreen()
+  await paste('3 PETG preto 1kg Voolt 89\n2 ABS vermelho 1kg Outra 95')
+  expect(sessionStorage.getItem(DRAFT_KEY)).not.toBeNull()
+  await userEvent.dblClick(launchBtn())
+  const title = await screen.findByRole('heading', { name: 'Lista lançada' })
+  expect(title).toHaveFocus()
+  expect(screen.getByText('5 carretéis criados (R-001 a R-005) · 1 filamento novo · 1 preço atualizado')).toBeInTheDocument()
+  expect(mocks.calls).toBe(1)
+  expect(await counts()).toMatchObject({ spools: 5, events: 5 })
+  expect((await repo.filaments.list()).find((f) => f.id === 'f1')?.pricePaidCents).toBe(8900)
+  expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+  expect(screen.getByRole('link', { name: 'Ver estoque' })).toHaveAttribute('href', '/estoque')
+  await userEvent.click(screen.getByRole('button', { name: 'Lançar outra lista' }))
+  expect(await screen.findByLabelText('Cole a planilha ou a lista')).toBeInTheDocument()
+})
+
+test('falha na gravação: mensagem, nada gravado, prévia editável; tentar de novo lança com o mesmo lote', async () => {
+  mocks.fail = true
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 95')
+  const before = await counts()
+  await userEvent.click(launchBtn())
+  const msg = await screen.findByText('Não deu para lançar. Nada foi gravado. Tente de novo.')
+  expect(msg).toHaveFocus()
+  expect(await counts()).toEqual(before)
+  const qty = within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })
+  expect(qty).toBeEnabled()
+  const batch = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}').batchId
+  mocks.fail = false
+  await userEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  expect(typeof batch).toBe('string')
+  expect(await counts()).toMatchObject({ spools: 2 })
+})
+
+test('rascunho: voltar à tela restaura a prévia e o lote; Descartar lista apaga', async () => {
+  const first = renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 95')
+  const batch = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}').batchId
+  const qty = within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })
+  await userEvent.clear(qty)
+  await userEvent.type(qty, '4')
+  first.unmount()
+  renderScreen()
+  expect(await screen.findByRole('heading', { name: 'Prévia · 1 linha' })).toBeInTheDocument()
+  expect(within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })).toHaveValue('4')
+  expect(JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}').batchId).toBe(batch)
+  await userEvent.click(screen.getByRole('button', { name: 'Descartar lista' }))
+  expect(screen.getByText('Descartar a linha?')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Sim, descartar' }))
+  expect(sessionStorage.getItem(DRAFT_KEY)).toBeNull()
+  expect(screen.queryByRole('list', { name: 'Prévia da lista' })).toBeNull()
+})
+
+test('sessionStorage indisponível não quebra a tela', async () => {
+  const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new Error('cheio')
+  })
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 95')
+  expect(screen.getByRole('list', { name: 'Prévia da lista' })).toBeInTheDocument()
+  spy.mockRestore()
+})
