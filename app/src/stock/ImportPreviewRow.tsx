@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatBRL, parseBRL } from '../domain/money'
 import type { Filament, Location } from '../domain/types'
 import { filamentLabel } from '../quote/form'
@@ -95,6 +95,13 @@ export interface PreviewRowProps {
 /** Uma linha da prévia. Uma só marcação para as três faixas (cartão, cartão em linha e tabela), pela largura do contêiner. */
 export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChange, onRemove, onOpen }: PreviewRowProps) {
   const n = row.lineNo
+  const liRef = useRef<HTMLLIElement>(null)
+  const wantFocus = useRef(false)
+  useEffect(() => {
+    if (compact || !wantFocus.current) return
+    wantFocus.current = false
+    liRef.current?.querySelector<HTMLElement>('input, select')?.focus()
+  }, [compact])
   const titleId = `${row.key}-title`
   const errId = `${row.key}-err`
   const noteId = `${row.key}-note`
@@ -133,29 +140,36 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
   if (compact) {
     const where = places.find((l) => l.id === row.locationId)?.name ?? 'Sem local'
     return (
-      <li aria-labelledby={titleId} className="flex items-center gap-3 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <p id={titleId} className="m-0 flex min-w-0 items-center gap-2">
-            <span className="sr-only">Linha {n}, existe, {label}</span>
-            <span aria-hidden className="contents">
-              <Chip tone="ok">existe</Chip>
-              <Swatch size={16} color={filament?.colorHex ?? 'transparent'} />
-              <span className="truncate font-medium">{label}</span>
+      <li ref={liRef} aria-labelledby={titleId} className="flex items-center gap-1 py-1 pl-4 pr-2">
+        <button
+          type="button"
+          aria-label={`Editar ${label}`}
+          className="block min-h-11 min-w-0 flex-1 cursor-pointer rounded-lg border-0 bg-transparent px-0 py-1.5 text-left"
+          onClick={() => {
+            wantFocus.current = true
+            onOpen()
+          }}
+        >
+          <span id={titleId} className="sr-only">Linha {n}, existe, {label}</span>
+          <span aria-hidden className="flex min-w-0 items-center gap-2">
+            <Swatch size={16} color={filament?.colorHex ?? 'transparent'} />
+            <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{label}</span>
+          </span>
+          <span aria-hidden className="mt-1 flex min-w-0 items-start gap-2">
+            <Chip tone="ok">existe</Chip>
+            <span className="num min-w-0 text-[12.5px] text-zinc-500 [overflow-wrap:anywhere]">
+              {row.quantity} × {formatG(row.netG)}{row.priceCents !== null ? ` · ${formatBRL(row.priceCents)}` : ''} · {where}
             </span>
-          </p>
-          <p className="num m-0 mt-1 truncate text-[12.5px] text-zinc-500">
-            {row.quantity} × {formatG(row.netG)}{row.priceCents !== null ? ` · ${formatBRL(row.priceCents)}` : ''} · {where}
-          </p>
-        </div>
-        <button type="button" className={secondaryButtonCls} aria-label={`Editar linha ${n}`} onClick={onOpen}>Editar</button>
-        {removeBtn('')}
+          </span>
+        </button>
+        {removeBtn('shrink-0')}
       </li>
     )
   }
 
   const errIds = errors.length ? errId : undefined
   return (
-    <li aria-labelledby={titleId} className={`grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3 @2xl:grid-cols-[4.5rem_6rem_7rem_minmax(0,1fr)_2.75rem] ${previewTableCols}`}>
+    <li ref={liRef} aria-labelledby={titleId} className={`grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3 @2xl:grid-cols-[4.5rem_6rem_7rem_minmax(0,1fr)_2.75rem] ${previewTableCols}`}>
       <p id={titleId} className="col-span-2 row-start-1 m-0 flex min-w-0 items-center gap-2 @2xl:col-span-4 @4xl:col-span-1 @4xl:min-h-[42px]">
         <span className="sr-only">Linha {n}, {STATUS_LABEL[row.status]}, {label}</span>
         <span aria-hidden className="contents">

@@ -197,8 +197,20 @@ test('D1: "existe" sem pendência fica compacta com Editar; com aviso de preço 
   expect(within(row(1)).queryByRole('textbox', { name: 'Quantidade da linha 1' })).toBeNull()
   expect(within(row(1)).getByText(/3 × 1\.000 g/)).toBeInTheDocument()
   expect(within(row(2)).getByRole('textbox', { name: 'Quantidade da linha 2' })).toBeInTheDocument()
-  await userEvent.click(within(row(1)).getByRole('button', { name: 'Editar linha 1' }))
+  expect(within(row(1)).queryByRole('button', { name: 'Editar linha 1' })).toBeNull()
+  await userEvent.click(within(row(1)).getByRole('button', { name: /^Editar PETG/ }))
   expect(within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })).toHaveValue('3')
+  expect(within(row(1)).getByRole('textbox', { name: 'Quantidade da linha 1' })).toHaveFocus()
+})
+
+test('linha compacta: remover continua separado e nao abre a linha', async () => {
+  renderScreen()
+  await paste('3 PETG preto 1kg Voolt 79\n1 PETG preto 1kg Voolt 89')
+  const open = within(row(1)).getByRole('button', { name: /^Editar PETG/ })
+  const remove = within(row(1)).getByRole('button', { name: 'Remover linha 1' })
+  expect(open.contains(remove)).toBe(false)
+  await userEvent.click(remove)
+  expect(screen.getByRole('heading', { name: 'Prévia · 1 linha' })).toBeInTheDocument()
 })
 
 test('remover atualiza o resumo e leva o foco à linha seguinte', async () => {
