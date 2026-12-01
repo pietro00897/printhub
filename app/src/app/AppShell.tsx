@@ -63,8 +63,8 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
   const pending = usePendingDeductions().length + alerts
   const { pathname } = useLocation()
   const { listRef, nozzleRef } = useNozzle(pathname)
-  // A tela de orçamento tem a placa de preço ao lado do formulário e precisa de mais largura.
-  const wide = pathname === '/' || pathname.startsWith('/orcamento/')
+  // A tela de orçamento tem a placa de preço ao lado do formulário; a de lançar lista tem a tabela da prévia. As duas precisam de mais largura.
+  const wide = pathname === '/' || pathname.startsWith('/orcamento/') || pathname === '/estoque/lancar'
   return (
     <div className="min-h-dvh bg-zinc-50 text-zinc-900 md:flex dark:bg-zinc-950 dark:text-zinc-100">
       <nav
