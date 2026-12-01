@@ -143,7 +143,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
       <li ref={liRef} aria-labelledby={titleId} className="flex items-center gap-1 py-1 pl-4 pr-2">
         <button
           type="button"
-          aria-label={`Editar ${label}`}
+          aria-label={`Editar linha ${n}, ${label}`}
           className="block min-h-11 min-w-0 flex-1 cursor-pointer rounded-lg border-0 bg-transparent px-0 py-1.5 text-left"
           onClick={() => {
             wantFocus.current = true
