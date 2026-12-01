@@ -22,6 +22,7 @@ import { promptCredentials, type Credentials } from './prompt'
 import { createSessionStorage } from './session'
 import { createDetectDeps, detectCapabilities, type Detected } from './slicer/detect'
 import { createSlicedWatcher, type SlicedWatcher } from './slicer/watch'
+import { createMoonrakerPuller, type MoonrakerPuller } from './slicer/moonrakerPull'
 
 export interface CliArgs {
   headless: boolean
@@ -409,7 +410,8 @@ async function main(): Promise<void> {
 
   // Catálogo de fatiados: vigia as pastas dos fatiadores. Falha aqui nunca derruba o agente.
   let sliced: SlicedWatcher | null = null
-  if (config.watchFolders.length > 0) {
+  const moonrakerPrinters = started.printers?.moonraker ?? []
+  if (config.watchFolders.length > 0 || moonrakerPrinters.length > 0) {
     try {
       sliced = createSlicedWatcher({ folders: config.watchFolders, copyDir: join(baseDir, 'fatiados'), cloud, log })
       sliced.start()
@@ -419,11 +421,30 @@ async function main(): Promise<void> {
     }
   }
 
+  // Fatiados que já estão na pasta de gcodes das impressoras Moonraker (só leitura). Falha aqui nunca derruba o agente.
+  let moonrakerPull: MoonrakerPuller | null = null
+  if (sliced && moonrakerPrinters.length > 0) {
+    try {
+      moonrakerPull = createMoonrakerPuller({
+        printers: moonrakerPrinters,
+        stateFile: join(baseDir, 'moonraker-pull.json'),
+        ingest: (input) => (sliced ? sliced.ingestBuffer(input) : Promise.resolve('ignored')),
+        log,
+      })
+      moonrakerPull.start()
+    } catch (e) {
+      moonrakerPull = null
+      log.warn(`Não consegui iniciar a busca de fatiados no Moonraker: ${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
   let tray: Tray | null = null
   const shutdown = (): void => {
     log.info('Encerrando o agente.')
     instance?.release()
     void (tray?.close() ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => moonrakerPull?.stop())
       .catch(() => {})
       .then(() => sliced?.stop())
       .catch(() => {})

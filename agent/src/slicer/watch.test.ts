@@ -490,4 +490,36 @@ describe('vigia de fatiados', () => {
       }
     })
   })
+  describe('ingestBuffer (arquivo em memória, ex.: Moonraker)', () => {
+    it('cataloga com a fonte, o projeto e a impressora informados, e ignora duplicata', async () => {
+      const gcode = await fixture('curto.gcode')
+      const w = build([])
+      expect(await w.ingestBuffer({ buf: gcode, name: 'Benchy.gcode', source: 'moonraker', projectName: 'Benchy', printerModel: 'neptune-1' })).toBe('processed')
+      expect(cloud.insertSlicedFile).toHaveBeenCalledTimes(1)
+      const row = cloud.insertSlicedFile.mock.calls[0][0]
+      expect(row).toMatchObject({ source: 'moonraker', file_name: 'Benchy.gcode', project_name: 'Benchy', printer_model: 'neptune-1', sha256: sha(gcode), size_bytes: gcode.length })
+      expect(row.materials[0].grams).toBeCloseTo(128.97)
+      expect(await readdir(copyDir)).toContain(`${sha(gcode)}.gcode`)
+      expect(await w.ingestBuffer({ buf: gcode, name: 'Outro nome.gcode', source: 'moonraker' })).toBe('duplicate')
+      expect(cloud.insertSlicedFile).toHaveBeenCalledTimes(1)
+    })
+
+    it('acima do limite não envia; o que não é fatiado fica de fora', async () => {
+      const w = build([], { maxBytes: 100 })
+      expect(await w.ingestBuffer({ buf: Buffer.alloc(200, 1), name: 'a.gcode', source: 'moonraker' })).toBe('ignored')
+      const w2 = build([])
+      expect(await w2.ingestBuffer({ buf: Buffer.from('nao e um zip'), name: 'b.3mf', source: 'moonraker' })).toBe('ignored')
+      expect(cloud.uploadSliced).not.toHaveBeenCalled()
+    })
+
+    it('falha no envio vira pendente e o reenvio acontece na varredura', async () => {
+      const gcode = await fixture('curto.gcode')
+      cloud.uploadSliced.mockRejectedValueOnce(new Error('sem internet'))
+      const w = build([])
+      await w.ingestBuffer({ buf: gcode, name: 'c.gcode', source: 'moonraker' })
+      expect(cloud.insertSlicedFile).not.toHaveBeenCalled()
+      await w.scan()
+      expect(cloud.insertSlicedFile).toHaveBeenCalledTimes(1)
+    })
+  })
 })

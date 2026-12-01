@@ -1,4 +1,4 @@
-import type { PrinterDriver } from './driver'
+import type { PrinterDriver, RemoteFile } from './driver'
 import { assertIdleForMotion, validateAxes, validateJog, validateTemp } from './limits'
 import type { Axis, Capability, FetchFn, FilamentGrams, FinishedJob, PrinterState, PrinterStatus } from './types'
 
@@ -10,10 +10,13 @@ export interface MoonrakerOptions {
   lightGcode?: { on: string; off: string } | null
   fetch?: FetchFn
   timeoutMs?: number
+  /** Tempo máximo de um download de arquivo (padrão 120 s). */
+  downloadTimeoutMs?: number
 }
 
 const QUERY = 'print_stats&virtual_sdcard&extruder&heater_bed&display_status&webhooks'
 const OFFLINE = 'Impressora sem resposta.'
+const MAX_DOWNLOAD_BYTES = 52428800 // 50 MB, o limite do catálogo
 
 interface Webcam {
   snapshot_url?: string
@@ -76,6 +79,7 @@ export function createMoonrakerDriver(opts: MoonrakerOptions): PrinterDriver {
   const doFetch: FetchFn = opts.fetch ?? fetch
   const base = baseUrl(opts.host)
   const timeoutMs = opts.timeoutMs ?? 10_000
+  const downloadTimeoutMs = opts.downloadTimeoutMs ?? 120_000
   const light = opts.lightGcode ?? null
   // caminho relativo na configuração vale para o host atual (sem host ainda, fica sem URL); URL absoluta vai como veio
   let streamUrl: string | null = null
@@ -93,12 +97,12 @@ export function createMoonrakerDriver(opts: MoonrakerOptions): PrinterDriver {
   const capabilities: Capability[] = ['pause', 'upload', 'temp', 'home', 'homeAxes', 'jog', 'camera']
   if (light) capabilities.push('light')
 
-  async function request(path: string, init: RequestInit = {}): Promise<Response> {
+  async function request(path: string, init: RequestInit = {}, timeout = timeoutMs): Promise<Response> {
     const headers = new Headers(init.headers)
     if (opts.apiKey) headers.set('X-Api-Key', opts.apiKey)
     let res: Response
     try {
-      res = await doFetch(`${base}${path}`, { ...init, headers, signal: AbortSignal.timeout(timeoutMs) })
+      res = await doFetch(`${base}${path}`, { ...init, headers, signal: AbortSignal.timeout(timeout) })
     } catch {
       throw new Error(OFFLINE)
     }
@@ -243,6 +247,44 @@ export function createMoonrakerDriver(opts: MoonrakerOptions): PrinterDriver {
       } catch {
         return null
       }
+    },
+
+    async listFiles(): Promise<RemoteFile[]> {
+      const body = await json('/server/files/list?root=gcodes')
+      const list: unknown[] = Array.isArray(body?.result) ? body.result : []
+      const out: RemoteFile[] = []
+      for (const f of list as any[]) {
+        const modified = num(f?.modified)
+        const size = num(f?.size)
+        if (typeof f?.path === 'string' && f.path !== '' && modified !== null && size !== null) out.push({ path: f.path, modified, size })
+      }
+      return out
+    },
+
+    async fileMetadata(path): Promise<Record<string, unknown> | null> {
+      const body = await json(`/server/files/metadata?filename=${encodeURIComponent(path)}`)
+      const r = body?.result
+      return r && typeof r === 'object' ? (r as Record<string, unknown>) : null
+    },
+
+    async downloadFile(path, maxBytes = MAX_DOWNLOAD_BYTES): Promise<Buffer> {
+      const segments = path.split('/')
+      if (path === '' || segments.some((s) => s === '' || s === '.' || s === '..')) throw new Error('Caminho de arquivo inválido.')
+      const res = await request(`/server/files/gcodes/${segments.map(encodeURIComponent).join('/')}`, {}, downloadTimeoutMs)
+      const tooBig = () => new Error(`Arquivo acima do limite de ${Math.round(maxBytes / 1048576)} MB.`)
+      const declared = Number(res.headers.get('content-length'))
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        void res.body?.cancel().catch(() => {})
+        throw tooBig()
+      }
+      let buf: Buffer
+      try {
+        buf = Buffer.from(await res.arrayBuffer())
+      } catch {
+        throw new Error(OFFLINE)
+      }
+      if (buf.length > maxBytes) throw tooBig()
+      return buf
     },
 
     async finishedJob(fileName): Promise<FinishedJob | null> {
