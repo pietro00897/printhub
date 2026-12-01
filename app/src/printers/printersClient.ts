@@ -39,6 +39,8 @@ interface HistoryRow {
   project_id: string | null
   part_id: string | null
   deducted: boolean
+  progress?: number | null
+  external_id?: string | null
 }
 
 function statusFromRow(r: StatusRow): PrinterStatus {
@@ -75,6 +77,8 @@ function historyFromRow(r: HistoryRow): PrintHistory {
     projectId: r.project_id ?? null,
     partId: r.part_id ?? null,
     deducted: r.deducted,
+    progress: r.progress ?? null,
+    externalId: r.external_id ?? null,
   }
 }
 
@@ -144,13 +148,13 @@ export function printerCapabilities(agents: Agent[], printerId: string): AgentPr
   return agentPrinter(agents, printerId)?.capabilities ?? []
 }
 
-/** `print_history` concluídos que ainda não passaram pela baixa de filamento. */
+/** `print_history` concluídos (ou cancelados/interrompidos com progresso conhecido) que ainda não passaram pela baixa de filamento. */
 export async function listPendingDeductions(): Promise<PrintHistory[]> {
   const { data, error } = await supabase
     .from('print_history')
     .select('*')
     .eq('deducted', false)
-    .eq('result', 'completed')
+    .or('result.eq.completed,progress.not.is.null')
     .order('finished_at', { ascending: false })
   if (error) throw new Error(error.message)
   return ((data ?? []) as HistoryRow[]).map(historyFromRow)
