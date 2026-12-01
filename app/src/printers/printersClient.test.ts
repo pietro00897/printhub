@@ -4,7 +4,7 @@ import type { Agent } from '../domain/types'
 const h = vi.hoisted(() => {
   const chain: Record<string, ReturnType<typeof vi.fn>> = {}
   let result: { data?: unknown; error?: { message: string } | null } = { data: [], error: null }
-  for (const m of ['select', 'order', 'limit', 'eq', 'update']) chain[m] = vi.fn(() => ({ ...chain, then: (r: never, j: never) => Promise.resolve(result).then(r, j) }))
+  for (const m of ['select', 'order', 'limit', 'eq', 'update', 'or']) chain[m] = vi.fn(() => ({ ...chain, then: (r: never, j: never) => Promise.resolve(result).then(r, j) }))
   const channelObj = { on: vi.fn(), subscribe: vi.fn() }
   channelObj.on.mockReturnValue(channelObj)
   channelObj.subscribe.mockReturnValue(channelObj)
@@ -127,8 +127,9 @@ test('listPendingDeductions filtra deducted=false e result=completed', async () 
   const rows = await listPendingDeductions()
   expect(h.from).toHaveBeenCalledWith('print_history')
   expect(h.chain.eq).toHaveBeenCalledWith('deducted', false)
-  expect(h.chain.eq).toHaveBeenCalledWith('result', 'completed')
-  expect(rows).toEqual([{ id: 'h1', printerId: 'p1', fileName: 'x.gcode', startedAt: 'a', finishedAt: 'b', result: 'completed', grams: [{ tool: 0, grams: 12 }], projectId: null, partId: 'pt', deducted: false }])
+  expect(h.chain.or).toHaveBeenCalledWith('result.eq.completed,progress.not.is.null')
+  expect(h.chain.eq).not.toHaveBeenCalledWith('result', 'completed')
+  expect(rows).toEqual([{ id: 'h1', printerId: 'p1', fileName: 'x.gcode', startedAt: 'a', finishedAt: 'b', result: 'completed', grams: [{ tool: 0, grams: 12 }], projectId: null, partId: 'pt', deducted: false, progress: null, externalId: null }])
 })
 
 test('markDeducted atualiza a linha; erro propaga', async () => {
@@ -149,4 +150,10 @@ test('watchHistory assina a tabela e cancela', () => {
   expect(cb).toHaveBeenCalledTimes(1)
   off()
   expect(h.removeChannel).toHaveBeenCalled()
+})
+
+test('listPendingDeductions mapeia progress e external_id de cancelada', async () => {
+  h.setResult({ data: [{ id: 'h2', printer_id: 'p1', file_name: 'x.gcode', started_at: 'a', finished_at: 'b', result: 'cancelled', grams: null, project_id: null, part_id: null, deducted: false, progress: 0.43, external_id: 'job9' }], error: null })
+  const [r] = await listPendingDeductions()
+  expect(r).toMatchObject({ result: 'cancelled', progress: 0.43, externalId: 'job9' })
 })
