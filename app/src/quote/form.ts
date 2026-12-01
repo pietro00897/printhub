@@ -4,6 +4,7 @@ import { newId } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import type { CostSettings, Filament, ItemImage, PdfStyle, PrinterProfile, Quote, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
 import type { ParsedMaterial, ParsedSlice } from '../parser/types'
+import { colorDistance, normalizeType } from '../filaments/match'
 import { densityFor, gramsPerHourOf } from './estimate'
 import { normalizeQuote } from './items'
 
@@ -139,23 +140,9 @@ export function buildItemsCalcInput(form: QuoteForm, ctx: QuoteContext): CalcIte
   }
 }
 
-function hexToRgb(hex: string): [number, number, number] | null {
-  const m = /^#?([0-9a-f]{6})/i.exec(hex.trim())
-  if (!m) return null
-  const n = parseInt(m[1], 16)
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
-}
-
-function colorDistance(a: string, b: string): number {
-  const ra = hexToRgb(a)
-  const rb = hexToRgb(b)
-  if (!ra || !rb) return Number.POSITIVE_INFINITY
-  return Math.hypot(ra[0] - rb[0], ra[1] - rb[1], ra[2] - rb[2])
-}
-
 export function matchFilament(m: ParsedMaterial, filaments: Filament[]): Filament | undefined {
   const active = activeFilaments(filaments)
-  const sameType = m.type ? active.filter((f) => f.type.toLowerCase() === m.type!.toLowerCase()) : []
+  const sameType = m.type ? active.filter((f) => normalizeType(f.type) === normalizeType(m.type!)) : []
   const pool = sameType.length ? sameType : active
   if (!m.colorHex) return pool[0]
   return [...pool].sort((a, b) => colorDistance(a.colorHex, m.colorHex!) - colorDistance(b.colorHex, m.colorHex!))[0]

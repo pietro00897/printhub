@@ -12,6 +12,8 @@ const EXCECOES: Record<string, string> = {
   'filaments/FilamentsScreen.tsx': 'colorHex do filamento escolhido pelo usuário',
   'stock/SpoolScreen.tsx': 'fallback da cor do filamento (dado)',
   'stock/SpoolsTab.tsx': 'fallback da cor do filamento (dado)',
+  'stock/importList.ts': 'dicionário nome de cor → colorHex do filamento (dado)',
+  'stock/importPreview.ts': 'colorHex padrão do filamento novo (dado)',
 }
 
 const PADROES = [/\[#[0-9a-fA-F]{3,8}\]/, /fill="#/, /['"]#[0-9a-fA-F]{3,8}['"]/]
