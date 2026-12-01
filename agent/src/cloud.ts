@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js'
-import type { AgentConfig } from './config'
+import type { AgentConfig, CatalogSource } from './config'
 import type { SessionStorage } from './session'
 
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled'
@@ -99,7 +99,7 @@ export interface PrintHistoryRow {
 }
 
 export interface SlicedFileInsert {
-  source: 'flash-studio' | 'orcaslicer' | 'folder'
+  source: CatalogSource
   file_name: string
   project_name: string | null
   storage_path: string
