@@ -52,6 +52,7 @@ export function QuickQuoteEditor({
   ctx,
   initial,
   startFiles,
+  onStartFilesConsumed,
   footer,
   actions,
   onDuplicate,
@@ -61,6 +62,8 @@ export function QuickQuoteEditor({
   initial?: Quote
   /** Arquivos já baixados para abrir na criação (vindos de "Fatiados recentes"): 1 preenche o item, vários abrem a importação. */
   startFiles?: File[]
+  /** Avisa que `startFiles` já foi usado: quem os guarda deve zerá-los (consumo único). */
+  onStartFilesConsumed?: () => void
   /** Abaixo do formulário (e da placa, em telas estreitas): comparação de mercado. */
   footer?: (s: EditorState) => ReactNode
   /** Dentro da placa de preço: WhatsApp, PDF, Salvar. */
@@ -226,6 +229,7 @@ export function QuickQuoteEditor({
   useEffect(() => {
     if (startedFiles.current || !startFiles?.length || initial) return
     startedFiles.current = true
+    onStartFilesConsumed?.()
     void handleFiles(startFiles, startFiles.length === 1 ? form.items[0].id : null, form.items[0].id)
     // só na montagem
     // eslint-disable-next-line react-hooks/exhaustive-deps

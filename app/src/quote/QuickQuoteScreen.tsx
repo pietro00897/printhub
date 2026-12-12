@@ -40,7 +40,7 @@ export function QuickQuoteScreen() {
   const draftId = draft.id
 
   // Arquivos vindos de "Fatiados recentes" (só no orçamento novo); o efeito os consome para o reload não reabrir a importação.
-  const [startFiles] = useState(() => (id ? [] : peekPendingFiles()))
+  const [startFiles, setStartFiles] = useState(() => (id ? [] : peekPendingFiles()))
   useEffect(() => {
     clearPendingFiles()
   }, [])
@@ -77,6 +77,7 @@ export function QuickQuoteScreen() {
       ctx={ctx}
       initial={existing}
       startFiles={startFiles}
+      onStartFilesConsumed={() => setStartFiles([])}
       agents={agents}
       onDuplicate={async () => {
         if (existing) after(await repo.quotes.save(duplicateQuote(existing)))

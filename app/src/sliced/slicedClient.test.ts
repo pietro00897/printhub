@@ -123,6 +123,12 @@ test('downloadSlicedFile nomeia pelo projeto e mantém a extensão', async () =>
   expect((await downloadSlicedFile({ ...base, projectName: 'P', fileName: 'p.gcode.3mf', storagePath: 'u/abc' })).name).toBe('P.gcode.3mf')
 })
 
+test('downloadSlicedFile sem extensão no storagePath usa a do fileName', async () => {
+  h.download.mockResolvedValue({ data: new Blob(['x']), error: null })
+  expect((await downloadSlicedFile({ ...base, projectName: 'Q', fileName: 'q.gcode', storagePath: 'u/semext' })).name).toBe('Q.gcode')
+  expect((await downloadSlicedFile({ ...base, projectName: 'R', fileName: 'r.gcode.3mf', storagePath: 'u/semext' })).name).toBe('R.gcode.3mf')
+})
+
 test('downloadSlicedFile classifica erro', async () => {
   h.download.mockResolvedValue({ data: null, error: { message: 'Object not found', status: 404 } })
   await expect(downloadSlicedFile(base)).rejects.toBeInstanceOf(SlicedError)

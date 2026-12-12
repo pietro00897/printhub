@@ -41,7 +41,7 @@ export function SlicedFileRow({
   return (
     <div className="flex items-start gap-x-3 px-4 py-3">
       {leading}
-      <Thumb url={thumbUrl} fileName={file.fileName} />
+      <Thumb key={thumbUrl} url={thumbUrl} fileName={file.fileName} />
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 font-medium [overflow-wrap:anywhere]">{slicedDisplayName(file)}</p>
         <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-zinc-500">
