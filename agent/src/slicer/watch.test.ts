@@ -7,7 +7,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { WatchFolderConfig } from '../config'
 import { installDomShim } from '../domShim'
 import { parseSlicedFile } from '../../../app/src/parser/parseSlicedFile'
-import { createSlicedWatcher, defaultWatchFs, expandEnv, isCandidate, type WatcherDeps, type WatchFs } from './watch'
+import { resolveRemoteFolders } from './remoteFolders'
+import { createSlicedWatcher, defaultWatchFs, expandEnv, isCandidate, MAX_SLICED_BYTES, type WatcherDeps, type WatchFs } from './watch'
 
 beforeAll(() => installDomShim())
 
@@ -520,6 +521,16 @@ describe('vigia de fatiados', () => {
       expect(cloud.insertSlicedFile).not.toHaveBeenCalled()
       await w.scan()
       expect(cloud.insertSlicedFile).toHaveBeenCalledTimes(1)
+    })
+  })
+
+  describe('pasta vinda da nuvem', () => {
+    it('o limite de 50 MB do FT4 continua valendo, com a config remota no watcher', async () => {
+      const out = resolveRemoteFolders([{ path: join(root, 'slice'), source: 'folder', maxBytes: 1e12 }], { platform: process.platform, env: {}, home: root })
+      if (!out.ok) throw new Error(out.reason)
+      const w = build(out.value.folders)
+      expect(await w.ingestBuffer({ buf: Buffer.alloc(MAX_SLICED_BYTES + 1, 1), name: 'gigante.gcode', source: 'folder' })).toBe('ignored')
+      expect(cloud.uploadSliced).not.toHaveBeenCalled()
     })
   })
 })

@@ -21,6 +21,7 @@ import { createStartup } from './startup'
 import { promptCredentials, type Credentials } from './prompt'
 import { createSessionStorage } from './session'
 import { createDetectDeps, detectCapabilities, type Detected } from './slicer/detect'
+import { createFolderSync } from './slicer/folderSync'
 import { createSlicedWatcher, type SlicedWatcher } from './slicer/watch'
 import { createMoonrakerPuller, type MoonrakerPuller } from './slicer/moonrakerPull'
 
@@ -409,26 +410,47 @@ async function main(): Promise<void> {
   if (!started) process.exit(args.login ? 0 : 1)
 
   // Catálogo de fatiados: vigia as pastas dos fatiadores. Falha aqui nunca derruba o agente.
+  // As pastas vêm da nuvem (agents.watch_folders) quando definidas; senão do agent.json ou do padrão. Reaplica a cada 60 s se mudar.
   let sliced: SlicedWatcher | null = null
+  /** A troca de vigia em andamento: o puxador do Moonraker espera por ela antes de entregar um arquivo. */
+  let swap: Promise<void> = Promise.resolve()
   const moonrakerPrinters = started.printers?.moonraker ?? []
-  if (config.watchFolders.length > 0 || moonrakerPrinters.length > 0) {
-    try {
-      sliced = createSlicedWatcher({ folders: config.watchFolders, copyDir: join(baseDir, 'fatiados'), cloud, log })
-      sliced.start()
-    } catch (e) {
-      sliced = null
-      log.warn(`Não consegui iniciar o vigia de fatiados: ${e instanceof Error ? e.message : String(e)}`)
-    }
+  const folderSync = createFolderSync({
+    local: config.watchFolders,
+    cloud,
+    cacheFile: join(baseDir, 'watch-folders.json'),
+    log,
+    apply: (folders) => {
+      swap = (async () => {
+        const old = sliced
+        sliced = null
+        if (old) await old.stop().catch(() => {})
+        if (folders.length === 0 && moonrakerPrinters.length === 0) return
+        const next = createSlicedWatcher({ folders, copyDir: join(baseDir, 'fatiados'), cloud, log })
+        next.start()
+        sliced = next
+      })()
+      return swap
+    },
+  })
+  try {
+    await folderSync.tick()
+    folderSync.start()
+  } catch (e) {
+    log.warn(`Não consegui iniciar o vigia de fatiados: ${e instanceof Error ? e.message : String(e)}`)
   }
 
   // Fatiados que já estão na pasta de gcodes das impressoras Moonraker (só leitura). Falha aqui nunca derruba o agente.
   let moonrakerPull: MoonrakerPuller | null = null
-  if (sliced && moonrakerPrinters.length > 0) {
+  if (moonrakerPrinters.length > 0) {
     try {
       moonrakerPull = createMoonrakerPuller({
         printers: moonrakerPrinters,
         stateFile: join(baseDir, 'moonraker-pull.json'),
-        ingest: (input) => (sliced ? sliced.ingestBuffer(input) : Promise.resolve('ignored')),
+        ingest: async (input) => {
+          await swap.catch(() => {})
+          return sliced ? sliced.ingestBuffer(input) : 'ignored'
+        },
         log,
       })
       moonrakerPull.start()
@@ -443,6 +465,8 @@ async function main(): Promise<void> {
     log.info('Encerrando o agente.')
     instance?.release()
     void (tray?.close() ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => folderSync.stop())
       .catch(() => {})
       .then(() => moonrakerPull?.stop())
       .catch(() => {})
