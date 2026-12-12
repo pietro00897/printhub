@@ -368,3 +368,83 @@ describe('finishedJob', () => {
     expect((await driver().status()).state).toBe('idle')
   })
 })
+
+describe('moonraker: arquivos (só leitura, fetch mockado)', () => {
+  const fixture = (name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url), 'utf8'))
+  const calls: { url: string; method: string }[] = []
+  const mk = (handler: (url: string) => Response | Promise<Response>, extra: Record<string, unknown> = {}) => {
+    calls.length = 0
+    const fetchFn = (async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? 'GET' })
+      return handler(String(url))
+    }) as typeof fetch
+    return createMoonrakerDriver({ host: '192.168.0.9', fetch: fetchFn, ...extra })
+  }
+  const jsonRes = (b: unknown) => new Response(JSON.stringify(b), { headers: { 'content-type': 'application/json' } })
+
+  it('listFiles lê /server/files/list?root=gcodes e devolve path, modified e size', async () => {
+    const d = mk(() => jsonRes(fixture('moonraker-files-list.json')))
+    const files = await d.listFiles!()
+    expect(calls).toEqual([{ url: 'http://192.168.0.9/server/files/list?root=gcodes', method: 'GET' }])
+    expect(files).toHaveLength(5)
+    expect(files[1]).toEqual({ path: 'suportes/Suporte Camera (v2).gcode', modified: 1793100000.25, size: 1048576 })
+  })
+
+  it('listFiles ignora entradas malformadas e falha com a impressora fora do ar', async () => {
+    const d = mk(() => jsonRes({ result: [{ path: 'a.gcode', modified: 1, size: 2 }, { path: 'b.gcode' }, null, 'x'] }))
+    expect(await d.listFiles!()).toEqual([{ path: 'a.gcode', modified: 1, size: 2 }])
+    const off = mk(() => {
+      throw new Error('ECONNREFUSED')
+    })
+    await expect(off.listFiles!()).rejects.toThrow('Impressora sem resposta.')
+  })
+
+  it('fileMetadata devolve o result do Moonraker', async () => {
+    const d = mk(() => jsonRes(fixture('moonraker-files-metadata.json')))
+    const m = await d.fileMetadata!('pecas/a b.gcode')
+    expect(calls[0].url).toBe('http://192.168.0.9/server/files/metadata?filename=pecas%2Fa%20b.gcode')
+    expect(m).toMatchObject({ slicer: 'OrcaSlicer', filament_weight_total: 24, estimated_time: 5400 })
+  })
+
+  it('downloadFile codifica cada segmento do caminho e só faz GET', async () => {
+    const d = mk(() => new Response(new Uint8Array([1, 2, 3])))
+    const buf = await d.downloadFile!('suportes/Suporte Camera (v2).gcode')
+    expect(calls[0]).toEqual({ url: 'http://192.168.0.9/server/files/gcodes/suportes/Suporte%20Camera%20(v2).gcode', method: 'GET' })
+    await d.downloadFile!('pecas/engrenagem_#3.gcode')
+    expect(calls[1].url).toBe('http://192.168.0.9/server/files/gcodes/pecas/engrenagem_%233.gcode')
+    expect([...buf]).toEqual([1, 2, 3])
+    expect(calls.every((c) => c.method === 'GET')).toBe(true)
+  })
+
+  it('downloadFile recusa caminho com .. ou vazio', async () => {
+    const d = mk(() => new Response('x'))
+    await expect(d.downloadFile!('../etc/passwd')).rejects.toThrow('inválido')
+    await expect(d.downloadFile!('a//b.gcode')).rejects.toThrow('inválido')
+    expect(calls).toHaveLength(0)
+  })
+
+  it('downloadFile respeita o limite de 50 MB (pelo content-length e pelo corpo)', async () => {
+    const big = mk(() => new Response('x', { headers: { 'content-length': String(60 * 1048576) } }))
+    await expect(big.downloadFile!('a.gcode')).rejects.toThrow('acima do limite')
+    const body = mk(() => new Response(new Uint8Array(20)))
+    await expect(body.downloadFile!('a.gcode', 10)).rejects.toThrow('acima do limite')
+    expect((await body.downloadFile!('a.gcode', 20)).length).toBe(20)
+  })
+
+  it('downloadFile: HTTP de erro e timeout viram erro, sem derrubar', async () => {
+    const nf = mk(() => new Response('no', { status: 404 }))
+    await expect(nf.downloadFile!('a.gcode')).rejects.toThrow('HTTP 404')
+    // o fetch mockado respeita o sinal: o timeout do download aborta e vira "sem resposta"
+    const seenSignal: (AbortSignal | null | undefined)[] = []
+    const spy = createMoonrakerDriver({
+      host: 'h',
+      downloadTimeoutMs: 5,
+      fetch: ((_u: string, init?: RequestInit) => {
+        seenSignal.push(init?.signal)
+        return new Promise((_r, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('abort'))))
+      }) as unknown as typeof fetch,
+    })
+    await expect(spy.downloadFile!('a.gcode')).rejects.toThrow('Impressora sem resposta.')
+    expect(seenSignal[0]).toBeTruthy()
+  })
+})

@@ -24,6 +24,9 @@ export interface AgentConfig {
 
 export type WatchSource = 'flash-studio' | 'orcaslicer' | 'folder'
 
+/** De onde veio um fatiado do catálogo: as pastas vigiadas, ou a pasta de gcodes de uma impressora Moonraker. */
+export type CatalogSource = WatchSource | 'moonraker'
+
 /** Pasta que o agente vigia atrás de arquivos fatiados. `path` e `logDir` aceitam variáveis `%VAR%`. */
 export interface WatchFolderConfig {
   path: string

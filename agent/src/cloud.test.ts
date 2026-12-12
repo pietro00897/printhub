@@ -112,6 +112,37 @@ describe('createCloud', () => {
     expect(await setup({}, 'id1').cloud.presence()).toEqual({ paused: false })
   })
 
+  it('fetchWatchFolders lê só a coluna da própria linha; null é null e erro lança', async () => {
+    const { cloud, fake } = setup({ respond: () => ({ data: { watch_folders: [{ path: 'D:\\a', source: 'folder' }], watch_folders_updated_at: '2026-10-14T11:00:00Z' } }) }, 'id1')
+    expect(await cloud.fetchWatchFolders()).toEqual({ watchFolders: [{ path: 'D:\\a', source: 'folder' }], updatedAt: '2026-10-14T11:00:00Z' })
+    expect(fake.calls[0].target).toBe('from:agents')
+    expect(op(fake.calls[0], 'select')).toEqual(['watch_folders, watch_folders_updated_at'])
+    expect(op(fake.calls[0], 'eq')).toEqual(['id', 'id1'])
+    expect(await setup({ respond: () => ({ data: { watch_folders: null } }) }, 'id1').cloud.fetchWatchFolders()).toEqual({ watchFolders: null, updatedAt: null })
+    expect(await setup({}, 'id1').cloud.fetchWatchFolders()).toEqual({ watchFolders: null, updatedAt: null })
+    await expect(setup({ respond: () => ({ error: { message: 'offline' } }) }, 'id1').cloud.fetchWatchFolders()).rejects.toThrow('Não consegui ler as pastas vigiadas')
+  })
+
+  it('publishWatchFoldersActive grava o ativo e a hora da aplicação na própria linha', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.publishWatchFoldersActive([{ path: 'D:\\a', status: 'ok' }])
+    expect(fake.calls[0].target).toBe('from:agents')
+    expect(op(fake.calls[0], 'update')).toEqual([{ watch_folders_active: [{ path: 'D:\\a', status: 'ok' }], watch_folders_applied_at: NOW.toISOString() }])
+    expect(op(fake.calls[0], 'eq')).toEqual(['id', 'id1'])
+    await expect(setup({ respond: () => ({ error: { message: 'x' } }) }, 'id1').cloud.publishWatchFoldersActive([])).rejects.toThrow('Não consegui publicar')
+  })
+
+  it('publishWatchFoldersActive nunca grava applied_at antes do updated_at lido (relógio do celular adiantado)', async () => {
+    const ahead = new Date(NOW.getTime() + 5 * 60_000).toISOString()
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.publishWatchFoldersActive([], ahead)
+    expect(op(fake.calls[0], 'update')).toEqual([{ watch_folders_active: [], watch_folders_applied_at: ahead }])
+    const behind = new Date(NOW.getTime() - 60_000).toISOString()
+    const b = setup({}, 'id1')
+    await b.cloud.publishWatchFoldersActive([], behind)
+    expect(op(b.fake.calls[0], 'update')).toEqual([{ watch_folders_active: [], watch_folders_applied_at: NOW.toISOString() }])
+  })
+
   it('claim chama a rpc e devolve o job ou null', async () => {
     const job = { id: 'j1', kind: 'slice' }
     const { cloud, fake } = setup({ respond: () => ({ data: [job] }) }, 'id1')

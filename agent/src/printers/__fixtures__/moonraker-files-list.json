@@ -1,0 +1,9 @@
+{
+  "result": [
+    { "path": "Benchy_0.2mm_PLA.gcode", "modified": 1793000000.5, "size": 4521984, "permissions": "rw" },
+    { "path": "suportes/Suporte Camera (v2).gcode", "modified": 1793100000.25, "size": 1048576, "permissions": "rw" },
+    { "path": "pecas/engrenagem_#3.gcode", "modified": 1793200000.75, "size": 2097152, "permissions": "rw" },
+    { "path": "pecas/notas.txt", "modified": 1793200100.0, "size": 120, "permissions": "rw" },
+    { "path": "grande_demais.gcode", "modified": 1793300000.0, "size": 73400320, "permissions": "rw" }
+  ]
+}

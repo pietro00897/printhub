@@ -28,6 +28,8 @@ export interface PublishedPrinter {
 export interface PrinterRuntime {
   /** Vai para `agents.printers`: sem segredos. Lido no registro, reflete a URL da câmera conhecida até então. */
   readonly published: PublishedPrinter[]
+  /** As impressoras Moonraker e seus drivers (para puxar fatiados da pasta de gcodes). */
+  readonly moonraker?: Array<{ printerId: string; driver: PrinterDriver }>
   start(): void
   stop(): Promise<void>
 }
@@ -234,6 +236,7 @@ export function createPrinterRuntime(
   })
 
   return {
+    moonraker: list.filter((p) => p.kind === 'moonraker').map((p) => ({ printerId: p.printerId, driver: p.driver })),
     get published() {
       const now = current()
       lastPublished = JSON.stringify(now)
