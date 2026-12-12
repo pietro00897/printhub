@@ -122,9 +122,13 @@ export interface Cloud {
   /** Atualiza só `agents.printers` (ex.: a URL da câmera só aparece depois do primeiro status). */
   updateAgentPrinters(printers: unknown[]): Promise<void>
   /** Pastas vigiadas pedidas pelo app (`agents.watch_folders`). `null` = padrão do agente. Erro lança (não confundir com null). */
-  fetchWatchFolders(): Promise<unknown | null>
-  /** Publica o que o agente aplicou (`watch_folders_active`) e quando (`watch_folders_applied_at`). */
-  publishWatchFoldersActive(active: unknown[]): Promise<void>
+  fetchWatchFolders(): Promise<{ watchFolders: unknown | null; updatedAt: string | null }>
+  /**
+   * Publica o que o agente aplicou (`watch_folders_active`) e quando (`watch_folders_applied_at`).
+   * `seenUpdatedAt`: o `watch_folders_updated_at` lido; applied_at nunca fica antes dele, para o relógio
+   * adiantado do celular não deixar o app em "Aguardando o agente" para sempre.
+   */
+  publishWatchFoldersActive(active: unknown[], seenUpdatedAt?: string | null): Promise<void>
   /** Atualiza `last_seen` e devolve se o agente foi pausado pelo app. */
   presence(): Promise<{ paused: boolean }>
   claim(caps: string[]): Promise<JobRow | null>
@@ -282,16 +286,19 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
 
     async fetchWatchFolders() {
       const id = await getAgentId()
-      const { data, error } = await client.from('agents').select('watch_folders').eq('id', id).maybeSingle()
+      const { data, error } = await client.from('agents').select('watch_folders, watch_folders_updated_at').eq('id', id).maybeSingle()
       check(error, 'Não consegui ler as pastas vigiadas')
-      return (data as { watch_folders?: unknown } | null)?.watch_folders ?? null
+      const row = data as { watch_folders?: unknown; watch_folders_updated_at?: string | null } | null
+      return { watchFolders: row?.watch_folders ?? null, updatedAt: row?.watch_folders_updated_at ?? null }
     },
 
-    async publishWatchFoldersActive(active) {
+    async publishWatchFoldersActive(active, seenUpdatedAt) {
       const id = await getAgentId()
+      const seen = seenUpdatedAt ? Date.parse(seenUpdatedAt) : Number.NaN
+      const at = new Date(Number.isFinite(seen) ? Math.max(now().getTime(), seen) : now().getTime())
       const { error } = await client
         .from('agents')
-        .update({ watch_folders_active: active, watch_folders_applied_at: now().toISOString() })
+        .update({ watch_folders_active: active, watch_folders_applied_at: at.toISOString() })
         .eq('id', id)
       check(error, 'Não consegui publicar as pastas vigiadas ativas')
     },

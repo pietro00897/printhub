@@ -52,7 +52,12 @@ const defaultFs: PullFs = {
 
 const errText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** A cada 2 minutos, baixa da pasta de gcodes das impressoras Moonraker os arquivos novos e os entrega ao catálogo. Só leitura. */
+/** Quantas rodadas seguidas um mesmo arquivo pode falhar antes de o puxador desistir dele e seguir para os mais novos. */
+const MAX_FILE_FAILURES = 3
+
+/**
+ * A cada 2 minutos, baixa da pasta de gcodes das impressoras Moonraker os arquivos novos e os entrega ao catálogo. Só leitura.
+ * Não usa `fileMetadata` do Moonraker: os gramas e o tempo saem do parse do G-code baixado, então a API não é chamada à toa. */
 export function createMoonrakerPuller(deps: PullerDeps): MoonrakerPuller {
   const fs = deps.fs ?? defaultFs
   const now = deps.now ?? (() => new Date())
@@ -127,11 +132,21 @@ export function createMoonrakerPuller(deps: PullerDeps): MoonrakerPuller {
           const name = f.path.split('/').pop() ?? f.path
           await deps.ingest({ buf, name, source: 'moonraker', projectName: stripExtension(name), printerModel: p.printerId })
         } catch (e) {
-          fail(p, `não consegui baixar ${f.path}`, e)
-          cleanRound = false
-          break
+          const key = `fail:${p.printerId}|${f.path}|${f.modified}`
+          const n = (st[key] ?? 0) + 1
+          if (n < MAX_FILE_FAILURES) {
+            st[key] = n
+            await saveState()
+            fail(p, `não consegui baixar ${f.path}`, e)
+            cleanRound = false
+            break
+          }
+          // falhou em todas as rodadas: desiste deste arquivo para não travar os mais novos
+          delete st[key]
+          log.warn(`Fatiados do Moonraker (${p.printerId}): desisti de ${f.path} depois de ${MAX_FILE_FAILURES} tentativas que falharam (${errText(e)}). Sigo com os próximos.`)
         }
       }
+      delete st[`fail:${p.printerId}|${f.path}|${f.modified}`]
       st[p.printerId] = f.modified
       await saveState()
     }

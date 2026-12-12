@@ -7,8 +7,8 @@ import { describeLocalFolders, resolveRemoteFolders, type ActiveFolder, type Res
 
 export interface FolderSyncCloud {
   /** Lê `agents.watch_folders` da própria linha. `null` = padrão do agente; erro de rede lança. */
-  fetchWatchFolders(): Promise<unknown | null>
-  publishWatchFoldersActive(active: ActiveFolder[]): Promise<void>
+  fetchWatchFolders(): Promise<{ watchFolders: unknown | null; updatedAt: string | null }>
+  publishWatchFoldersActive(active: ActiveFolder[], seenUpdatedAt?: string | null): Promise<void>
 }
 
 export interface FolderSyncFs {
@@ -37,7 +37,8 @@ export interface FolderSync {
   /** Uma checagem: lê a nuvem (ou o cache), reaplica só se mudou. Nunca lança. */
   tick(): Promise<void>
   start(): void
-  stop(): void
+  /** Para o ciclo, espera a checagem em andamento e impede qualquer aplicação depois. */
+  stop(): Promise<void>
 }
 
 const defaultFs: FolderSyncFs = {
@@ -62,6 +63,10 @@ export function createFolderSync(deps: FolderSyncDeps): FolderSync {
   let publishedKey: string | null = null
   let netWarned = false
   let origin = ''
+  let stopped = false
+  /** `watch_folders_updated_at` já confirmado ao app (publicado junto de applied_at). */
+  let confirmedAt = 0
+  let lastApplyError: string | null = null
 
   async function readCache(): Promise<{ raw: unknown | null } | null> {
     try {
@@ -91,7 +96,9 @@ export function createFolderSync(deps: FolderSyncDeps): FolderSync {
     return { folders: deps.local, active: describeLocalFolders(deps.local, e), messages: [], origin: 'local' }
   }
 
-  async function evaluate(raw: unknown | null): Promise<void> {
+  async function evaluate(raw: unknown | null, updatedAt: string | null): Promise<void> {
+    const savedAt = updatedAt ? Date.parse(updatedAt) : Number.NaN
+    const savedAfter = Number.isFinite(savedAt) && savedAt > confirmedAt
     const d = decide(raw)
     const active = d.active.map((a): ActiveFolder => {
       if (a.status === 'ok' && a.resolvedPath !== null && !exists(a.resolvedPath)) return { ...a, status: 'missing', message: 'a pasta ainda não existe neste computador' }
@@ -105,22 +112,28 @@ export function createFolderSync(deps: FolderSyncDeps): FolderSync {
     if (changedFolders || changedActive || d.origin !== origin) {
       for (const m of d.messages) log.warn(m)
     }
+    if (stopped) return
     if (changedFolders) {
       try {
         await deps.apply(d.folders)
+        lastApplyError = null
         foldersKey = fKey
         log.info(`Pastas vigiadas aplicadas (origem: ${d.origin === 'nuvem' ? 'nuvem' : 'configuração local'}): ${d.folders.length} pasta(s).`)
       } catch (err) {
-        log.error(`Não consegui aplicar as pastas vigiadas: ${err instanceof Error ? err.message : String(err)}`)
+        const msg = err instanceof Error ? err.message : String(err)
+        if (msg !== lastApplyError) log.error(`Não consegui aplicar as pastas vigiadas: ${msg}`)
+        lastApplyError = msg
         return
       }
     }
     origin = d.origin
     activeKey = aKey
-    if (changedFolders || publishedKey !== aKey) {
+    // O app grava updated_at a cada salvamento, mesmo com o mesmo conteúdo: republica para o pendente sair.
+    if (changedFolders || publishedKey !== aKey || savedAfter) {
       try {
-        await cloud.publishWatchFoldersActive(active)
+        await cloud.publishWatchFoldersActive(active, updatedAt)
         publishedKey = aKey
+        if (savedAfter) confirmedAt = savedAt
       } catch (err) {
         log.warn(`Não consegui publicar as pastas vigiadas ativas: ${err instanceof Error ? err.message : String(err)}`)
       }
@@ -129,9 +142,13 @@ export function createFolderSync(deps: FolderSyncDeps): FolderSync {
 
   async function run(): Promise<void> {
     try {
+      if (stopped) return
       let raw: unknown | null
+      let updatedAt: string | null = null
       try {
-        raw = await cloud.fetchWatchFolders()
+        const got = await cloud.fetchWatchFolders()
+        raw = got.watchFolders
+        updatedAt = got.updatedAt
         if (netWarned) log.info('Voltei a ler as pastas vigiadas da nuvem.')
         netWarned = false
         await writeCache(raw)
@@ -142,11 +159,11 @@ export function createFolderSync(deps: FolderSyncDeps): FolderSync {
         }
         if (foldersKey !== null) return
         const cached = await readCache()
-        if (!cached) return await evaluate(null)
+        if (!cached) return await evaluate(null, null)
         log.info('Sem internet: uso as pastas vigiadas guardadas da última vez.')
         raw = cached.raw
       }
-      await evaluate(raw)
+      await evaluate(raw, updatedAt)
     } catch (err) {
       log.error(`Erro ao atualizar as pastas vigiadas: ${err instanceof Error ? err.message : String(err)}`)
     }
@@ -163,9 +180,11 @@ export function createFolderSync(deps: FolderSyncDeps): FolderSync {
       timer = setInterval(() => void this.tick(), intervalMs)
       timer.unref?.()
     },
-    stop() {
+    async stop() {
+      stopped = true
       if (timer) clearInterval(timer)
       timer = null
+      await (running ?? Promise.resolve()).catch(() => {})
     },
   }
 }

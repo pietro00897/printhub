@@ -22,6 +22,7 @@ import { promptCredentials, type Credentials } from './prompt'
 import { createSessionStorage } from './session'
 import { createDetectDeps, detectCapabilities, type Detected } from './slicer/detect'
 import { createFolderSync } from './slicer/folderSync'
+import { createIngestGate } from './slicer/ingestGate'
 import { createSlicedWatcher, type SlicedWatcher } from './slicer/watch'
 import { createMoonrakerPuller, type MoonrakerPuller } from './slicer/moonrakerPull'
 
@@ -447,10 +448,7 @@ async function main(): Promise<void> {
       moonrakerPull = createMoonrakerPuller({
         printers: moonrakerPrinters,
         stateFile: join(baseDir, 'moonraker-pull.json'),
-        ingest: async (input) => {
-          await swap.catch(() => {})
-          return sliced ? sliced.ingestBuffer(input) : 'ignored'
-        },
+        ingest: createIngestGate({ swap: () => swap, current: () => sliced }),
         log,
       })
       moonrakerPull.start()
