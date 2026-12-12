@@ -7,7 +7,8 @@ import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { PARSE_WARNING_LABELS } from '../parser/types'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls } from '../ui/fields'
-import { AlertIcon, ChevronRightIcon, PlusIcon, UploadIcon } from '../ui/icons'
+import { AlertIcon, ChevronRightIcon, PlusIcon, SlicedIcon, UploadIcon } from '../ui/icons'
+import { SlicedPickerDialog } from '../sliced/SlicedPicker'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, reestimate, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
 import { IMPORT_ACCEPT, rowFromParsed, type ImportRow } from './importFiles'
@@ -218,6 +219,8 @@ export function QuickQuoteEditor({
   const SLICED_EXT = /\.(gcode|gco|gx)$/i
 
   /** `itemId` só vale para um único arquivo fatiado (preenche aquele item); o resto abre a janela. */
+  const [picker, setPicker] = useState<{ itemId: string | null; originId: string | null } | null>(null)
+
   async function handleFiles(files: File[], itemId: string | null, originId: string | null = itemId) {
     if (!files.length) return
     setParseWarnings([])
@@ -415,6 +418,15 @@ export function QuickQuoteEditor({
               />
             </label>
           )}
+          {!multi && (
+            <div className="-mt-4 mb-6 flex flex-wrap items-center gap-x-2 text-[13.5px] text-zinc-500">
+              ou
+              <button type="button" onClick={() => setPicker({ itemId: item.id, originId: item.id })} className="inline-flex min-h-11 items-center gap-1.5 rounded font-semibold text-orange-700 hover:underline dark:text-orange-300">
+                <SlicedIcon size={16} stroke={2} />
+                Escolher dos fatiados recentes
+              </button>
+            </div>
+          )}
           {parseWarnings.length > 0 && (
             <ul className="mb-4 list-none space-y-1 p-0 text-sm text-amber-700 dark:text-amber-300">
               {parseWarnings.map((w) => <li key={w}>{PARSE_WARNING_LABELS[w] ?? w}</li>)}
@@ -469,6 +481,7 @@ export function QuickQuoteEditor({
                   onChange={(patch) => updateItem(it.id, patch)}
                   onRemove={() => removeItem(it.id)}
                   onFiles={(picked) => void handleFiles(picked, picked.length === 1 ? it.id : null, it.id)}
+                  onPickRecent={() => setPicker({ itemId: it.id, originId: it.id })}
                   shownImage={shownImages[i]}
                   slice={sliceFor(it)}
                   table={tableFor(it)}
@@ -509,6 +522,12 @@ export function QuickQuoteEditor({
                 <input type="file" multiple aria-label="Importar arquivos" accept={IMPORT_ACCEPT} className="sr-only" disabled={frozen}
                   onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(picked, null) }} />
               </label>
+            )}
+            {multi && (
+              <button type="button" className={secondaryButtonCls} onClick={() => setPicker({ itemId: null, originId: null })}>
+                <SlicedIcon size={16} stroke={2} />
+                Escolher dos recentes
+              </button>
             )}
           </div>
         </fieldset>
@@ -591,6 +610,17 @@ export function QuickQuoteEditor({
             actions={actions?.(state)}
           />
         </div>
+      )}
+
+      {picker && (
+        <SlicedPickerDialog
+          onClose={() => setPicker(null)}
+          onFiles={(files) => {
+            const target = picker
+            setPicker(null)
+            void handleFiles(files, files.length === 1 ? target.itemId : null, target.originId)
+          }}
+        />
       )}
 
       {importing && (
