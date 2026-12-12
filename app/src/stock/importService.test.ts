@@ -139,3 +139,12 @@ test('D3: linha conferir com filamento escolhido automaticamente lança sem bloq
   const res = await launchStockImport('b-auto', rows, fs, T, db)
   expect(res.spoolsCreated).toBe(2)
 })
+
+test('IA4: recusa linha com dúvida do leitor ainda aberta e nada é gravado', async () => {
+  const rows = rowsOf([line({ brand: 'Novo', type: 'ABS', colorName: 'Azul', colorHex: '#0000ff', priceCents: 9000, uncertain: ['priceCents'] })])
+  await expect(launchStockImport('b-doubt', rows, undefined, T, db)).rejects.toThrow(/dúvida/)
+  expect(await repos(db).spools.list()).toHaveLength(0)
+  expect(await repos(db).filaments.list()).toHaveLength(0)
+  const ok = rows.map((r) => ({ ...r, uncertain: [] }))
+  expect((await launchStockImport('b-doubt', ok, undefined, T, db)).spoolsCreated).toBe(1)
+})

@@ -318,7 +318,7 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
 
   // números soltos que sobraram: preço (ou dúvida)
   const rest = [...s.matchAll(NUMBER_RE)]
-  const restNums = rest.map((m) => ({ n: parseBrNumber(m[1]), m })).filter((x): x is { n: number; m: RegExpMatchArray } => x.n !== null)
+  const restNums = rest.map((m) => ({ n: parseBrNumber(m[1]), m })).filter((x): x is typeof x & { n: number } => x.n !== null)
   for (const x of [...restNums].reverse()) s = s.slice(0, x.m.index) + ' ' + s.slice((x.m.index ?? 0) + x.m[0].length)
   if (restNums.length) {
     if (priceN === null) {

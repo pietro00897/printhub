@@ -65,9 +65,10 @@ export function SpoolsTab() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <p className="num w-full font-medium sm:w-auto">{countLabel(activeViews.length)} · {formatKg(activeTotal)}</p>
-        <div className="flex w-full gap-2 sm:w-auto">
-          <Link to="/estoque/lancar" className={`${secondaryButtonCls} flex-1 sm:flex-none`}>Lançar lista</Link>
-          <button type="button" className={`${buttonCls} flex-1 sm:flex-none`} onClick={() => setAdding(true)}>
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <Link to="/estoque/lancar?modo=texto" className={secondaryButtonCls}>Lançar por texto</Link>
+          <Link to="/estoque/lancar" className={secondaryButtonCls}>Lançar lista</Link>
+          <button type="button" className={`${buttonCls} col-span-2 sm:col-span-1`} onClick={() => setAdding(true)}>
             <PlusIcon />
             Novo rolo
           </button>
@@ -94,8 +95,15 @@ export function SpoolsTab() {
         </select>
       </div>
       {views.length === 0 && (
-        <EmptyState action={<Link to="/estoque/lancar" className={buttonCls}>Lançar lista</Link>}>
-          Nenhum rolo cadastrado. Cole sua planilha para lançar o estoque de uma vez, ou use Novo rolo.
+        <EmptyState
+          action={
+            <div className="flex flex-wrap gap-2">
+              <Link to="/estoque/lancar?modo=texto" className={buttonCls}>Lançar por texto</Link>
+              <Link to="/estoque/lancar" className={secondaryButtonCls}>Lançar lista</Link>
+            </div>
+          }
+        >
+          Nenhum rolo cadastrado. Escreva o que comprou ou cole sua planilha para lançar tudo de uma vez, ou use Novo rolo.
         </EmptyState>
       )}
       {views.length > 0 && shown.length === 0 && <EmptyState>Nenhum rolo encontrado com esses filtros.</EmptyState>}

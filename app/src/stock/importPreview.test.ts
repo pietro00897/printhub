@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { Filament } from '../domain/types'
 import { parseStockList } from './importList'
 import {
-  appendRows, autoPickedNotice, buildPreviewRows, needsAttention, NEW_FILAMENT, pickFilament, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
+  appendRows, autoPickedNotice, renumberRows, clearDoubt, confirmDoubts, DOUBT_BLOCKS_LAUNCH, doubtNames, doubtNote, hasOpenDoubt, buildPreviewRows, needsAttention, NEW_FILAMENT, pickFilament, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
 } from './importPreview'
 
 const fil = (id: string, brand: string, type: string, colorName: string, colorHex: string, extra: Partial<Filament> = {}): Filament => ({
@@ -90,9 +90,10 @@ test('summary', () => {
 
 test('reparseRow lê de novo mantendo chave e local', () => {
   const [bad] = buildPreviewRows([{ raw: 'zzz', lineNo: 7, ok: false }], { ...ctx, defaultLocationId: 'loc9' }, 5)
-  const fixed = reparseRow(bad, '2 PETG preto 1kg Voolt 89', ctx)
+  const [fixed, ...more] = reparseRow(bad, '2 PETG preto 1kg Voolt 89', ctx)
+  expect(more).toEqual([])
   expect(fixed).toMatchObject({ key: 'row-5', lineNo: 7, status: 'existe', filamentId: 'f1', quantity: 2, locationId: 'loc9', raw: '2 PETG preto 1kg Voolt 89' })
-  const still = reparseRow(bad, 'ainda nada', ctx)
+  const [still] = reparseRow(bad, 'ainda nada', ctx)
   expect(still).toMatchObject({ key: 'row-5', status: 'nao-entendi', raw: 'ainda nada' })
 })
 
@@ -141,4 +142,85 @@ test('F6: depois de mexer no select, conferir sai de "para conferir" e entra em 
   expect(needsAttention(touched)).toBe(false)
   expect(previewSummary([touched])).toMatchObject({ ready: 1, autoPicked: 0 })
   expect(needsAttention(pickFilament(r, ''))).toBe(true)
+})
+
+// ---------- IA4: dúvida do leitor ----------
+
+const doubtLine = line({ brand: 'Voolt', type: 'PETG', colorName: 'Preto', quantity: 4, priceCents: 9500, uncertain: ['priceCents', 'quantity'] })
+
+test('IA4: a dúvida do leitor vai para a linha (em ordem fixa) e some do rascunho antigo como []', () => {
+  const [r] = buildPreviewRows([doubtLine], ctx)
+  expect(r.uncertain).toEqual(['quantity', 'priceCents'])
+  expect(buildPreviewRows([line({ type: 'PLA' })], ctx)[0].uncertain).toEqual([])
+  expect(buildPreviewRows([{ raw: 'q', lineNo: 1, ok: false }], ctx)[0].uncertain).toEqual([])
+})
+
+test('IA4 D5=A: linha com dúvida precisa de atenção, não conta como pronta e entra em "conferir"', () => {
+  expect(DOUBT_BLOCKS_LAUNCH).toBe(true)
+  const [r] = buildPreviewRows([doubtLine], ctx)
+  expect(r.status).toBe('existe')
+  expect(hasOpenDoubt(r)).toBe(true)
+  expect(needsAttention(r)).toBe(true)
+  expect(rowErrors(r)).toEqual([])
+  expect(previewSummary([r])).toMatchObject({ ready: 0, conferir: 1, totalSpools: 0 })
+  expect(previewSummary([confirmDoubts(r)])).toMatchObject({ ready: 1, conferir: 0, totalSpools: 4 })
+})
+
+test('IA4: uma linha com dúvida e sem filamento escolhido conta uma vez só em "conferir"', () => {
+  const [r] = buildPreviewRows([{ ...confLine, uncertain: ['quantity'] }], ctx)
+  expect(r.choice).toBeNull()
+  expect(previewSummary([r]).conferir).toBe(1)
+})
+
+test('IA4: clearDoubt tira só um campo; confirmDoubts tira todos', () => {
+  const [r] = buildPreviewRows([doubtLine], ctx)
+  expect(clearDoubt(r, 'quantity').uncertain).toEqual(['priceCents'])
+  expect(clearDoubt(clearDoubt(r, 'quantity'), 'priceCents').uncertain).toEqual([])
+  expect(clearDoubt(r, 'netG')).toBe(r)
+  expect(confirmDoubts(r).uncertain).toEqual([])
+})
+
+test('IA4: textos da nota e dos nomes', () => {
+  expect(doubtNote(['quantity'])).toBe('Confira a quantidade: o texto deixou dúvida.')
+  expect(doubtNote(['netG'])).toBe('Confira o peso: o texto deixou dúvida.')
+  expect(doubtNote(['priceCents'])).toBe('Confira o preço: o texto deixou dúvida.')
+  expect(doubtNote(['priceCents', 'quantity'])).toBe('Confira a quantidade e o preço: o texto deixou dúvida.')
+  expect(doubtNote(['priceCents', 'netG', 'quantity'])).toBe('Confira a quantidade, o peso e o preço: o texto deixou dúvida.')
+  expect(doubtNames(['priceCents', 'quantity'])).toBe('quantidade e preço')
+})
+
+test('IA4: appendRows renumera em sequência (duas compras da mesma linha do texto não repetem número)', () => {
+  const rows = buildPreviewRows([line({ type: 'PETG', lineNo: 1 }), line({ type: 'PLA', lineNo: 1 })], ctx)
+  expect(rows.map((r) => r.lineNo)).toEqual([1, 1])
+  const first = appendRows([], rows)
+  expect(first.map((r) => r.lineNo)).toEqual([1, 2])
+  const more = appendRows(first, buildPreviewRows([line({ type: 'ABS', lineNo: 1 }), line({ type: 'ABS', lineNo: 3 })], ctx, 2))
+  expect(more.map((r) => r.lineNo)).toEqual([1, 2, 3, 4])
+})
+
+test('IA4: reparseRow devolve TODAS as compras; a primeira mantém chave e número', () => {
+  const [bad] = buildPreviewRows([{ raw: 'zzz', lineNo: 2, ok: false }], ctx, 1)
+  const out = reparseRow(bad, 'PETG azul 1kg x4 R$ 95 cada e 2 PLA branco R$ 79', ctx, 10, 6)
+  expect(out).toHaveLength(2)
+  expect(out[0]).toMatchObject({ key: 'row-1', lineNo: 2 })
+  expect(out[1]).toMatchObject({ key: 'row-10', lineNo: 6 })
+  expect(new Set(out.map((r) => r.key)).size).toBe(2)
+})
+
+test('IA4: "PLA preto e branco Voolt 79" continua uma compra só', () => {
+  const { lines } = parseStockList('PLA preto e branco Voolt 79')
+  expect(lines).toHaveLength(1)
+})
+
+test('IA4: o leitor passa a dúvida para a prévia', () => {
+  const { lines } = parseStockList('comprei 3 carretéis de PETG preto 1 kg da Voolt por R$ 89 ou 90')
+  const rows = buildPreviewRows(lines, ctx)
+  expect(rows.some((r) => r.uncertain.length > 0)).toBe(true)
+})
+
+test('IA4: renumberRows numera pela posição e mantém as chaves', () => {
+  const rows = buildPreviewRows([line({ type: 'PETG', lineNo: 1 }), line({ type: 'PLA', lineNo: 5 }), line({ type: 'ABS', lineNo: 9 })], ctx)
+  const out = renumberRows([rows[0], rows[1], rows[1], rows[2]].map((r, i) => ({ ...r, key: `k${i}` })))
+  expect(out.map((r) => r.lineNo)).toEqual([1, 2, 3, 4])
+  expect(out.map((r) => r.key)).toEqual(['k0', 'k1', 'k2', 'k3'])
 })
