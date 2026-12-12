@@ -6,7 +6,9 @@ import { formatG } from '../stock/format'
 import { Modal } from '../ui/Modal'
 import { buttonCls, inputCls, secondaryButtonCls, TextInput } from '../ui/fields'
 import { captionCls, QuantityInput, removeCls } from '../ui/rowParts'
-import { AlertIcon, CloseIcon, UploadIcon } from '../ui/icons'
+import { AlertIcon, CloseIcon, SlicedIcon, UploadIcon } from '../ui/icons'
+import { PICKER_SUBTITLE } from '../sliced/pickerText'
+import { SlicedPicker } from '../sliced/SlicedPicker'
 import { Chip, EmptyState, errorCls, h2Cls, Swatch } from '../ui/layout'
 import type { QuoteContext } from './form'
 import { IMPORT_ACCEPT, importSummary, readImportFile, reestimateRow, type ImportRow } from './importFiles'
@@ -100,6 +102,8 @@ export function ImportFilesDialog({
   const moreRef = useRef<HTMLInputElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const [entries, setEntries] = useState<Entry[]>(() => files.map((file) => ({ id: newId(), file, row: null })))
+  const [view, setView] = useState<'list' | 'picker'>('list')
+  const pickerBtnRef = useRef<HTMLButtonElement>(null)
   const [mode, setMode] = useState<ImportMode>('separate')
   const [itemName, setItemName] = useState<string | null>(null)
   const focusAfterRemove = useRef<number | null>(null)
@@ -119,6 +123,22 @@ export function ImportFilesDialog({
     started.current = true
     read(initial)
   }, [read, initial])
+
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false
+      return
+    }
+    if (view === 'picker') titleRef.current?.focus()
+    else (pickerBtnRef.current ?? moreRef.current)?.focus()
+  }, [view])
+  const addFromPicker = (picked: File[]) => {
+    const added = picked.map((file) => ({ id: newId(), file, row: null as ImportRow | null }))
+    setEntries((es) => [...es, ...added])
+    read(added)
+    setView('list')
+  }
 
   const rows = entries.map((e) => (e.row ? resolveRow(e.row) : null))
   const loaded = rows.filter((r): r is ImportRow => !!r)
@@ -157,20 +177,24 @@ export function ImportFilesDialog({
     <Modal
       labelledBy={titleId}
       describedBy={subtitleId}
-      onClose={onCancel}
+      onClose={view === 'picker' ? () => setView('list') : onCancel}
       initialFocus={titleRef}
       className={files.length <= 1 ? 'md:w-[min(720px,calc(100vw-48px))]' : 'md:w-[min(720px,calc(100vw-48px))] lg:w-[min(960px,calc(100vw-64px))]'}
     >
       <div className="flex items-start justify-between gap-3 border-b border-zinc-300 px-4 py-3 dark:border-zinc-700">
         <div className="min-w-0">
-          <h2 ref={titleRef} tabIndex={-1} id={titleId} className={`${h2Cls} outline-none`}>Importar arquivos</h2>
-          <p id={subtitleId} className="m-0 text-[13px] text-zinc-500">{entries.length} {entries.length === 1 ? 'arquivo' : 'arquivos'}</p>
+          <h2 ref={titleRef} tabIndex={-1} id={titleId} className={`${h2Cls} outline-none`}>{view === 'picker' ? 'Escolher dos recentes' : 'Importar arquivos'}</h2>
+          <p id={subtitleId} className="m-0 text-[13px] text-zinc-500">{view === 'picker' ? PICKER_SUBTITLE : `${entries.length} ${entries.length === 1 ? 'arquivo' : 'arquivos'}`}</p>
         </div>
-        <button type="button" aria-label="Fechar" className={removeCls} onClick={onCancel}>
+        <button type="button" aria-label={view === 'picker' ? 'Voltar para a lista' : 'Fechar'} className={removeCls} onClick={view === 'picker' ? () => setView('list') : onCancel}>
           <CloseIcon size={16} stroke={2} />
         </button>
       </div>
 
+      {view === 'picker' ? (
+        <SlicedPicker actionLabel={(n) => (n <= 1 ? 'Adicionar este arquivo' : `Adicionar ${n} arquivos`)} cancelLabel="Voltar" onCancel={() => setView('list')} onDone={addFromPicker} />
+      ) : (
+      <>
       <div ref={bodyRef} className="@container min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4">
         {showMode && (
           <fieldset className="m-0 mb-4 min-w-0 border-0 p-0">
@@ -200,6 +224,7 @@ export function ImportFilesDialog({
         {entries.length === 0 ? (
           <EmptyState
             action={
+              <div className="flex flex-wrap justify-center gap-2">
               <label className={`${secondaryButtonCls} cursor-pointer has-[:focus-visible]:outline-2`}>
                 <UploadIcon size={16} stroke={2} />
                 Escolher arquivos
@@ -219,6 +244,11 @@ export function ImportFilesDialog({
                   }}
                 />
               </label>
+              <button ref={pickerBtnRef} type="button" className={secondaryButtonCls} onClick={() => setView('picker')}>
+                <SlicedIcon size={16} stroke={2} />
+                Escolher dos recentes
+              </button>
+              </div>
             }
           >
             Nenhum arquivo na lista.
@@ -298,6 +328,9 @@ export function ImportFilesDialog({
                 )
               })}
             </ul>
+            <button ref={pickerBtnRef} type="button" className="mt-2 inline-flex min-h-11 items-center rounded text-[13.5px] font-semibold text-orange-700 hover:underline dark:text-orange-300" onClick={() => setView('picker')}>
+              + Adicionar dos recentes
+            </button>
           </>
         )}
       </div>
@@ -315,6 +348,8 @@ export function ImportFilesDialog({
           Adicionar ao orçamento
         </button>
       </div>
+      </>
+      )}
     </Modal>
   )
 }
