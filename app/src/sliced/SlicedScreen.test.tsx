@@ -112,3 +112,25 @@ test('estados: vazio e erro', async () => {
   renderScreen()
   expect(await screen.findByRole('alert')).toHaveTextContent('A nuvem não está disponível agora.')
 })
+
+test('"Atualizar" fica desabilitado enquanto baixa', async () => {
+  let release!: () => void
+  h.download.mockImplementationOnce(() => new Promise<File>((res) => { release = () => res(new File(['x'], 'Alfa.gcode')) }))
+  renderScreen()
+  await screen.findByRole('list', { name: 'Fatiados' })
+  await userEvent.click(screen.getByText('Alfa'))
+  await userEvent.click(create())
+  expect(screen.getByRole('button', { name: 'Atualizar' })).toBeDisabled()
+  release()
+  await screen.findByText('orçamento novo')
+})
+
+test('barra: botões agrupados à direita (ml-auto) e o principal ocupa o resto no celular', async () => {
+  renderScreen()
+  await screen.findByRole('list', { name: 'Fatiados' })
+  await userEvent.click(screen.getByText('Alfa'))
+  const group = create().parentElement!
+  expect(group).toHaveClass('ml-auto', 'flex', 'flex-wrap', 'max-md:w-full')
+  expect(group).toContainElement(screen.getByRole('button', { name: 'Limpar' }))
+  expect(create()).toHaveClass('max-md:flex-1')
+})

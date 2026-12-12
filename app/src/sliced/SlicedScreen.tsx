@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { setPendingFiles } from '../quote/pendingFiles'
 import { secondaryButtonCls } from '../ui/fields'
@@ -9,6 +10,7 @@ import { useSlicedFiles } from './useSlicedFiles'
 export function SlicedScreen() {
   const navigate = useNavigate()
   const sliced = useSlicedFiles()
+  const [downloading, setDownloading] = useState(false)
   const canRefresh = sliced.status === 'ready'
   return (
     <div>
@@ -16,7 +18,7 @@ export function SlicedScreen() {
         title="Fatiados recentes"
         action={
           canRefresh ? (
-            <button type="button" className={secondaryButtonCls} disabled={sliced.refreshing} aria-busy={sliced.refreshing || undefined} onClick={sliced.reload}>
+            <button type="button" className={secondaryButtonCls} disabled={sliced.refreshing || downloading} aria-busy={sliced.refreshing || undefined} onClick={sliced.reload}>
               {sliced.refreshing ? 'Atualizando…' : 'Atualizar'}
             </button>
           ) : undefined
@@ -28,6 +30,7 @@ export function SlicedScreen() {
       <SlicedPickerView
         sliced={sliced}
         variant="bar"
+        onBusyChange={setDownloading}
         actionLabel={() => 'Criar orçamento'}
         multiHint="cada um vira um item"
         onDone={(files) => {

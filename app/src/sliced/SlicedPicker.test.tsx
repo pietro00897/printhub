@@ -147,3 +147,12 @@ test('SlicedPickerDialog: título, subtítulo, Esc fecha', async () => {
   await userEvent.keyboard('{Escape}')
   expect(onClose).toHaveBeenCalledOnce()
 })
+
+test('rodapé do dialog: status em linha inteira no celular e botões lado a lado', async () => {
+  setup()
+  await screen.findByRole('list', { name: 'Fatiados' })
+  expect(screen.getByRole('status').parentElement).toHaveClass('w-full', 'md:w-auto', 'md:flex-1')
+  const group = main().parentElement!
+  expect(group).toHaveClass('ml-auto', 'max-md:w-full')
+  expect(group).toContainElement(screen.getByRole('button', { name: 'Cancelar' }))
+})
