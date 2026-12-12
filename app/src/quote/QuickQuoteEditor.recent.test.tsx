@@ -76,3 +76,14 @@ test('vários itens: botão da fileira de baixo e do cabeçalho do item', async 
   await userEvent.click(screen.getByRole('button', { name: 'Usar este arquivo' }))
   await screen.findByRole('dialog', { name: 'Importar arquivos' })
 })
+
+test('startFiles: 1 arquivo preenche o item; vários abrem a importação', async () => {
+  const { unmount } = render(<QuickQuoteEditor ctx={ctx} startFiles={[gcodeFile('um.gcode')]} />)
+  expect(await screen.findByDisplayValue('2h00')).toBeInTheDocument()
+  expect(screen.queryByRole('dialog')).toBeNull()
+  unmount()
+  render(<QuickQuoteEditor ctx={ctx} startFiles={[gcodeFile('um.gcode'), gcodeFile('dois.gcode')]} />)
+  await screen.findByRole('dialog', { name: 'Importar arquivos' })
+  await screen.findByText(/2 arquivos lidos/)
+  expect(screen.getByRole('radio', { name: 'Itens separados' })).toBeChecked()
+})

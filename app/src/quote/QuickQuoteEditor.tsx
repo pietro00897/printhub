@@ -51,6 +51,7 @@ const H2_CLS = 'mb-3 text-base [font-stretch:108%] [font-weight:650]'
 export function QuickQuoteEditor({
   ctx,
   initial,
+  startFiles,
   footer,
   actions,
   onDuplicate,
@@ -58,6 +59,8 @@ export function QuickQuoteEditor({
 }: {
   ctx: QuoteContext
   initial?: Quote
+  /** Arquivos já baixados para abrir na criação (vindos de "Fatiados recentes"): 1 preenche o item, vários abrem a importação. */
+  startFiles?: File[]
   /** Abaixo do formulário (e da placa, em telas estreitas): comparação de mercado. */
   footer?: (s: EditorState) => ReactNode
   /** Dentro da placa de preço: WhatsApp, PDF, Salvar. */
@@ -219,6 +222,14 @@ export function QuickQuoteEditor({
   const SLICED_EXT = /\.(gcode|gco|gx)$/i
 
   /** `itemId` só vale para um único arquivo fatiado (preenche aquele item); o resto abre a janela. */
+  const startedFiles = useRef(false)
+  useEffect(() => {
+    if (startedFiles.current || !startFiles?.length || initial) return
+    startedFiles.current = true
+    void handleFiles(startFiles, startFiles.length === 1 ? form.items[0].id : null, form.items[0].id)
+    // só na montagem
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const [picker, setPicker] = useState<{ itemId: string | null; originId: string | null } | null>(null)
 
   async function handleFiles(files: File[], itemId: string | null, originId: string | null = itemId) {

@@ -15,6 +15,7 @@ import { ProjectScreen } from './project/ProjectScreen'
 import { ProjectsScreen } from './projects/ProjectsScreen'
 import { QuickQuoteScreen } from './quote/QuickQuoteScreen'
 import { QuotesScreen } from './quotes/QuotesScreen'
+import { SlicedScreen } from './sliced/SlicedScreen'
 import { SettingsScreen } from './settings/SettingsScreen'
 import { SpoolScreen } from './stock/SpoolScreen'
 import { StockImportScreen } from './stock/StockImportScreen'
@@ -60,6 +61,7 @@ export default function App() {
               <Route index element={<QuickQuoteScreen />} />
               <Route path="orcamento/:id" element={<QuickQuoteScreen />} />
               <Route path="orcamentos" element={<QuotesScreen />} />
+              <Route path="fatiados" element={<SlicedScreen />} />
               <Route path="projetos" element={<ProjectsScreen />} />
               <Route path="projeto/:id" element={<ProjectScreen />} />
               <Route path="impressoras" element={<PrintersScreen />} />

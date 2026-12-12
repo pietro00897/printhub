@@ -8,7 +8,7 @@ import { SlicedFileRow } from './SlicedFileRow'
 import { SlicedNotice, SlicedStates } from './SlicedStates'
 import { downloadSlicedFile, slicedDisplayName, type SlicedFile } from './slicedClient'
 import { chooseLabel, PICKER_SUBTITLE } from './pickerText'
-import { useSlicedFiles } from './useSlicedFiles'
+import { useSlicedFiles, type UseSlicedFiles } from './useSlicedFiles'
 
 type Phase =
   | { kind: 'idle' }
@@ -23,14 +23,11 @@ const selectedText = (n: number) => (n === 0 ? 'Nenhum selecionado.' : n === 1 ?
  * `dialog` devolve corpo e rodapé para dentro de um Modal; `bar` é a lista com barra fixa (tela "Fatiados recentes").
  * Falha de download: "Tentar de novo" baixa só os que falharam; "Continuar com N" segue com os já baixados.
  */
-export function SlicedPicker({
-  actionLabel,
-  cancelLabel,
-  onCancel,
-  onDone,
-  variant = 'dialog',
-  clearLabel = 'Limpar',
-}: {
+export function SlicedPicker(props: PickerProps) {
+  return <SlicedPickerView sliced={useSlicedFiles()} {...props} />
+}
+
+type PickerProps = {
   /** Texto do botão principal pela quantidade marcada (com 0 ele fica desabilitado). */
   actionLabel: (count: number) => string
   /** Só no `dialog`: "Cancelar" ou "Voltar". */
@@ -40,8 +37,21 @@ export function SlicedPicker({
   onDone: (files: File[]) => void
   variant?: 'dialog' | 'bar'
   clearLabel?: string
-}) {
-  const sliced = useSlicedFiles()
+  /** Só no `bar`: complemento do status com 2 ou mais marcados (ex.: "cada um vira um item"). */
+  multiHint?: string
+}
+
+/** Igual ao `SlicedPicker`, com a lista (hook) vinda de fora: a tela precisa de "Atualizar" no cabeçalho. */
+export function SlicedPickerView({
+  sliced,
+  actionLabel,
+  cancelLabel,
+  onCancel,
+  onDone,
+  variant = 'dialog',
+  clearLabel = 'Limpar',
+  multiHint,
+}: PickerProps & { sliced: UseSlicedFiles }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
   const downloaded = useRef(new Map<string, File>())
@@ -155,7 +165,7 @@ export function SlicedPicker({
   const bar = (
     <>
       <div className="min-w-0 flex-1 basis-48 text-[13px]">
-        <p id={statusId} role="status" className="m-0 text-zinc-500">{selectedText(count)}</p>
+        <p id={statusId} role="status" className="m-0 text-zinc-500">{variant === 'bar' ? selectedText(count).replace(/[.]$/, '') + (count >= 2 && multiHint ? ` · ${multiHint}` : '') : selectedText(count)}</p>
         {failedMsg && <p role="alert" className="m-0 mt-0.5 text-danger">{failedMsg}</p>}
       </div>
       {variant === 'bar' && count > 0 && !busy && (

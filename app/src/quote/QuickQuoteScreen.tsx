@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAgents } from '../agents/useAgents'
 import { useUserId } from '../app/session'
@@ -16,6 +16,7 @@ import { quoteTitle } from './items'
 import { MarketPanel } from './MarketPanel'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
 import { flashSavedOnNextMount } from './motion'
+import { clearPendingFiles, peekPendingFiles } from './pendingFiles'
 import { QuoteActions } from './QuoteActions'
 import { openPdf, saveQuote, shareOnWhatsApp } from './quoteService'
 import { duplicateQuote } from './record'
@@ -37,6 +38,12 @@ export function QuickQuoteScreen() {
   const [draft, setDraft] = useState(() => ({ route: id, id: newId() }))
   if (draft.route !== id) setDraft({ route: id, id: newId() })
   const draftId = draft.id
+
+  // Arquivos vindos de "Fatiados recentes" (só no orçamento novo); o efeito os consome para o reload não reabrir a importação.
+  const [startFiles] = useState(() => (id ? [] : peekPendingFiles()))
+  useEffect(() => {
+    clearPendingFiles()
+  }, [])
 
   if (!ctx || quote === undefined) return <p>Carregando…</p>
   if (id && quote === null) return <p>Orçamento não encontrado.</p>
@@ -69,6 +76,7 @@ export function QuickQuoteScreen() {
       key={existing ? `${existing.id}:${existing.status}` : 'new'}
       ctx={ctx}
       initial={existing}
+      startFiles={startFiles}
       agents={agents}
       onDuplicate={async () => {
         if (existing) after(await repo.quotes.save(duplicateQuote(existing)))
