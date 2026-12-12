@@ -10,7 +10,7 @@ const h = vi.hoisted(() => {
 })
 vi.mock('../cloud/supabase', () => ({ supabase: { from: h.from } }))
 
-import { hasCapability, isOnline, listAgents, presetOptions, printerSlicer, removeAgent, setPaused } from './agentsClient'
+import { hasCapability, isOnline, listAgents, presetOptions, printerSlicer, removeAgent, saveWatchFolders, setPaused } from './agentsClient'
 
 const NOW = Date.parse('2026-10-14T12:00:00Z')
 const agent = (patch: Partial<Agent> = {}): Agent => ({
@@ -70,4 +70,40 @@ test('presetOptions une os perfis dos agentes sem repetir', () => {
   const b = agent({ id: 'a2', presets: { orca: { machine: ['A', 'C'] }, 'orca-flashforge': { machine: ['Z'] } } })
   expect(presetOptions([a, b], 'orca', 'machine')).toEqual(['A', 'B', 'C'])
   expect(presetOptions([a, b], 'orca', 'process')).toEqual([])
+})
+
+test('listAgents lê as pastas vigiadas e tolera formatos estranhos', async () => {
+  h.setResult({ data: [
+    { id: 'a1', name: 'PC', platform: 'win32', version: '1', capabilities: [], presets: {}, paused: false, last_seen: null, created_at: '',
+      watch_folders: [{ path: 'C:\\F', source: 'orcaslicer', recursive: true }, { source: 'x' }, { path: 'D:\\G', source: 'zzz' }],
+      watch_folders_active: [{ path: 'C:\\F', resolvedPath: 'C:\\F', source: 'orcaslicer', recursive: true, extensions: ['.gcode'], status: 'missing', message: 'não existe' }, 7],
+      watch_folders_applied_at: '2026-12-12T10:00:00Z', watch_folders_updated_at: '2026-12-12T11:00:00Z' },
+    { id: 'a2', name: 'Pi', platform: 'linux', version: '1', capabilities: [], presets: {}, paused: false, last_seen: null, created_at: '',
+      watch_folders: 'lixo', watch_folders_active: null },
+    { id: 'a3', name: 'Velho', platform: 'win32', version: '1', capabilities: [], presets: {}, paused: false, last_seen: null, created_at: '' },
+  ], error: null })
+  const [a, b, c] = await listAgents()
+  expect(a.watchFolders).toEqual([{ path: 'C:\\F', source: 'orcaslicer', recursive: true }, { path: 'D:\\G', source: 'folder', recursive: false }])
+  expect(a.watchFoldersActive).toEqual([{ path: 'C:\\F', resolvedPath: 'C:\\F', source: 'orcaslicer', recursive: true, extensions: ['.gcode'], status: 'missing', message: 'não existe' }])
+  expect(a.watchFoldersAppliedAt).toBe('2026-12-12T10:00:00Z')
+  expect(a.watchFoldersUpdatedAt).toBe('2026-12-12T11:00:00Z')
+  expect(b).toMatchObject({ watchFolders: null, watchFoldersActive: [] })
+  expect(c).toMatchObject({ watchFolders: null, watchFoldersActive: [], watchFoldersAppliedAt: null, watchFoldersUpdatedAt: null })
+})
+
+test('saveWatchFolders grava a lista e updated_at juntos; null restaura o padrão', async () => {
+  await saveWatchFolders('a1', [{ path: ' %TEMP%\\x ', source: 'folder', recursive: false }])
+  const first = h.chain.update.mock.calls[0][0] as { watch_folders: unknown; watch_folders_updated_at: string }
+  expect(first.watch_folders).toEqual([{ path: ' %TEMP%\\x ', source: 'folder', recursive: false }])
+  expect(Number.isNaN(Date.parse(first.watch_folders_updated_at))).toBe(false)
+  expect(h.chain.eq).toHaveBeenCalledWith('id', 'a1')
+  await saveWatchFolders('a1', null)
+  const second = h.chain.update.mock.calls[1][0] as { watch_folders: unknown; watch_folders_updated_at: string }
+  expect(second.watch_folders).toBeNull()
+  expect(second.watch_folders_updated_at).toBeTruthy()
+})
+
+test('saveWatchFolders propaga erro', async () => {
+  h.setResult({ data: null, error: { message: 'negado' } })
+  await expect(saveWatchFolders('a1', [])).rejects.toThrow('negado')
 })

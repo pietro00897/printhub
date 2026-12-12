@@ -1,0 +1,26 @@
+{
+  "result": {
+    "print_start_time": null,
+    "job_id": null,
+    "size": 4521984,
+    "modified": 1793000000.5,
+    "slicer": "OrcaSlicer",
+    "slicer_version": "2.1.1",
+    "layer_height": 0.2,
+    "first_layer_height": 0.2,
+    "object_height": 48.0,
+    "filament_total": 8040.2,
+    "filament_weight_total": 24.0,
+    "filament_weights": [24.0],
+    "filament_type": "PLA",
+    "filament_name": "Generic PLA",
+    "estimated_time": 5400,
+    "thumbnails": [
+      { "width": 32, "height": 32, "size": 1024, "relative_path": ".thumbs/Benchy_0.2mm_PLA-32x32.png" },
+      { "width": 300, "height": 300, "size": 24576, "relative_path": ".thumbs/Benchy_0.2mm_PLA-300x300.png" }
+    ],
+    "gcode_start_byte": 8024,
+    "gcode_end_byte": 4521000,
+    "filename": "Benchy_0.2mm_PLA.gcode"
+  }
+}

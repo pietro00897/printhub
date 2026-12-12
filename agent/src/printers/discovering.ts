@@ -90,6 +90,18 @@ export function createDiscoveringDriver(opts: DiscoveringOptions): PrinterDriver
     home: async (axes) => need().home(axes),
     jog: async (axis, mm) => need().jog(axis, mm),
     cameraStreamUrl: () => current?.cameraStreamUrl() ?? null,
+    listFiles: async () => {
+      if (!current) await rediscover()
+      const d = need()
+      if (!d.listFiles) throw new Error(OFFLINE)
+      return d.listFiles()
+    },
+    fileMetadata: async (path) => (current?.fileMetadata ? current.fileMetadata(path) : null),
+    downloadFile: async (path, maxBytes) => {
+      const d = need()
+      if (!d.downloadFile) throw new Error(OFFLINE)
+      return d.downloadFile(path, maxBytes)
+    },
     fileGrams: async (fileName): Promise<FilamentGrams[] | null> => (current ? current.fileGrams(fileName) : null),
   }
   return driver

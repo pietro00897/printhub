@@ -6,6 +6,7 @@ import { repo } from '../db/repo'
 import type { Agent } from '../domain/types'
 import { secondaryButtonCls } from '../ui/fields'
 import { Chip, SectionTitle, errorCls, surfaceCls } from '../ui/layout'
+import { WatchFoldersBlock, type WatchDraft } from './WatchFoldersBlock'
 
 function lastSeenText(agent: Agent, now: number): string {
   if (!agent.lastSeen) return 'nunca visto'
@@ -24,7 +25,14 @@ function presetsText(agent: Agent): string {
   return parts.length ? parts.join(' · ') : 'nenhum perfil exportado'
 }
 
-function AgentCard({ agent, locationName, now, onChanged }: { agent: Agent; locationName: string | null; now: number; onChanged: () => void }) {
+function AgentCard({ agent, locationName, now, onChanged, draft, onDraftChange }: {
+  agent: Agent
+  locationName: string | null
+  now: number
+  onChanged: () => void
+  draft: WatchDraft | null
+  onDraftChange: (d: WatchDraft | null) => void
+}) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const online = isOnline(agent, now)
@@ -62,6 +70,7 @@ function AgentCard({ agent, locationName, now, onChanged }: { agent: Agent; loca
           <button type="button" className={secondaryButtonCls} onClick={() => setConfirming(true)}>Remover</button>
         )}
       </div>
+      <WatchFoldersBlock agent={agent} online={online} now={now} draft={draft} onDraftChange={onDraftChange} onSaved={onChanged} />
     </li>
   )
 }
@@ -74,13 +83,23 @@ export function AgentsSection() {
     const t = setInterval(() => setNow(Date.now()), 15_000)
     return () => clearInterval(t)
   }, [])
+  const [drafts, setDrafts] = useState<Record<string, WatchDraft>>({})
+  const setDraft = (id: string, d: WatchDraft | null) =>
+    setDrafts((prev) => {
+      const { [id]: _old, ...rest } = prev
+      return d ? { ...rest, [id]: d } : rest
+    })
   const locationName = (id: string | null) => (id ? (locations.find((l) => l.id === id)?.name ?? null) : null)
 
   return (
     <section className="space-y-4">
       <SectionTitle>Agentes</SectionTitle>
       {!online ? (
-        <p className="text-sm text-zinc-500">Os agentes precisam de internet para aparecer aqui.</p>
+        <p className="text-sm text-zinc-500">
+          {Object.keys(drafts).length > 0
+            ? 'Sem internet: o que você estava editando nas pastas foi guardado e volta quando a conexão voltar.'
+            : 'Sem internet: os agentes e as pastas aparecem quando a conexão voltar.'}
+        </p>
       ) : loading ? (
         <p className="text-sm text-zinc-500">Carregando agentes…</p>
       ) : error ? (
@@ -89,7 +108,7 @@ export function AgentsSection() {
         <p className="text-sm text-zinc-500">Nenhum agente instalado. Veja agent/README.md.</p>
       ) : (
         <ul className="space-y-2">
-          {agents.map((a) => <AgentCard key={a.id} agent={a} locationName={locationName(a.locationId)} now={now} onChanged={() => void refresh()} />)}
+          {agents.map((a) => <AgentCard key={a.id} agent={a} locationName={locationName(a.locationId)} now={now} onChanged={() => void refresh()} draft={drafts[a.id] ?? null} onDraftChange={(d) => setDraft(a.id, d)} />)}
         </ul>
       )}
     </section>
