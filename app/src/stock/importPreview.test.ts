@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { Filament } from '../domain/types'
 import { parseStockList } from './importList'
 import {
-  appendRows, autoPickedNotice, buildPreviewRows, needsAttention, NEW_FILAMENT, pickFilament, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
+  appendRows, applyGroupPrice, autoPickedNotice, buildPreviewRows, groupNote, lineList, mirrorColor, needsAttention, priceConflictNotice, priceConflicts, shortcutLabel, unifyColors, NEW_FILAMENT, pickFilament, previewSummary, priceChange, reparseRow, rowErrors, type PreviewRow, type StockImportLine,
 } from './importPreview'
 
 const fil = (id: string, brand: string, type: string, colorName: string, colorHex: string, extra: Partial<Filament> = {}): Filament => ({
@@ -141,4 +141,110 @@ test('F6: depois de mexer no select, conferir sai de "para conferir" e entra em 
   expect(needsAttention(touched)).toBe(false)
   expect(previewSummary([touched])).toMatchObject({ ready: 1, autoPicked: 0 })
   expect(needsAttention(pickFilament(r, ''))).toBe(true)
+})
+
+// ---- IA5: mesmo filamento com preços diferentes ----
+const novo = (lineNo: number, priceCents: number | undefined, extra: Partial<StockImportLine> = {}) =>
+  line({ lineNo, brand: 'Outra', type: 'PETG', colorName: 'Verde Limao', colorHex: '#00aa55', priceCents, netG: 1000, ...extra })
+const sp = (t: string) => t.replace(/ /g, ' ')
+const rowsFrom = (lines: StockImportLine[]) => buildPreviewRows(lines, ctx)
+
+test('conflito: 89 e 95 no mesmo filamento novo; vale o maior e o grupo é por chave normalizada', () => {
+  const rows = rowsFrom([novo(1, 8900), novo(2, 6000, { type: 'ABS' }), novo(3, 9500, { brand: 'outra', colorName: 'verde limao' })])
+  const idx = priceConflicts(rows, filaments)
+  expect(idx.conflicts).toHaveLength(1)
+  const g = idx.conflicts[0]
+  expect(g.lineNos).toEqual([1, 3])
+  expect(g.effectiveCents).toBe(9500)
+  expect(g.spoolWeightG).toBe(1000)
+  expect([...idx.conflictKeys]).toEqual(['row-0', 'row-2'])
+  expect(sp(groupNote(g))).toBe('Preços diferentes para o mesmo filamento nas linhas 1 e 3: R$ 89,00 e R$ 95,00. Se lançar assim, vale o maior, R$ 95,00.')
+  expect(sp(shortcutLabel(g, rows[0]))).toBe('Usar R$ 89,00 nas 2 linhas')
+  rows.forEach((r) => expect(rowErrors(r)).toEqual([]))
+  expect(needsAttention(rows[0])).toBe(false)
+  expect(needsAttention(rows[0], idx.conflictKeys)).toBe(true)
+  expect(needsAttention(rows[1], idx.conflictKeys)).toBe(false)
+})
+
+test('existente repetido (mesmo filamentId): um preço só, o maior; note usa o do grupo', () => {
+  const l = { brand: 'Voolt', type: 'PLA', colorName: 'Branco' }
+  const rows = rowsFrom([line({ ...l, lineNo: 2, priceCents: 7900 }), line({ ...l, lineNo: 4, priceCents: 8500 }), line({ ...l, lineNo: 5, priceCents: 8200 })])
+  const idx = priceConflicts(rows, filaments)
+  const g = idx.conflicts[0]
+  expect(g.isNew).toBe(false)
+  expect(g.effectiveCents).toBe(8500)
+  expect(sp(groupNote(g))).toBe('Preços diferentes para o mesmo filamento nas linhas 2, 4 e 5: R$ 79,00, R$ 85,00 e R$ 82,00. Se lançar assim, vale o maior, R$ 85,00.')
+  // spoolWeightG do cadastro é 750: o preço gravado é o equivalente a 85/kg... em 750 g
+  expect(g.spoolWeightG).toBe(750)
+  rows.forEach((r) => expect(priceChange(r, filaments, idx)).toEqual({ fromCents: 7900, toCents: g.effectiveCents }))
+})
+
+test('R$/kg: 1 kg 89 com 500 g 44,50 não conflita; com 500 g 52 conflita e vale 104/kg no peso do carretel', () => {
+  const same = priceConflicts(rowsFrom([novo(1, 8900), novo(2, 4450, { netG: 500 })]), filaments)
+  expect(same.conflicts).toHaveLength(0)
+  expect(same.groups).toHaveLength(1)
+  const rows = rowsFrom([novo(1, 8900), novo(2, 5200, { netG: 500 })])
+  const idx = priceConflicts(rows, filaments)
+  const g = idx.conflicts[0]
+  expect(g.sameWeight).toBe(false)
+  expect(g.maxPerKg).toBe(10400)
+  expect(g.spoolWeightG).toBe(1000)
+  expect(g.effectiveCents).toBe(10400)
+  expect(sp(groupNote(g))).toBe('Preços diferentes para o mesmo filamento nas linhas 1 e 2: R$ 89,00/kg e R$ 104,00/kg. Se lançar assim, vale o maior, R$ 104,00/kg.')
+  expect(sp(shortcutLabel(g, rows[1]))).toBe('Usar R$ 104,00/kg nas 2 linhas')
+})
+
+test('arredondamento estável do equivalente ao peso do carretel', () => {
+  // 333 g a R$ 10,00 = 3003,003 c/kg -> 3003; carretel de 1000 g vem da primeira linha
+  const g = priceConflicts(rowsFrom([novo(1, 1000), novo(2, 1000, { netG: 333 })]), filaments).groups[0]
+  expect(g.maxPerKg).toBe(3003)
+  expect(g.effectiveCents).toBe(3003)
+})
+
+test('linha não entendi e linha sem preço ficam fora do grupo', () => {
+  const l = { brand: 'Voolt', type: 'PLA', colorName: 'Branco' }
+  const rows = rowsFrom([line({ ...l, lineNo: 1, priceCents: 8000 }), line({ ...l, lineNo: 2 }), { raw: 'zzz', lineNo: 3, ok: false }])
+  const idx = priceConflicts(rows, filaments)
+  expect(idx.byRow.has(rows[1].key)).toBe(false)
+  expect(idx.byRow.has(rows[2].key)).toBe(false)
+  expect(idx.groups[0].rows).toHaveLength(1)
+  expect(idx.conflicts).toHaveLength(0)
+})
+
+test('atalho iguala o grupo e o conflito some; com pesos diferentes, cada linha recebe o preço do seu peso', () => {
+  const rows = rowsFrom([novo(1, 8900), novo(2, 9500)])
+  const g = priceConflicts(rows, filaments).conflicts[0]
+  const done = applyGroupPrice(rows, g, rows[1])
+  expect(done.rows.map((r) => r.priceCents)).toEqual([9500, 9500])
+  expect(sp(done.status)).toBe('Preço R$ 95,00 aplicado às linhas 1 e 2.')
+  expect(priceConflicts(done.rows, filaments).conflicts).toHaveLength(0)
+  const mixed = rowsFrom([novo(1, 8900), novo(2, 5200, { netG: 500 })])
+  const g2 = priceConflicts(mixed, filaments).conflicts[0]
+  const d2 = applyGroupPrice(mixed, g2, mixed[1])
+  expect(d2.rows.map((r) => r.priceCents)).toEqual([10400, 5200])
+  expect(priceConflicts(d2.rows, filaments).conflicts).toHaveLength(0)
+})
+
+test('lista de linhas e textos da barra', () => {
+  expect(lineList([1, 3])).toBe('1 e 3')
+  expect(lineList([2, 4, 5])).toBe('2, 4 e 5')
+  expect(lineList([1, 3, 7, 8, 9, 10])).toBe('1, 3, 7 e mais 3')
+  expect(priceConflictNotice(0)).toBe('')
+  expect(priceConflictNotice(1)).toBe('1 filamento com preços diferentes no lote. Se lançar assim, vale o maior preço.')
+  expect(priceConflictNotice(2)).toBe('2 filamentos com preços diferentes no lote. Se lançar assim, vale o maior preço de cada um.')
+})
+
+test('muitos preços distintos viram "n preços, de a a b"', () => {
+  const rows = rowsFrom([7000, 7500, 8000, 9500].map((p, i) => novo(i + 1, p)))
+  expect(sp(groupNote(priceConflicts(rows, filaments).conflicts[0]))).toContain('4 preços, de R$ 70,00 a R$ 95,00. Se lançar assim, vale o maior, R$ 95,00.')
+})
+
+test('espelho da amostra no mesmo filamento novo e unificação na leitura', () => {
+  const rows = rowsFrom([novo(1, 8900), novo(2, 9500), novo(3, 7000, { type: 'ABS' })])
+  const m = mirrorColor(rows, 'row-1', '#ff0000')
+  expect(m.lineNos).toEqual([1, 2])
+  expect(m.rows.map((r) => r.newFilament.colorHex)).toEqual(['#ff0000', '#ff0000', '#00aa55'])
+  expect(mirrorColor(rows, 'row-2', '#00ff00').lineNos).toEqual([])
+  const diff = rowsFrom([novo(1, 8900), novo(2, 9500, { colorHex: '#aa0055' })])
+  expect(unifyColors(diff).map((r) => r.newFilament.colorHex)).toEqual(['#00aa55', '#00aa55'])
 })

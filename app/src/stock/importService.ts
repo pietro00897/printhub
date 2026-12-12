@@ -1,8 +1,7 @@
 import { db as defaultDb, type PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
 import type { Filament } from '../domain/types'
-import { normalizeBrand, normalizeText, normalizeType } from '../filaments/match'
-import { rowErrors, type PreviewRow } from './importPreview'
+import { filamentKey, priceConflicts, rowErrors, type PreviewRow } from './importPreview'
 import { nextSpoolCode } from './stock'
 import { blankEvent } from './stockService'
 
@@ -18,11 +17,6 @@ export interface StockImportResult {
 
 export function newBatchId(): string {
   return crypto.randomUUID()
-}
-
-const filamentKey = (r: PreviewRow) => {
-  const n = r.newFilament
-  return [normalizeBrand(n.brand), normalizeType(n.type), normalizeText(n.colorName)].join('|')
 }
 
 /**
@@ -58,6 +52,9 @@ export async function launchStockImport(
     const newByKey = new Map<string, string>() // chave normalizada -> id do filamento do lote
     const priceTouched = new Set<string>()
     const spoolsDone: string[] = []
+    // Um preço por filamento (o maior R$/kg do grupo), nunca "a última linha vence".
+    const index = priceConflicts(rows, existing)
+    const priceDone = new Set<string>()
 
     for (const row of rows) {
       let filamentId: string
@@ -65,10 +62,12 @@ export async function launchStockImport(
         const f = existing.find((x) => x.id === row.filamentId)
         if (!f) throw new Error('Filamento escolhido não existe mais.')
         filamentId = f.id
-        if (row.priceCents !== null) {
+        const group = index.byRow.get(row.key)
+        if (group && !priceDone.has(f.id)) {
+          priceDone.add(f.id)
           const cur = (await r.filaments.get(f.id))?.pricePaidCents
-          if (cur !== row.priceCents) {
-            await r.filaments.update(f.id, (x) => ({ ...x, pricePaidCents: row.priceCents as number }))
+          if (cur !== group.effectiveCents) {
+            await r.filaments.update(f.id, (x) => ({ ...x, pricePaidCents: group.effectiveCents }))
             priceTouched.add(f.id)
           }
         }
@@ -80,9 +79,10 @@ export async function launchStockImport(
           filamentId = `import:${batchId}:filament:${key}`
           if (!(await db.filaments.get(filamentId))) {
             const n = row.newFilament
+            const group = index.byRow.get(row.key)
             await r.filaments.save({
               id: filamentId, updatedAt: '', deleted: false, brand: n.brand.trim(), type: n.type.trim(), colorName: n.colorName.trim(),
-              colorHex: n.colorHex, pricePaidCents: row.priceCents ?? 0, spoolWeightG: row.netG, archived: false,
+              colorHex: n.colorHex, pricePaidCents: group?.effectiveCents ?? row.priceCents ?? 0, spoolWeightG: group?.spoolWeightG ?? row.netG, archived: false,
             })
             result.filamentsCreated++
           }

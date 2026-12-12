@@ -9,7 +9,7 @@ import { captionCls, previewTableCols, QuantityInput, removeCls } from '../ui/ro
 import type { Tone } from '../ui/tones'
 import { formatG } from './format'
 import { parseBrNumber } from './importList'
-import { NEW_FILAMENT, pickFilament, priceChange, reparseRow, rowErrors, type PreviewContext, type PreviewRow, type PreviewStatus } from './importPreview'
+import { groupNote, NEW_FILAMENT, pickFilament, priceChange, reparseRow, rowErrors, shortcutLabel, type PreviewContext, type PreviewRow, type PreviewStatus, type PriceGroup, type PriceIndex } from './importPreview'
 
 const STATUS_LABEL: Record<PreviewStatus, string> = { existe: 'existe', novo: 'novo', conferir: 'conferir', 'nao-entendi': 'não entendi' }
 const STATUS_TONE: Record<PreviewStatus, Tone> = { existe: 'ok', novo: 'neutral', conferir: 'warn', 'nao-entendi': 'bad' }
@@ -85,15 +85,18 @@ export interface PreviewRowProps {
   filaments: Filament[]
   places: Location[]
   ctx: PreviewContext
+  /** Grupos de preço do lote (a mesma função que o serviço usa ao lançar). */
+  index: PriceIndex
   /** Linha "existe" sem pendência no celular: resumo de uma linha com [Editar]. */
   compact: boolean
   onChange: (row: PreviewRow) => void
   onRemove: () => void
   onOpen: () => void
+  onApplyPrice: (group: PriceGroup, row: PreviewRow) => void
 }
 
 /** Uma linha da prévia. Uma só marcação para as três faixas (cartão, cartão em linha e tabela), pela largura do contêiner. */
-export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChange, onRemove, onOpen }: PreviewRowProps) {
+export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, onChange, onRemove, onOpen, onApplyPrice }: PreviewRowProps) {
   const n = row.lineNo
   const liRef = useRef<HTMLLIElement>(null)
   const wantFocus = useRef(false)
@@ -106,9 +109,12 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
   const errId = `${row.key}-err`
   const noteId = `${row.key}-note`
   const priceHelpId = `${row.key}-price`
+  const groupId = `${row.key}-group`
   const filament = filaments.find((f) => f.id === row.filamentId)
   const errors = row.status === 'nao-entendi' ? [] : rowErrors(row)
-  const change = priceChange(row, filaments)
+  const change = priceChange(row, filaments, index)
+  const group = index.byRow.get(row.key)
+  const conflict = group?.conflict ? group : null
   const has = (msg: string) => errors.includes(msg)
   const set = (patch: Partial<PreviewRow>) => onChange({ ...row, ...patch })
   const setNew = (patch: Partial<PreviewRow['newFilament']>) => onChange({ ...row, newFilament: { ...row.newFilament, ...patch } })
@@ -122,7 +128,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
 
   if (row.status === 'nao-entendi') {
     return (
-      <li aria-labelledby={titleId} className="px-4 py-3">
+      <li data-row-key={row.key} aria-labelledby={titleId} className="px-4 py-3">
         <p id={titleId} className="m-0 mb-2 flex items-center gap-2">
           <span className="sr-only">Linha {n}, não entendi</span>
           <span aria-hidden className="contents"><Chip tone="bad">não entendi</Chip><span className="font-medium">Linha {n}</span></span>
@@ -140,7 +146,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
   if (compact) {
     const where = places.find((l) => l.id === row.locationId)?.name ?? 'Sem local'
     return (
-      <li ref={liRef} aria-labelledby={titleId} className="flex items-center gap-1 py-1 pl-4 pr-2">
+      <li ref={liRef} data-row-key={row.key} aria-labelledby={titleId} className="flex items-center gap-1 py-1 pl-4 pr-2">
         <button
           type="button"
           aria-label={`Editar linha ${n}, ${label}`}
@@ -169,7 +175,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
 
   const errIds = errors.length ? errId : undefined
   return (
-    <li ref={liRef} aria-labelledby={titleId} className={`grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3 @2xl:grid-cols-[4.5rem_6rem_7rem_minmax(0,1fr)_2.75rem] ${previewTableCols}`}>
+    <li ref={liRef} data-row-key={row.key} aria-labelledby={titleId} className={`grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3 @2xl:grid-cols-[4.5rem_6rem_7rem_minmax(0,1fr)_2.75rem] ${previewTableCols}`}>
       <p id={titleId} className="col-span-2 row-start-1 m-0 flex min-w-0 items-center gap-2 @2xl:col-span-4 @4xl:col-span-1 @4xl:min-h-[42px]">
         <span className="sr-only">Linha {n}, {STATUS_LABEL[row.status]}, {label}</span>
         <span aria-hidden className="contents">
@@ -234,7 +240,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
           label={`Preço pago da linha ${n}`}
           value={row.priceCents}
           invalid={has('Informe o preço.')}
-          describedBy={[errIds, change ? noteId : undefined, filament && row.priceCents === null ? priceHelpId : undefined].filter(Boolean).join(' ') || undefined}
+          describedBy={[errIds, conflict ? groupId : undefined, change ? noteId : undefined, filament && row.priceCents === null ? priceHelpId : undefined].filter(Boolean).join(' ') || undefined}
           placeholder={filament ? centsToText(filament.pricePaidCents) : undefined}
           parse={parseBRL}
           format={(v) => (v === null ? '' : centsToText(v))}
@@ -252,6 +258,22 @@ export function ImportPreviewRow({ row, filaments, places, ctx, compact, onChang
 
       <div className="col-span-3 min-w-0 space-y-1 @2xl:col-span-5 @4xl:col-start-2">
         {filament && row.priceCents === null && <p id={priceHelpId} className="m-0 text-[12.5px] text-zinc-500">Mantém {formatBRL(filament.pricePaidCents)}.</p>}
+        {conflict && (
+          <>
+            <p id={groupId} className="m-0 flex max-w-[75ch] items-start gap-1.5 text-[12.5px] text-amber-900 dark:text-amber-200">
+              <AlertIcon size={16} stroke={2} />
+              <span>{groupNote(conflict)}</span>
+            </p>
+            <button
+              type="button"
+              aria-describedby={groupId}
+              className="ml-[22px] inline-flex min-h-11 items-center rounded text-[13.5px] font-semibold text-orange-700 hover:underline dark:text-orange-300"
+              onClick={() => onApplyPrice(conflict, row)}
+            >
+              {shortcutLabel(conflict, row)}
+            </button>
+          </>
+        )}
         {change && (
           <p id={noteId} className="m-0 flex items-start gap-1.5 text-[12.5px] text-amber-900 dark:text-amber-200">
             <AlertIcon size={16} stroke={2} />
