@@ -148,3 +148,41 @@ test('IA4: recusa linha com dúvida do leitor ainda aberta e nada é gravado', a
   const ok = rows.map((r) => ({ ...r, uncertain: [] }))
   expect((await launchStockImport('b-doubt', ok, undefined, T, db)).spoolsCreated).toBe(1)
 })
+
+test('IA5: mesmo filamento novo com 89 e 95 grava 9500 uma vez só; hex da primeira linha', async () => {
+  const l = { brand: 'Voolt', type: 'PETG', colorName: 'Preto', priceCents: 0, colorHex: '#00aa55' }
+  const rows = rowsOf([line({ ...l, priceCents: 8900, lineNo: 1 }), line({ ...l, priceCents: 9500, lineNo: 3, colorHex: '#aa0055' })])
+  const res = await launchStockImport('b1', rows, undefined, T, db)
+  expect(res).toMatchObject({ filamentsCreated: 1, spoolsCreated: 2 })
+  const [f] = await repos(db).filaments.list()
+  expect(f).toMatchObject({ pricePaidCents: 9500, spoolWeightG: 1000, colorHex: '#00aa55' })
+})
+
+test('IA5: existente repetido com 85 e 82 grava 8500, não o da última linha', async () => {
+  const f = fil('f1', { type: 'PLA', colorName: 'Branco', pricePaidCents: 7900 })
+  await repos(db).filaments.save(f)
+  const l = { brand: 'Voolt', type: 'PLA', colorName: 'Branco' }
+  const rows = rowsOf([line({ ...l, priceCents: 8500, lineNo: 4 }), line({ ...l, priceCents: 8200, lineNo: 5 })], [f])
+  const res = await launchStockImport('b1', rows, undefined, T, db)
+  expect(res).toMatchObject({ pricesUpdated: 1, spoolsCreated: 2 })
+  expect((await repos(db).filaments.get('f1'))?.pricePaidCents).toBe(8500)
+})
+
+test('IA5: pesos diferentes grava o equivalente ao maior R$/kg no peso do carretel', async () => {
+  const l = { brand: 'Voolt', type: 'PETG', colorName: 'Preto' }
+  const rows = rowsOf([line({ ...l, priceCents: 8900, netG: 1000, lineNo: 1 }), line({ ...l, priceCents: 5200, netG: 500, lineNo: 2 })])
+  await launchStockImport('b1', rows, undefined, T, db)
+  const [f] = await repos(db).filaments.list()
+  expect(f).toMatchObject({ pricePaidCents: 10400, spoolWeightG: 1000 })
+  expect((await repos(db).spools.list()).map((s) => s.initialNetG).sort((a, b) => a - b)).toEqual([500, 1000])
+})
+
+test('IA5: mesmo R$/kg com pesos diferentes não muda o preço do existente', async () => {
+  const f = fil('f1', { pricePaidCents: 8900 })
+  await repos(db).filaments.save(f)
+  const l = { brand: 'Voolt', type: 'PETG', colorName: 'Preto' }
+  const rows = rowsOf([line({ ...l, priceCents: 8900, lineNo: 1 }), line({ ...l, priceCents: 4450, netG: 500, lineNo: 2 })], [f])
+  const res = await launchStockImport('b1', rows, undefined, T, db)
+  expect(res.pricesUpdated).toBe(0)
+  expect((await repos(db).filaments.get('f1'))?.pricePaidCents).toBe(8900)
+})

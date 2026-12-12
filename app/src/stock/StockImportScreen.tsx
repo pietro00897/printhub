@@ -9,8 +9,9 @@ import { EmptyState, errorCls, h1Cls, h2Cls, surfaceCls } from '../ui/layout'
 import { clearDraft, loadDraft, saveDraft } from './importDraft'
 import { parseStockList, type StockColumn } from './importList'
 import {
-  appendRows as appendPreviewRows, autoPickedNotice, renumberRows, buildPreviewRows, hasOpenDoubt, hintsFromFilaments, needsAttention, nextRowKey, previewSummary, priceChange, reparseRow, rowErrors,
-  type PreviewContext, type PreviewRow, type StockImportLine,
+  applyGroupPrice, appendRows as appendPreviewRows, autoPickedNotice, renumberRows, buildPreviewRows, hasOpenDoubt, hintsFromFilaments, lineList, mirrorColor, needsAttention, nextRowKey, previewSummary, priceChange,
+  priceConflictNotice, priceConflicts, reparseRow, rowErrors, unifyColors,
+  type PreviewContext, type PreviewRow, type PriceGroup, type StockImportLine,
 } from './importPreview'
 import { launchStockImport, newBatchId, type StockImportResult } from './importService'
 import { ImportPreviewRow } from './ImportPreviewRow'
@@ -80,6 +81,7 @@ export function StockImportScreen() {
   const pasteRef = useRef<HTMLTextAreaElement>(null)
   const focusTitle = useRef(false)
   const focusAfterRemove = useRef<number | null>(null)
+  const focusPrice = useRef<string | null>(null)
   const previewShown = rows.length > 0
   const tableWidth = useTableWidth(previewRef, previewShown)
 
@@ -115,6 +117,14 @@ export function StockImportScreen() {
     titleRef.current?.focus()
   })
   useEffect(() => {
+    const key = focusPrice.current
+    if (key === null) return
+    focusPrice.current = null
+    const price = listRef.current?.querySelector<HTMLElement>(`[data-row-key="${key}"] input[aria-label^="Preço pago"]`)
+    if (price) price.focus()
+    else titleRef.current?.focus()
+  })
+  useEffect(() => {
     if (result) resultRef.current?.focus()
   }, [result])
   useEffect(() => {
@@ -141,7 +151,7 @@ export function StockImportScreen() {
   /** Ponto de entrada da prévia: qualquer fonte (lista agora, IA depois) entrega StockImportLine. */
   const appendRows = useCallback(
     (lines: StockImportLine[], source: 'lista' | 'ia') => {
-      setRows((prev) => appendPreviewRows(prev, buildPreviewRows(lines, { ...ctx, source }, nextRowKey(prev))))
+      setRows((prev) => unifyColors(appendPreviewRows(prev, buildPreviewRows(lines, { ...ctx, source }, nextRowKey(prev)))))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filaments, defaultLocationId],
@@ -171,8 +181,28 @@ export function StockImportScreen() {
       focusRowKey.current = next[0].key
     }
   }
-  const patchRow = (key: string, next: PreviewRow) => setRows((rs) => rs.map((r) => (r.key === key ? next : r)))
-  const shown = filter === 'conferir' ? rows.filter(needsAttention) : rows
+  const index = priceConflicts(rows, filaments)
+  const needs = (r: PreviewRow) => needsAttention(r, index.conflictKeys)
+  const patchRow = (key: string, next: PreviewRow) => {
+    const old = rows.find((r) => r.key === key)
+    if (old && old.choice === 'new' && next.choice === 'new' && old.newFilament.colorHex !== next.newFilament.colorHex) {
+      const m = mirrorColor(rows.map((r) => (r.key === key ? next : r)), key, next.newFilament.colorHex)
+      if (m.lineNos.length > 1) {
+        setRows(m.rows)
+        setAnnounce(`Amostra aplicada às linhas ${lineList(m.lineNos)}.`)
+        return
+      }
+    }
+    setRows((rs) => rs.map((r) => (r.key === key ? next : r)))
+  }
+  const applyPrice = (group: PriceGroup, source: PreviewRow) => {
+    const done = applyGroupPrice(rows, group, source)
+    setRows(done.rows)
+    setOpened((s) => new Set([...s, ...group.rows.map((r) => r.key)]))
+    setAnnounce(done.status)
+    focusPrice.current = source.key
+  }
+  const shown = filter === 'conferir' ? rows.filter(needs) : rows
   const removeRow = (key: string) => {
     const idx = shown.findIndex((r) => r.key === key)
     const gone = rows.find((r) => r.key === key)
@@ -182,7 +212,8 @@ export function StockImportScreen() {
   }
 
   const summary = previewSummary(rows)
-  const attention = rows.filter(needsAttention)
+  const attention = rows.filter(needs)
+  const conflictedReady = rows.filter((r) => index.conflictKeys.has(r.key) && rowErrors(r).length === 0 && !hasOpenDoubt(r) && !(r.autoPicked && r.status === 'conferir')).length
   const toCheck = attention.filter((r) => r.status !== 'nao-entendi').length
   const fieldErrors = rows.reduce((s, r) => (r.status === 'nao-entendi' ? s : s + rowErrors(r).filter((m) => m !== 'Escolha o filamento.').length), 0)
   const blockers = [
@@ -193,7 +224,7 @@ export function StockImportScreen() {
   const totalSpools = summary.totalSpools
   const spoolsLabel = plural(totalSpools, 'carretel', 'carretéis')
   const summaryParts = [
-    summary.ready - summary.autoPicked > 0 ? plural(summary.ready - summary.autoPicked, 'pronta', 'prontas') : '',
+    summary.ready - summary.autoPicked - conflictedReady > 0 ? plural(summary.ready - summary.autoPicked - conflictedReady, 'pronta', 'prontas') : '',
     toCheck > 0 ? `${toCheck} para conferir` : '',
     summary.naoEntendi > 0 ? plural(summary.naoEntendi, 'não entendida', 'não entendidas') : '',
   ].filter(Boolean)
@@ -238,9 +269,15 @@ export function StockImportScreen() {
     const start = items.findIndex((li) => li.contains(active))
     for (let step = 1; step <= items.length; step++) {
       const i = (start + step + items.length) % items.length
-      if (needsAttention(shown[i])) {
+      if (needs(shown[i])) {
+        const r = shown[i]
         const el = items[i]
-        ;(el.querySelector<HTMLElement>('[data-uncertain]') ?? el.querySelector<HTMLElement>('select, input, textarea'))?.focus()
+        const onlyPrice = index.conflictKeys.has(r.key) && rowErrors(r).length === 0 && !hasOpenDoubt(r) && !(r.status === 'conferir' && (r.choice === null || r.autoPicked))
+        const target =
+          el.querySelector<HTMLElement>('[data-uncertain]') ||
+          (onlyPrice && el.querySelector<HTMLElement>('input[aria-label^="Preço pago"]')) ||
+          el.querySelector<HTMLElement>('select, input, textarea')
+        target?.focus()
         el.scrollIntoView?.({ block: 'center' })
         return
       }
@@ -386,12 +423,14 @@ export function StockImportScreen() {
                   row={r}
                   filaments={filaments}
                   places={places}
-                  compact={!tableWidth && r.status === 'existe' && !r.autoPicked && !hasOpenDoubt(r) && !opened.has(r.key) && rowErrors(r).length === 0 && !priceChange(r, filaments)}
+                  index={index}
+                  compact={!tableWidth && r.status === 'existe' && !r.autoPicked && !hasOpenDoubt(r) && !opened.has(r.key) && !index.conflictKeys.has(r.key) && rowErrors(r).length === 0 && !priceChange(r, filaments, index)}
                   onChange={(next) => patchRow(r.key, next)}
                   onRemove={() => removeRow(r.key)}
                   onOpen={() => setOpened((s) => new Set(s).add(r.key))}
                   onDoubtsCleared={(n) => setAnnounce(`Linha ${n} conferida.`)}
                   onReparse={reparse}
+                  onApplyPrice={applyPrice}
                 />
               ))}
             </ul>
@@ -420,6 +459,7 @@ export function StockImportScreen() {
                   <p className="num m-0">{plural(totalSpools, 'carretel pronto', 'carretéis prontos')} para lançar.</p>
                 )}
                 {summary.autoPicked > 0 && <p className="m-0 mt-0.5 text-amber-900 dark:text-amber-200">{autoPickedNotice(summary.autoPicked)}</p>}
+                {index.conflicts.length > 0 && <p className="m-0 mt-0.5 text-amber-900 dark:text-amber-200">{priceConflictNotice(index.conflicts.length)}</p>}
               </div>
               {launchError && <p ref={errorRef} tabIndex={-1} className={`m-0 w-full outline-none ${errorCls}`}>{launchError}</p>}
               <button type="button" className={`${buttonCls} max-sm:w-full`} disabled={blockers.length > 0 || launching} onClick={() => void launch()}>

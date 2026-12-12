@@ -11,8 +11,8 @@ import { formatG } from './format'
 import { parseBrNumber } from './importList'
 import type { UncertainField } from './importList'
 import {
-  clearDoubt, confirmDoubts, doubtNames, doubtNote, hasOpenDoubt, isDoubtful, NEW_FILAMENT, pickFilament, priceChange, rowErrors,
-  type PreviewRow, type PreviewStatus,
+  clearDoubt, confirmDoubts, doubtNames, doubtNote, groupNote, hasOpenDoubt, isDoubtful, NEW_FILAMENT, pickFilament, priceChange, rowErrors, shortcutLabel,
+  type PreviewRow, type PreviewStatus, type PriceGroup, type PriceIndex,
 } from './importPreview'
 
 const STATUS_LABEL: Record<PreviewStatus, string> = { existe: 'existe', novo: 'novo', conferir: 'conferir', 'nao-entendi': 'não entendi' }
@@ -92,6 +92,8 @@ export interface PreviewRowProps {
   row: PreviewRow
   filaments: Filament[]
   places: Location[]
+  /** Grupos de preço do lote (a mesma função que o serviço usa ao lançar). */
+  index: PriceIndex
   /** Linha "existe" sem pendência no celular: resumo de uma linha com [Editar]. */
   compact: boolean
   onChange: (row: PreviewRow) => void
@@ -101,10 +103,11 @@ export interface PreviewRowProps {
   onDoubtsCleared?: (lineNo: number) => void
   /** "Ler de novo" de uma linha não entendida: a tela troca a linha pelas compras lidas. */
   onReparse: (row: PreviewRow) => void
+  onApplyPrice: (group: PriceGroup, row: PreviewRow) => void
 }
 
 /** Uma linha da prévia. Uma só marcação para as três faixas (cartão, cartão em linha e tabela), pela largura do contêiner. */
-export function ImportPreviewRow({ row, filaments, places, compact, onChange, onRemove, onOpen, onDoubtsCleared, onReparse }: PreviewRowProps) {
+export function ImportPreviewRow({ row, filaments, places, index, compact, onChange, onRemove, onOpen, onDoubtsCleared, onReparse, onApplyPrice }: PreviewRowProps) {
   const n = row.lineNo
   const liRef = useRef<HTMLLIElement>(null)
   const wantFocus = useRef(false)
@@ -118,9 +121,12 @@ export function ImportPreviewRow({ row, filaments, places, compact, onChange, on
   const errId = `${row.key}-err`
   const noteId = `${row.key}-note`
   const priceHelpId = `${row.key}-price`
+  const groupId = `${row.key}-group`
   const filament = filaments.find((f) => f.id === row.filamentId)
   const errors = row.status === 'nao-entendi' ? [] : rowErrors(row)
-  const change = priceChange(row, filaments)
+  const change = priceChange(row, filaments, index)
+  const group = index.byRow.get(row.key)
+  const conflict = group?.conflict ? group : null
   const has = (msg: string) => errors.includes(msg)
   const doubtId = `${row.key}-doubt`
   const doubts = hasOpenDoubt(row)
@@ -272,7 +278,7 @@ export function ImportPreviewRow({ row, filaments, places, compact, onChange, on
           value={row.priceCents}
           invalid={has('Informe o preço.')}
           uncertain={doubt('priceCents')}
-          describedBy={ids(errIds, doubt('priceCents') ? doubtId : undefined, change ? noteId : undefined, filament && row.priceCents === null ? priceHelpId : undefined)}
+          describedBy={ids(errIds, doubt('priceCents') ? doubtId : undefined, conflict ? groupId : undefined, change ? noteId : undefined, filament && row.priceCents === null ? priceHelpId : undefined)}
           placeholder={filament ? centsToText(filament.pricePaidCents) : undefined}
           parse={parseBRL}
           format={(v) => (v === null ? '' : centsToText(v))}
@@ -299,6 +305,22 @@ export function ImportPreviewRow({ row, filaments, places, compact, onChange, on
           </div>
         )}
         {filament && row.priceCents === null && <p id={priceHelpId} className="m-0 text-[12.5px] text-zinc-500">Mantém {formatBRL(filament.pricePaidCents)}.</p>}
+        {conflict && (
+          <>
+            <p id={groupId} className="m-0 flex max-w-[75ch] items-start gap-1.5 text-[12.5px] text-amber-900 dark:text-amber-200">
+              <AlertIcon size={16} stroke={2} />
+              <span>{groupNote(conflict)}</span>
+            </p>
+            <button
+              type="button"
+              aria-describedby={groupId}
+              className="ml-[22px] inline-flex min-h-11 items-center rounded text-[13.5px] font-semibold text-orange-700 hover:underline dark:text-orange-300"
+              onClick={() => onApplyPrice(conflict, row)}
+            >
+              {shortcutLabel(conflict, row)}
+            </button>
+          </>
+        )}
         {change && (
           <p id={noteId} className="m-0 flex items-start gap-1.5 text-[12.5px] text-amber-900 dark:text-amber-200">
             <AlertIcon size={16} stroke={2} />
