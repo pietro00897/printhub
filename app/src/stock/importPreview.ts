@@ -15,6 +15,8 @@ export interface StockImportLine {
   quantity?: number
   netG?: number
   priceCents?: number
+  /** Campos que o leitor não teve certeza; a linha não pode sair pronta com palpite. */
+  uncertain?: Array<'quantity' | 'netG' | 'priceCents'>
   locationId?: string
   /** Sugestão de filamento existente (ex.: vinda da IA). */
   filamentId?: string

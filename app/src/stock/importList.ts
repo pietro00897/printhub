@@ -24,6 +24,8 @@ export type ParsedStockLine =
       quantity: number
       netG?: number
       priceCents?: number
+      /** Campos em que o leitor não teve certeza; a linha não pode sair pronta com palpite. */
+      uncertain?: UncertainField[]
     }
 
 export interface ParsedStockList {
@@ -134,58 +136,160 @@ const hexByName = (name: string): string | undefined => COLOR_BY_NAME.get(fold(s
 
 
 // ---------- extração em linha de texto livre ----------
+//
+// Heurísticas (frase livre pt-BR):
+// - preço é POR CARRETEL; "total"/"paguei N"/"N nos 3" divide pela quantidade e marca o preço como incerto;
+// - quantidade: dígito ou número por extenso antes de rolo/carretel/bobina/un, "x4"/"4x", ou número solto
+//   no começo da frase (lista simples: "3 PETG preto 1kg Voolt 89");
+// - dúvida (duas quantidades, dois preços, número sem unidade que pode ser peso ou preço, carretéis sem
+//   quantidade) vai para `uncertain`: a linha nunca sai "pronta" com palpite;
+// - "PLA silk dourado" vira tipo "PLA Silk" + cor "Dourado" (o tipo normalizado casa com o do estoque).
+
+export type UncertainField = 'quantity' | 'netG' | 'priceCents'
+
+const NUM_WORDS: Record<string, number> = {
+  um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10,
+}
+const NW = Object.keys(NUM_WORDS).join('|')
+const UNIT_WORDS = 'rolos?|carretei?s|carretel|bobinas?|unidades?|un'
+const COUNT = `\\d{1,3}|${NW}`
+const countOf = (w: string): number => (/^\d/.test(w) ? Number(w) : NUM_WORDS[w])
+
+const LEADING_VERB_RE = /^\s*(?:comprei|compramos|comprou|peguei|recebi|chegou|chegaram|adicionar|adicione|lancar|lance|entrada)\b/
+const STOP_WORDS = new Set([
+  'comprei', 'compramos', 'comprou', 'peguei', 'recebi', 'chegou', 'chegaram', 'adicionar', 'adicione', 'lancar', 'lance', 'entrada',
+  'de', 'da', 'do', 'das', 'dos', 'por', 'cada', 'e', 'a', 'o', 'as', 'os', 'no', 'na', 'nos', 'nas', 'em', 'com', 'pelo', 'pela',
+  'carretel', 'carreteis', 'rolo', 'rolos', 'bobina', 'bobinas', 'unidade', 'unidades', 'un', 'filamento', 'filamentos',
+  'total', 'paguei', 'custou', 'custa', 'saiu', 'valor', 'preco', 'r$', 'um', 'uma',
+])
+
+const WEIGHT_RE = /(?<![\d.,])(\d+(?:[.,]\d+)*)\s*(kg|gramas?|gr|g)\b/i
+const MONEY_RE = /R\$\s*(\d+(?:[.,]\d+)*)/i
+const NUMBER_RE = /(?<![\w.,])(\d+(?:[.,]\d+)*)(?![\w.,])/g
+const TOTAL_COUNT_RE = new RegExp(`(?<![\\w.,])(?:r\\$\\s*)?(\\d+(?:[.,]\\d+)*)\\s+(?:nos|nas|os|as|pelos|pelas)\\s+(${COUNT})\\b(?!\\s*(?:kg|g|gr|gramas?)\\b)`)
+const TOTAL_WORD_RE = /\b(?:total|ao todo|no total|paguei)\b/
+const UNIT_QTY_RE = new RegExp(`(?<![\\d.,\\w])(${COUNT})\\s+(?:${UNIT_WORDS})\\b`)
+const X_AFTER_RE = /(?<![\w.,])(\d{1,3})\s*[x×](?![a-z0-9])/
+const X_BEFORE_RE = /(?<![\w.,])[x×]\s*(\d{1,3})(?![\d.,a-z])/
+const LEAD_QTY_RE = new RegExp(`^\\s*(${COUNT})(?![\\d.,])(?!\\s*(?:kg|g|gr|gramas?)\\b)(?=\\s|$)`)
+const CADA_RE = /(\d+(?:[.,]\d+)*)\s*cada\b/
+const POR_RE = /\b(?:por|a|custou|custa|saiu|valor|preco)\s+(\d+(?:[.,]\d+)*)(?![\w.,])(?!\s*(?:kg|g|gr|gramas?|x|×|un\b|unidades?|rolos?|carret|bobina))/
+
+/** Pesos de carretel plausíveis (g) e kg: um número solto igual a algum deles pode ser peso, não preço. */
+const PLAUSIBLE_G = new Set([100, 200, 250, 300, 500, 750, 800, 1000, 1500, 2000, 2500, 3000, 5000])
+const mayBeWeight = (n: number) => PLAUSIBLE_G.has(n) || (n > 0 && n <= 5 && (Number.isInteger(n) || n * 2 === Math.round(n * 2)))
 
 function take(s: string, m: RegExpExecArray): string {
   return s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)
 }
 
-const QTY_RE = /^\s*(\d{1,3})(?![\d.,])(?:\s*[x×](?![a-z0-9])|\s+(?:rolos?|carret[eé]is|carretel|unidades?|un)\b)?(?!\s*(?:kg|g|gr|gramas?)\b)(?=\s|$)/i
-const WEIGHT_RE = /(?<![\d.,])(\d+(?:[.,]\d+)*)\s*(kg|gramas?|gr|g)\b/i
-const MONEY_RE = /R\$\s*(\d+(?:[.,]\d+)*)/i
-const NUMBER_RE = /(?<![\w.,])(\d+(?:[.,]\d+)*)(?![\w.,])/g
+/** Divide uma linha em compras: separa em " e " só quando o trecho seguinte tem um tipo de filamento. */
+function splitPurchases(raw: string, hints?: ParsedStockHints): string[] {
+  const parts = raw.split(/\s+e\s+/i)
+  if (parts.length < 2) return [raw]
+  const types = typeCandidates(hints).map((t) => phraseRe(fold(t)))
+  const hasType = (p: string) => types.some((re) => re.test(fold(p)))
+  const groups: string[] = [parts[0]]
+  for (const p of parts.slice(1)) {
+    if (hasType(p) && hasType(groups[groups.length - 1])) groups.push(p)
+    else groups[groups.length - 1] += ` e ${p}`
+  }
+  return groups.length > 1 ? groups : [raw]
+}
 
 function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): ParsedStockLine {
   let s = raw
-  let quantity = 1
+  const f = () => fold(s)
+  const run = (re: RegExp) => re.exec(f())
+  const uncertain = new Set<UncertainField>()
   let netG: number | undefined
-  let priceCents: number | undefined
+  let priceN: number | null = null
+  let total = false
+  const qtys: number[] = []
 
-  const q = QTY_RE.exec(s)
-  if (q) {
-    quantity = Number(q[1])
-    s = s.slice(q[0].length)
+  // total: "267 nos 3", "total 267", "paguei 267"
+  const tc = run(TOTAL_COUNT_RE)
+  if (tc) {
+    priceN = parseBrNumber(tc[1])
+    qtys.push(countOf(tc[2]))
+    total = true
+    s = take(s, tc)
   }
-  const w = WEIGHT_RE.exec(s)
+  let tw: RegExpExecArray | null
+  while ((tw = run(TOTAL_WORD_RE))) {
+    total = true
+    s = take(s, tw)
+  }
+
+  const w = run(WEIGHT_RE)
   if (w) {
     netG = weightFrom(w[1], w[2])
     s = take(s, w)
   }
-  const money = MONEY_RE.exec(s)
+
+  const money = run(MONEY_RE)
   if (money) {
     const n = parseBrNumber(money[1])
-    if (n !== null) priceCents = toCents(n)
+    if (n !== null && priceN === null) {
+      priceN = n
+    }
     s = take(s, money)
+  }
+  for (const re of [CADA_RE, POR_RE]) {
+    const m = run(re)
+    if (!m) continue
+    const n = parseBrNumber(m[1])
+    if (n !== null && priceN === null) {
+      priceN = n
+      s = take(s, m)
+    }
+  }
+
+  // quantidade
+  const unitQ = run(UNIT_QTY_RE)
+  if (unitQ) {
+    qtys.push(countOf(unitQ[1]))
+    s = take(s, unitQ)
+  }
+  const xq = run(X_AFTER_RE) ?? run(X_BEFORE_RE)
+  if (xq) {
+    qtys.push(Number(xq[1]))
+    s = take(s, xq)
+  }
+  const lv = run(LEADING_VERB_RE)
+  if (lv) s = s.slice(lv[0].length)
+  const lead = run(LEAD_QTY_RE)
+  if (lead) {
+    qtys.push(countOf(lead[1]))
+    s = s.slice(lead[0].length)
+  }
+  const mentionsUnits = new RegExp(`\\b(?:${UNIT_WORDS})\\b`).test(fold(raw)) && !/\b(?:un)\b/.test('')
+  let quantity = qtys[0] ?? 1
+  if (new Set(qtys).size > 1) uncertain.add('quantity')
+  else if (!qtys.length && mentionsUnits) uncertain.add('quantity')
+  if (quantity <= 0) {
+    quantity = 1
+    uncertain.add('quantity')
   }
 
   // marca conhecida
   let brand: string | undefined
   for (const b of [...(hints?.brands ?? [])].filter((x) => x.trim()).sort((a, b2) => b2.length - a.length)) {
-    const m = phraseRe(fold(b)).exec(fold(s))
+    const m = phraseRe(fold(b)).exec(f())
     if (m) {
       brand = b.trim()
-      s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)
+      s = take(s, m)
       break
     }
   }
 
   // tipo
   let type: string | undefined
-  const fs = fold(s)
   for (const t of typeCandidates(hints)) {
-    const m = phraseRe(fold(t)).exec(fs)
+    const m = phraseRe(fold(t)).exec(f())
     if (m) {
       type = t
-      s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)
+      s = take(s, m)
       break
     }
   }
@@ -203,32 +307,46 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
     ...(hints?.colorNames ?? []).filter((c) => c.trim()).map((c) => ({ phrase: fold(squash(c)), display: squash(c), hint: true })),
     ...COLORS.flatMap((c) => c.names.map((n) => ({ phrase: n, display: '', hint: false }))),
   ].sort((a, b) => b.phrase.length - a.phrase.length || Number(b.hint) - Number(a.hint))
-  const fc = fold(s)
   for (const c of colorPhrases) {
-    const m = phraseRe(c.phrase).exec(fc)
+    const m = phraseRe(c.phrase).exec(f())
     if (m) {
       colorName = c.hint ? c.display : capitalize(squash(s.slice(m.index, m.index + m[0].length)))
-      s = s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)
+      s = take(s, m)
       break
     }
   }
 
-  // preço: o número que sobrou
-  if (priceCents === undefined) {
-    const all = [...s.matchAll(NUMBER_RE)]
-    const last = all[all.length - 1]
-    if (last) {
-      const n = parseBrNumber(last[1])
-      if (n !== null) {
-        priceCents = toCents(n)
-        s = s.slice(0, last.index) + ' ' + s.slice((last.index ?? 0) + last[0].length)
+  // números soltos que sobraram: preço (ou dúvida)
+  const rest = [...s.matchAll(NUMBER_RE)]
+  const restNums = rest.map((m) => ({ n: parseBrNumber(m[1]), m })).filter((x): x is { n: number; m: RegExpMatchArray } => x.n !== null)
+  for (const x of [...restNums].reverse()) s = s.slice(0, x.m.index) + ' ' + s.slice((x.m.index ?? 0) + x.m[0].length)
+  if (restNums.length) {
+    if (priceN === null) {
+      priceN = restNums[restNums.length - 1].n
+      if (restNums.length > 1) uncertain.add('priceCents')
+      else if (netG === undefined && !total && mayBeWeight(priceN)) {
+        uncertain.add('priceCents')
+        uncertain.add('netG')
       }
+    } else uncertain.add('priceCents') // sobrou número além do preço já achado
+  }
+
+  let priceCents: number | undefined
+  if (priceN !== null) {
+    priceCents = toCents(priceN)
+    if (total) {
+      priceCents = Math.round(priceCents / quantity)
+      uncertain.add('priceCents')
     }
   }
 
-  // o que sobra vira marca
+  // o que sobra, sem palavras de ligação, vira marca
   if (!brand) {
-    const left = squash(s).replace(/^[\s\-–—,;:/|()]+|[\s\-–—,;:/|()]+$/g, '')
+    const left = s
+      .split(/\s+/)
+      .filter((t) => t && !STOP_WORDS.has(fold(t).replace(/^[\s,;:/|()\-–—]+|[\s,;:/|()\-–—]+$/g, '')))
+      .join(' ')
+      .replace(/^[\s\-–—,;:/|()]+|[\s\-–—,;:/|()]+$/g, '')
     if (left) brand = left
   }
 
@@ -245,6 +363,7 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
   }
   if (netG !== undefined) out.netG = netG
   if (priceCents !== undefined) out.priceCents = priceCents
+  if (uncertain.size) out.uncertain = [...uncertain]
   return out
 }
 
@@ -313,7 +432,7 @@ export function parseStockList(text: string, hints?: ParsedStockHints): ParsedSt
   const sep = withSep('\t') * 2 > all.length ? '\t' : withSep(';') * 2 > all.length ? ';' : null
 
   if (!sep) {
-    return { format: 'list', header: null, columns: [], lines: all.map((l) => parseFreeLine(l.raw, l.lineNo, hints)) }
+    return { format: 'list', header: null, columns: [], lines: all.flatMap((l) => splitPurchases(l.raw, hints).map((part) => parseFreeLine(part, l.lineNo, hints))) }
   }
 
   const rows = all.map((l) => ({ ...l, cells: l.raw.split(sep).map((c) => c.trim()) }))
