@@ -1,6 +1,6 @@
 -- pgTAP: rode com `supabase test db`.
 begin;
-select plan(9);
+select plan(10);
 
 insert into auth.users (id, instance_id, aud, role, email) values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'a@test.local'),
@@ -27,6 +27,11 @@ select throws_ok(
   $$insert into public.sliced_files (source, file_name, storage_path, sha256, size_bytes)
     values ('cura', 'a.3mf', 'x', 'def', 1)$$,
   '23514', null, 'source desconhecida é rejeitada');
+
+select lives_ok(
+  $$insert into public.sliced_files (source, file_name, storage_path, sha256, size_bytes)
+    values ('moonraker', 'Benchy.gcode', 'x', 'mnr', 1)$$,
+  'source moonraker é aceita');
 
 -- Outro usuário não lê nem insere em nome do primeiro.
 set local request.jwt.claims = '{"sub":"00000000-0000-0000-0000-0000000000a2","role":"authenticated"}';

@@ -24,3 +24,8 @@ As impressoras estavam fora de alcance: os valores são inventados, mas o format
 - `moonraker-history.json`: resposta de `/server/history/list?limit=5&order=desc` com um trabalho `in_progress`, um `cancelled`
   (`filament_used` 3456.7 mm de `filament_total` 8040.2 mm, `filament_weight_total` 24.0 g) e um `completed`. `filament_used` está em mm.
   Status possíveis documentados: `completed`, `cancelled`, `klippy_shutdown`, `klippy_disconnect`, `server_exit`, `interrupted`, `in_progress`.
+
+- `moonraker-files-list.json`: resposta de `GET /server/files/list?root=gcodes` (`{"result":[{path, modified, size, permissions}]}`; `modified` em segundos Unix, com fração).
+  Inclui subpastas, nomes com espaço, parênteses e `#`, um arquivo que não é `.gcode` e um de 70 MB (acima do limite do catálogo).
+- `moonraker-files-metadata.json`: resposta de `GET /server/files/metadata?filename=...` (`filament_weight_total`, `estimated_time`, `slicer`, `thumbnails`...).
+- Estas duas fixtures foram **montadas pela documentação** (https://moonraker.readthedocs.io/en/latest/external_api/file_manager/), não capturadas ao vivo: as impressoras estavam fora de alcance e os valores são inventados.
