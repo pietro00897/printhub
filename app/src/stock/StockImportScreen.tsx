@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { getDeviceLocation } from '../db/deviceLocation'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { ChevronLeftIcon } from '../ui/icons'
@@ -9,7 +9,7 @@ import { EmptyState, errorCls, h1Cls, h2Cls, surfaceCls } from '../ui/layout'
 import { clearDraft, loadDraft, saveDraft } from './importDraft'
 import { parseStockList, type StockColumn } from './importList'
 import {
-  appendRows as appendPreviewRows, autoPickedNotice, buildPreviewRows, hintsFromFilaments, needsAttention, nextRowKey, previewSummary, priceChange, rowErrors,
+  appendRows as appendPreviewRows, autoPickedNotice, renumberRows, buildPreviewRows, hasOpenDoubt, hintsFromFilaments, needsAttention, nextRowKey, previewSummary, priceChange, reparseRow, rowErrors,
   type PreviewContext, type PreviewRow, type StockImportLine,
 } from './importPreview'
 import { launchStockImport, newBatchId, type StockImportResult } from './importService'
@@ -19,6 +19,10 @@ import { useStock } from './useStock'
 
 const COLUMN_NAMES: Partial<Record<StockColumn, string>> = { brand: 'Marca', type: 'Tipo', color: 'Cor', hex: 'Amostra', weight: 'Peso', price: 'Preço', qty: 'Qtd' }
 const TABLE_MIN_WIDTH = 896
+
+const MSG_NOTHING = 'Não achei nenhuma compra nesse texto. Diga pelo menos o tipo do filamento, como PETG ou PLA.'
+const MODE_LINK =
+  `${secondaryButtonCls} aria-[current=page]:border-orange-600 aria-[current=page]:bg-orange-50 aria-[current=page]:text-zinc-950 dark:aria-[current=page]:border-orange-300 dark:aria-[current=page]:bg-orange-950 dark:aria-[current=page]:text-zinc-100`
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const countLines = (text: string) => text.split(/\r\n|\r|\n/).filter((l) => l.trim() !== '').length
@@ -45,6 +49,7 @@ function useTableWidth(ref: RefObject<HTMLElement | null>, active: boolean): boo
 
 export function StockImportScreen() {
   const stock = useStock()
+  const textMode = useSearchParams()[0].get('modo') === 'texto'
   const deviceLocationId = useLiveQuery(() => getDeviceLocation(), [])
   const pasteId = useId()
   const helpId = useId()
@@ -63,10 +68,13 @@ export function StockImportScreen() {
   const [launchError, setLaunchError] = useState('')
   const [result, setResult] = useState<StockImportResult | null>(null)
   const [announce, setAnnounce] = useState('')
+  const [nothingRead, setNothingRead] = useState(false)
   const launchingRef = useRef(false)
   const titleRef = useRef<HTMLHeadingElement>(null)
   const resultRef = useRef<HTMLHeadingElement>(null)
   const errorRef = useRef<HTMLParagraphElement>(null)
+  const nothingRef = useRef<HTMLParagraphElement>(null)
+  const focusRowKey = useRef<string | null>(null)
   const previewRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const pasteRef = useRef<HTMLTextAreaElement>(null)
@@ -113,6 +121,15 @@ export function StockImportScreen() {
     if (launchError) errorRef.current?.focus()
   }, [launchError])
   useEffect(() => {
+    if (nothingRead) nothingRef.current?.focus()
+  }, [nothingRead])
+  useEffect(() => {
+    const key = focusRowKey.current
+    if (!key) return
+    focusRowKey.current = null
+    listRef.current?.querySelector<HTMLElement>(`[data-row-key="${key}"] input, [data-row-key="${key}"] select`)?.focus()
+  }, [rows])
+  useEffect(() => {
     const index = focusAfterRemove.current
     if (index === null) return
     focusAfterRemove.current = null
@@ -124,11 +141,7 @@ export function StockImportScreen() {
   /** Ponto de entrada da prévia: qualquer fonte (lista agora, IA depois) entrega StockImportLine. */
   const appendRows = useCallback(
     (lines: StockImportLine[], source: 'lista' | 'ia') => {
-      setRows((prev) => {
-        const offset = prev.reduce((m, r) => Math.max(m, r.lineNo), 0)
-        const shifted = lines.map((l) => ({ ...l, lineNo: l.lineNo + offset }))
-        return appendPreviewRows(prev, buildPreviewRows(shifted, { ...ctx, source }, nextRowKey(prev)))
-      })
+      setRows((prev) => appendPreviewRows(prev, buildPreviewRows(lines, { ...ctx, source }, nextRowKey(prev))))
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [filaments, defaultLocationId],
@@ -136,7 +149,11 @@ export function StockImportScreen() {
 
   const readList = () => {
     const parsed = parseStockList(text, hintsFromFilaments(filaments))
-    if (!parsed.lines.length) return
+    if (!parsed.lines.length) {
+      setNothingRead(true)
+      return
+    }
+    setNothingRead(false)
     appendRows(parsed.lines, 'lista')
     setHeaderNote(headerNoteOf(parsed.header, parsed.columns))
     setPastedText((prev) => (rows.length > 0 && prev ? `${prev}\n${text}` : text))
@@ -146,6 +163,14 @@ export function StockImportScreen() {
     focusTitle.current = true
   }
 
+  const reparse = (row: PreviewRow) => {
+    const next = reparseRow(row, row.raw, { ...ctx, preselectConferir: true }, nextRowKey(rows))
+    setRows((rs) => renumberRows(rs.flatMap((r) => (r.key === row.key ? next : [r]))))
+    if (next.length > 1) {
+      setAnnounce(`Linha ${row.lineNo} lida: ${next.length} compras.`)
+      focusRowKey.current = next[0].key
+    }
+  }
   const patchRow = (key: string, next: PreviewRow) => setRows((rs) => rs.map((r) => (r.key === key ? next : r)))
   const shown = filter === 'conferir' ? rows.filter(needsAttention) : rows
   const removeRow = (key: string) => {
@@ -214,8 +239,9 @@ export function StockImportScreen() {
     for (let step = 1; step <= items.length; step++) {
       const i = (start + step + items.length) % items.length
       if (needsAttention(shown[i])) {
-        items[i].querySelector<HTMLElement>('select, input, textarea')?.focus()
-        items[i].scrollIntoView?.({ block: 'center' })
+        const el = items[i]
+        ;(el.querySelector<HTMLElement>('[data-uncertain]') ?? el.querySelector<HTMLElement>('select, input, textarea'))?.focus()
+        el.scrollIntoView?.({ block: 'center' })
         return
       }
     }
@@ -241,6 +267,8 @@ export function StockImportScreen() {
     </Link>
   )
 
+  const title = textMode ? 'Lançar por texto' : 'Lançar lista'
+
   if (result) {
     const range = result.firstCode && result.lastCode ? (result.firstCode === result.lastCode ? ` (${result.firstCode})` : ` (${result.firstCode} a ${result.lastCode})`) : ''
     const parts = [`${plural(result.spoolsCreated, 'carretel criado', 'carretéis criados')}${range}`]
@@ -249,13 +277,13 @@ export function StockImportScreen() {
     return (
       <div className="space-y-4">
         {backLink}
-        <h1 className={h1Cls}>Lançar lista</h1>
+        <h1 className={h1Cls}>{title}</h1>
         <section className={`space-y-3 p-4 ${surfaceCls}`}>
-          <h2 ref={resultRef} tabIndex={-1} className={`${h2Cls} outline-none`}>Lista lançada</h2>
+          <h2 ref={resultRef} tabIndex={-1} className={`${h2Cls} outline-none`}>{textMode ? 'Compras lançadas' : 'Lista lançada'}</h2>
           <p className="num m-0">{parts.join(' · ')}</p>
           <div className="flex flex-wrap gap-2">
             <Link to="/estoque" className={buttonCls}>Ver estoque</Link>
-            <button type="button" className={secondaryButtonCls} onClick={reset}>Lançar outra lista</button>
+            <button type="button" className={secondaryButtonCls} onClick={reset}>{textMode ? 'Lançar mais compras' : 'Lançar outra lista'}</button>
           </div>
         </section>
       </div>
@@ -268,35 +296,47 @@ export function StockImportScreen() {
   return (
     <div className={`space-y-4 ${previewShown ? 'pb-40 md:pb-4' : ''}`}>
       {backLink}
-      <h1 className={h1Cls}>Lançar lista</h1>
+      <h1 className={h1Cls}>{title}</h1>
 
-      <section aria-label="Colar a lista" className={`space-y-3 p-4 ${surfaceCls}`}>
+      <section aria-label={textMode ? 'Escrever as compras' : 'Colar a lista'} className={`space-y-3 p-4 ${surfaceCls}`}>
         {pasteBlock ? (
           <>
-            <label htmlFor={pasteId} className="block text-[13px] font-medium text-zinc-500">Cole a planilha ou a lista</label>
+            <nav aria-label="Modo de leitura" className="flex flex-wrap items-center gap-2">
+              <span className="text-[13px] font-medium text-zinc-500">Ler como:</span>
+              <Link replace to="/estoque/lancar?modo=texto" className={MODE_LINK} aria-current={textMode ? 'page' : undefined}>Texto</Link>
+              <Link replace to="/estoque/lancar" className={MODE_LINK} aria-current={textMode ? undefined : 'page'}>Lista</Link>
+            </nav>
+            <label htmlFor={pasteId} className="block text-[13px] font-medium text-zinc-500">{textMode ? 'Escreva o que comprou' : 'Cole a planilha ou a lista'}</label>
             <textarea
               ref={pasteRef}
               id={pasteId}
-              rows={10}
+              rows={textMode ? 6 : 10}
               aria-describedby={helpId}
-              className={`${inputCls} num min-h-[15rem] font-mono text-sm`}
+              placeholder={textMode ? 'Ex.: comprei 3 carretéis de PETG preto 1 kg da Voolt por R$ 89' : undefined}
+              className={textMode ? `${inputCls} min-h-[9.5rem] max-w-[70ch] font-sans text-base` : `${inputCls} num min-h-[15rem] font-mono text-sm`}
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value)
+                setNothingRead(false)
+              }}
             />
             <p id={helpId} className="m-0 max-w-[75ch] text-[12.5px] text-zinc-500">
-              Uma compra por linha, como 3 PETG preto 1kg Voolt 89. Também aceita colunas separadas por tabulação ou ponto e vírgula: Marca;Tipo;Cor;Peso;Preço;Qtd.
+              {textMode
+                ? 'Escreva do seu jeito: uma ou várias compras por linha, como “PETG azul 1kg x4 R$ 95 cada e 2 PLA branco R$ 79”. Se eu ficar em dúvida, a linha fica para conferir. Nada é gravado antes do Lançar.'
+                : 'Uma compra por linha, como 3 PETG preto 1kg Voolt 89. Também aceita colunas separadas por tabulação ou ponto e vírgula: Marca;Tipo;Cor;Peso;Preço;Qtd.'}
             </p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={buttonCls} disabled={!text.trim() || !stock} onClick={readList}>
-                {previewShown ? 'Ler e adicionar' : 'Ler lista'}
+                {previewShown ? 'Ler e adicionar' : textMode ? 'Ler texto' : 'Ler lista'}
               </button>
-              {previewShown && <button type="button" className={secondaryButtonCls} onClick={() => { setText(''); setPasteOpen(false) }}>Cancelar</button>}
+              {previewShown && <button type="button" className={secondaryButtonCls} onClick={() => { setText(''); setNothingRead(false); setPasteOpen(false) }}>Cancelar</button>}
             </div>
+            {nothingRead && <p ref={nothingRef} role="alert" tabIndex={-1} className={`m-0 outline-none ${errorCls}`}>{MSG_NOTHING}</p>}
           </>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="num m-0">Texto colado · {plural(pastedLines, 'linha', 'linhas')}</p>
-            <button type="button" className={secondaryButtonCls} onClick={() => { setPasteOpen(true); setTimeout(() => pasteRef.current?.focus(), 0) }}>Colar mais linhas</button>
+            <p className="num m-0">{textMode ? 'Texto lido' : 'Texto colado'} · {plural(pastedLines, 'linha', 'linhas')}</p>
+            <button type="button" className={secondaryButtonCls} onClick={() => { setPasteOpen(true); setTimeout(() => pasteRef.current?.focus(), 0) }}>{textMode ? 'Escrever mais' : 'Colar mais linhas'}</button>
           </div>
         )}
         {headerNote && previewShown && <p className="m-0 text-[12.5px] text-zinc-500">{headerNote}</p>}
@@ -346,11 +386,12 @@ export function StockImportScreen() {
                   row={r}
                   filaments={filaments}
                   places={places}
-                  ctx={ctx}
-                  compact={!tableWidth && r.status === 'existe' && !r.autoPicked && !opened.has(r.key) && rowErrors(r).length === 0 && !priceChange(r, filaments)}
+                  compact={!tableWidth && r.status === 'existe' && !r.autoPicked && !hasOpenDoubt(r) && !opened.has(r.key) && rowErrors(r).length === 0 && !priceChange(r, filaments)}
                   onChange={(next) => patchRow(r.key, next)}
                   onRemove={() => removeRow(r.key)}
                   onOpen={() => setOpened((s) => new Set(s).add(r.key))}
+                  onDoubtsCleared={(n) => setAnnounce(`Linha ${n} conferida.`)}
+                  onReparse={reparse}
                 />
               ))}
             </ul>

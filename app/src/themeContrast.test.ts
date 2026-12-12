@@ -97,3 +97,24 @@ describe('contraste WCAG dos tokens', () => {
     }
   }
 })
+
+// IA4: campo com dúvida do leitor (âmbar do Tailwind padrão, não definido em index.css). Valores em hex dos tokens do Tailwind 4.
+describe('contraste WCAG do campo com dúvida (âmbar)', () => {
+  const amber = { 50: '#fffbeb', 200: '#fde68a', 400: '#fbbf24', 700: '#b45309', 900: '#78350f', 950: '#451a03' }
+  const white = '#fafbf8' // fundo da superfície no claro (plano de UX)
+  const zinc900 = '#2b3238' // superfície no escuro
+  const checks: [string, string, string, number][] = [
+    ['borda amber-700 sobre a superfície clara', amber[700], white, 3],
+    ['borda amber-400 sobre o fundo âmbar escuro', amber[400], mix(amber[950], zinc900, 0.4), 3],
+    ['texto zinc-950 sobre amber-50', '#09090b', amber[50], 4.5],
+    ['texto zinc-100 sobre amber-950/40', '#f4f4f5', mix(amber[950], zinc900, 0.4), 4.5],
+    ['nota amber-900 sobre a superfície clara', amber[900], white, 4.5],
+    ['nota amber-200 sobre zinc-900', amber[200], zinc900, 4.5],
+  ]
+  for (const [nomeCheck, fg, bg, min] of checks) {
+    it(`${nomeCheck} >= ${min}`, () => {
+      const r = ratio(fg, bg)
+      expect(r, `${nomeCheck}: ${r.toFixed(2)} < ${min}`).toBeGreaterThanOrEqual(min)
+    })
+  }
+})
