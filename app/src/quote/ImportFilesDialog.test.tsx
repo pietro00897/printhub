@@ -1,6 +1,14 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
+
+const sliced = vi.hoisted(() => ({ list: vi.fn(), thumbs: vi.fn(), download: vi.fn() }))
+vi.mock('../sliced/slicedClient', async (orig) => ({
+  ...(await orig<typeof import('../sliced/slicedClient')>()),
+  listSlicedFiles: sliced.list,
+  thumbUrls: sliced.thumbs,
+  downloadSlicedFile: sliced.download,
+}))
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
 import type { QuoteContext } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
@@ -160,4 +168,66 @@ test('aviso de perfis: a frase tem um ponto só, mantém a caixa do nome e mostr
   await screen.findAllByText('estimado')
   expect(screen.getByText('Fatiar no agente indisponível: a Ender 3 está sem perfis de fatiamento.', { exact: false }).textContent).toMatch(/^Fatiar no agente indisponível: a Ender 3 está sem perfis de fatiamento\. Escolher em Config/)
   expect(screen.getByRole('link', { name: 'Escolher perfis da Ender 3 em Config (abre em nova aba)' })).toHaveAttribute('target', '_blank')
+})
+
+// ---- FT5: "Escolher dos recentes" como vista interna do diálogo ----
+const recent = (id: string, name: string) => ({
+  id, agentId: null, source: 'folder', fileName: `${name}.gcode`, projectName: name, storagePath: `u/${id}`, thumbPath: null,
+  materials: [], hours: null, printerModel: null, warnings: [], sizeBytes: 1, createdAt: '2026-01-01T10:00:00Z',
+})
+beforeEach(() => {
+  sliced.list.mockReset().mockResolvedValue([recent('r1', 'Recente um'), recent('r2', 'Recente dois')])
+  sliced.thumbs.mockReset().mockResolvedValue(new Map())
+  sliced.download.mockReset().mockImplementation(async (f: { projectName: string }) => gcodeFile(`${f.projectName}.gcode`))
+})
+
+test('"+ Adicionar dos recentes" troca o corpo (sem 2º diálogo) e Voltar retorna à lista', async () => {
+  setup([gcodeFile()])
+  await screen.findByText(/lido/)
+  await userEvent.click(screen.getByRole('button', { name: '+ Adicionar dos recentes' }))
+  expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  expect(screen.getByRole('heading', { name: 'Escolher dos recentes' })).toHaveFocus()
+  expect(screen.queryByRole('list', { name: 'Arquivos' })).toBeNull()
+  await screen.findByRole('list', { name: 'Fatiados' })
+  await userEvent.click(screen.getByRole('button', { name: 'Voltar' }))
+  expect(screen.getByRole('list', { name: 'Arquivos' })).toBeInTheDocument()
+  expect(screen.getByRole('heading', { name: 'Importar arquivos' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '+ Adicionar dos recentes' })).toHaveFocus()
+})
+
+test('Esc na vista de recentes fecha só a vista, não o diálogo', async () => {
+  const { onCancel } = setup([gcodeFile()])
+  await screen.findByText(/lido/)
+  await userEvent.click(screen.getByRole('button', { name: '+ Adicionar dos recentes' }))
+  await screen.findByRole('list', { name: 'Fatiados' })
+  await userEvent.keyboard('{Escape}')
+  expect(onCancel).not.toHaveBeenCalled()
+  expect(screen.getByRole('list', { name: 'Arquivos' })).toBeInTheDocument()
+  await userEvent.keyboard('{Escape}')
+  expect(onCancel).toHaveBeenCalledOnce()
+})
+
+test('vários recentes escolhidos viram várias linhas no fim da lista, lidas como as outras', async () => {
+  setup([gcodeFile()])
+  await screen.findByText(/lido/)
+  await userEvent.click(screen.getByRole('button', { name: '+ Adicionar dos recentes' }))
+  await screen.findByRole('list', { name: 'Fatiados' })
+  await userEvent.click(screen.getByText('Recente um'))
+  await userEvent.click(screen.getByText('Recente dois'))
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar 2 arquivos' }))
+  const list = await screen.findByRole('list', { name: 'Arquivos' })
+  await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3))
+  expect(screen.getByText('3 arquivos')).toBeInTheDocument()
+  expect(within(list).getAllByRole('textbox').map((i) => (i as HTMLInputElement).getAttribute('aria-label')).filter((n) => n?.startsWith('Nome de')).slice(1)).toEqual(['Nome de Recente um.gcode', 'Nome de Recente dois.gcode'])
+  await waitFor(() => expect(add()).toBeEnabled())
+})
+
+test('lista vazia: "Escolher dos recentes" ao lado de "Escolher arquivos"', async () => {
+  setup([])
+  await userEvent.click(screen.getByRole('button', { name: 'Escolher dos recentes' }))
+  await screen.findByRole('list', { name: 'Fatiados' })
+  await userEvent.click(screen.getByText('Recente um'))
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar este arquivo' }))
+  const list = await screen.findByRole('list', { name: 'Arquivos' })
+  expect(within(list).getAllByRole('listitem')).toHaveLength(1)
 })

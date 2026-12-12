@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, type ComponentType } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CalculatorIcon, DocumentIcon, FolderIcon, LayersMark, PrinterIcon, SlidersIcon, SpoolIcon } from '../ui/icons'
+import { CalculatorIcon, DocumentIcon, FolderIcon, LayersMark, PrinterIcon, SlicedIcon, SlidersIcon, SpoolIcon } from '../ui/icons'
 import { useAiAlerts } from '../printers/useAiAlerts'
 import { usePendingDeductions } from '../printers/usePendingDeductions'
 import type { SyncStatus } from './syncContext'
 
-const LINKS: { to: string; label: string; short?: string; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
+const LINKS: { to: string; label: string; short?: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
   { to: '/', label: 'Orçamento', end: true, Icon: CalculatorIcon },
   { to: '/orcamentos', label: 'Orçamentos', end: false, Icon: DocumentIcon },
+  { to: '/fatiados', label: 'Fatiados', railOnly: true, end: false, Icon: SlicedIcon },
   { to: '/projetos', label: 'Projetos', end: false, Icon: FolderIcon },
   { to: '/estoque', label: 'Estoque', end: false, Icon: SpoolIcon },
   { to: '/impressoras', label: 'Impressoras', short: 'Impress.', end: false, Icon: PrinterIcon },
@@ -83,7 +84,7 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
             className="pointer-events-none absolute top-0 left-0 h-[3px] w-[22px] rounded-sm bg-orange-300 transition-transform duration-[320ms] ease-[cubic-bezier(.16,1,.3,1)] md:h-5 md:w-1"
           />
           {LINKS.map((l) => (
-            <li key={l.to} className="relative">
+            <li key={l.to} className={l.railOnly ? 'relative max-md:hidden' : 'relative'}>
               <NavLink
                 to={l.to}
                 end={l.end}

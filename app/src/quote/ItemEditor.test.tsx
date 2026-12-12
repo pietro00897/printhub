@@ -59,40 +59,60 @@ test('item sem estimated não mostra o selo', () => {
 
 // Proteção contra a regressão da rolagem lateral a 360 px (VZ6): o jsdom não mede
 // layout, então conferimos as classes que mantêm o cabeçalho e a lista contidos.
-test('cabeçalho do item: layout B abaixo de 768 px sem estourar a largura', () => {
+// FT5: título e remover na 1ª linha; os links na 2ª, em todas as larguras.
+test('cabeçalho do item: título e remover na 1ª linha, links na 2ª, sem estourar a largura', () => {
   const item = { ...emptyItem(ctx), name: 'Nome muito longo '.repeat(8) }
   render(
-    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={() => {}} onFiles={() => {}} />,
+    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={() => {}} onFiles={() => {}} onPickRecent={() => {}} />,
   )
   const h3 = screen.getByRole('heading', { level: 3 })
   const header = h3.parentElement!
-  const actions = header.lastElementChild!
-  const label = actions.querySelector('label')!
+  const label = screen.getByText('Preencher com arquivo fatiado').closest('label')!
+  const links = label.parentElement!
+  const pick = screen.getByRole('button', { name: /^Escolher dos fatiados recentes para / })
   const remove = screen.getByRole('button', { name: /^Remover / })
   expect(h3).toHaveClass('min-w-0', 'truncate')
-  expect(header).toHaveClass('max-md:grid', 'max-md:grid-cols-[minmax(0,1fr)_auto]')
-  expect(actions).toHaveClass('max-md:contents')
-  expect(label).toHaveClass('max-md:col-span-2', 'max-md:row-start-2', 'max-md:justify-self-start')
-  expect(remove).toHaveClass('max-md:size-11', 'max-md:row-start-1', 'max-md:col-start-2')
+  expect(header).toHaveClass('grid', 'grid-cols-[minmax(0,1fr)_auto]')
+  expect(header).not.toHaveClass('flex')
+  expect(links).toHaveClass('col-span-2', 'row-start-2', 'flex', 'flex-wrap')
+  expect(links).toContainElement(pick)
+  expect(pick).toHaveTextContent('Escolher dos recentes')
+  expect(label).toHaveClass('min-h-11')
+  expect(pick).toHaveClass('min-h-11')
+  expect(remove).toHaveClass('size-11', 'md:size-9', 'row-start-1', 'col-start-2')
   expect(header.closest('section')).toHaveClass('min-w-0')
-  // ordem do DOM: nome, link, remover
-  expect(h3.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(label.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // ordem do DOM = ordem visual: nome, remover, links
+  expect(h3.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(remove.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(label.compareDocumentPosition(pick) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
-test('cabeçalho do item: sem link ou sem remover continua íntegro', () => {
+test('cabeçalho do item: sem links ou sem remover continua íntegro', () => {
   const item = { ...emptyItem(ctx), name: 'Vaso' }
   const { unmount } = render(
     <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={() => {}} />,
   )
-  expect(screen.getByRole('button', { name: 'Remover Vaso' })).toHaveClass('max-md:col-start-2')
+  expect(screen.getByRole('button', { name: 'Remover Vaso' })).toHaveClass('col-start-2')
   expect(screen.queryByText('Preencher com arquivo fatiado')).toBeNull()
+  expect(screen.queryByText('Escolher dos recentes')).toBeNull()
   unmount()
   render(
     <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} onFiles={() => {}} />,
   )
-  expect(screen.getByText('Preencher com arquivo fatiado').closest('label')).toHaveClass('max-md:row-start-2')
+  expect(screen.getByText('Preencher com arquivo fatiado').closest('label')!.parentElement).toHaveClass('row-start-2', 'col-span-2')
   expect(screen.queryByRole('button', { name: /^Remover / })).toBeNull()
+})
+
+test('Escolher dos recentes chama onPickRecent e desabilita com o orçamento congelado', async () => {
+  const onPickRecent = vi.fn()
+  const item = { ...emptyItem(ctx), name: 'Vaso' }
+  const { rerender } = render(
+    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} onPickRecent={onPickRecent} />,
+  )
+  await userEvent.click(screen.getByRole('button', { name: 'Escolher dos fatiados recentes para Vaso' }))
+  expect(onPickRecent).toHaveBeenCalledOnce()
+  rerender(<ItemEditor item={item} index={0} ctx={ctx} single={false} frozen breakdown={null} missing={[]} onChange={() => {}} onRemove={null} onPickRecent={onPickRecent} />)
+  expect(screen.getByRole('button', { name: 'Escolher dos fatiados recentes para Vaso' })).toBeDisabled()
 })
 
 test('Mão de obra mostra "h/un" e o leitor de tela ouve "em horas por unidade"', () => {

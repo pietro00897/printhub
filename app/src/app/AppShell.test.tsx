@@ -18,6 +18,17 @@ test('mostra a navegação principal e o status de sync', () => {
   expect(screen.getAllByRole('status').map((e) => e.textContent)).toContain('Sincronizado')
 })
 
+test('"Fatiados" fica depois de "Orçamentos" no trilho e não aparece na barra do celular', () => {
+  render(<MemoryRouter><AppShell /></MemoryRouter>)
+  const link = screen.getByRole('link', { name: 'Fatiados' })
+  expect(link).toHaveAttribute('href', '/fatiados')
+  expect(link.closest('li')).toHaveClass('max-md:hidden')
+  const items = screen.getAllByRole('link').map((l) => l.textContent)
+  expect(items.indexOf('Fatiados')).toBe(items.indexOf('Orçamentos') + 1)
+  // os outros 6 continuam visíveis na barra de baixo
+  expect(screen.getAllByRole('link').filter((l) => !l.closest('li')?.classList.contains('max-md:hidden'))).toHaveLength(6)
+})
+
 test('badge na aba Impressoras conta as baixas pendentes', () => {
   m.pending = [{ id: 'a' }, { id: 'b' }] as PrintHistory[]
   render(<MemoryRouter><AppShell /></MemoryRouter>)
