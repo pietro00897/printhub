@@ -1,6 +1,6 @@
 import { DurationInput } from '../ui/DurationInput'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls } from '../ui/fields'
-import { CloseIcon, UploadIcon } from '../ui/icons'
+import { CloseIcon, SlicedIcon, UploadIcon } from '../ui/icons'
 import { Chip } from '../ui/layout'
 import { formatBRL } from '../domain/money'
 import type { ItemBreakdown, ItemImage } from '../domain/types'
@@ -27,6 +27,7 @@ export function ItemEditor({
   onChange,
   onRemove,
   onFiles,
+  onPickRecent,
   shownImage,
   slice,
   table,
@@ -42,6 +43,8 @@ export function ItemEditor({
   onRemove: (() => void) | null
   /** Link "Preencher com arquivo fatiado" do bloco (só com vários itens); aceita vários arquivos. */
   onFiles?: (files: File[]) => void
+  /** Link "Escolher dos recentes": abre o seletor de fatiados recentes para este item. */
+  onPickRecent?: () => void
   /** Imagem mostrada no lugar da do item (orçamento congelado: vem do snapshot). */
   shownImage?: ItemImage | null
   /** Controle "Fatiar no agente" do item estimado; ausente quando não há arquivo na memória. */
@@ -108,40 +111,54 @@ export function ItemEditor({
 
   return (
     <section aria-labelledby={titleId} data-item-id={item.id} className="min-w-0 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
-      <div className="mb-3.5 flex items-start justify-between gap-3 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-3 max-md:gap-y-0">
+      <div className="mb-3.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3">
         <h3 id={titleId} className="min-w-0 truncate text-[15px] [font-stretch:106%] [font-weight:650]">{name}</h3>
-        <div className="flex shrink-0 items-center gap-3 max-md:contents">
-          {onFiles && (
-            <label className="inline-flex cursor-pointer max-md:col-span-2 max-md:row-start-2 max-md:justify-self-start items-center gap-1.5 rounded min-h-11 text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
-              <UploadIcon size={16} stroke={2} />
-              Preencher com arquivo fatiado
-              <input
-                type="file"
-                multiple
-                aria-label={`Arquivos de ${name}`}
-                accept={IMPORT_ACCEPT}
-                className="sr-only"
+        {onRemove && (
+          <button
+            type="button"
+            aria-label={`Remover ${name}`}
+            className="col-start-2 row-start-1 grid size-11 place-items-center rounded-lg border border-zinc-300 text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-900 disabled:opacity-40 md:size-9 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
+            disabled={frozen}
+            onClick={onRemove}
+          >
+            <CloseIcon size={16} stroke={2} />
+          </button>
+        )}
+        {(onFiles || onPickRecent) && (
+          <div className="col-span-2 row-start-2 flex flex-wrap items-center gap-x-4">
+            {onFiles && (
+              <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded text-[13.5px] font-semibold text-orange-700 focus-within:outline-2 hover:underline has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50 dark:text-orange-300">
+                <UploadIcon size={16} stroke={2} />
+                Preencher com arquivo fatiado
+                <input
+                  type="file"
+                  multiple
+                  aria-label={`Arquivos de ${name}`}
+                  accept={IMPORT_ACCEPT}
+                  className="sr-only"
+                  disabled={frozen}
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files ?? [])
+                    e.target.value = ''
+                    if (picked.length) onFiles(picked)
+                  }}
+                />
+              </label>
+            )}
+            {onPickRecent && (
+              <button
+                type="button"
+                aria-label={`Escolher dos fatiados recentes para ${name}`}
                 disabled={frozen}
-                onChange={(e) => {
-                  const picked = Array.from(e.target.files ?? [])
-                  e.target.value = ''
-                  if (picked.length) onFiles(picked)
-                }}
-              />
-            </label>
-          )}
-          {onRemove && (
-            <button
-              type="button"
-              aria-label={`Remover ${name}`}
-              className="grid size-9 place-items-center max-md:col-start-2 max-md:row-start-1 max-md:size-11 rounded-lg border border-zinc-300 text-zinc-500 transition-colors hover:border-zinc-400 hover:text-zinc-900 disabled:opacity-40 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:text-zinc-100"
-              disabled={frozen}
-              onClick={onRemove}
-            >
-              <CloseIcon size={16} stroke={2} />
-            </button>
-          )}
-        </div>
+                onClick={onPickRecent}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded text-[13.5px] font-semibold text-orange-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-orange-300"
+              >
+                <SlicedIcon size={16} stroke={2} />
+                Escolher dos recentes
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">

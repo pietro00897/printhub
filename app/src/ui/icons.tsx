@@ -95,6 +95,14 @@ export const FileIcon = (p: P) => (
   </Icon>
 )
 
+export const SlicedIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="m12 3 9 4.5-9 4.5-9-4.5z" />
+    <path d="m3 12 9 4.5 9-4.5" />
+    <path d="m3 16.5 9 4.5 9-4.5" />
+  </Icon>
+)
+
 export function LayersMark({ size = 22 }: P) {
   return (
     <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden="true" className="shrink-0">

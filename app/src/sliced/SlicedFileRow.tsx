@@ -31,8 +31,8 @@ function Thumb({ url, fileName }: { url?: string; fileName: string }) {
  * (ex.: botão por linha) são slots para a seleção, que ainda não foi decidida.
  */
 export function SlicedFileRow({
-  file, thumbUrl, now, leading, trailing,
-}: { file: SlicedFile; thumbUrl?: string; now?: Date; leading?: ReactNode; trailing?: ReactNode }) {
+  file, thumbUrl, now, leading, trailing, note,
+}: { file: SlicedFile; thumbUrl?: string; now?: Date; leading?: ReactNode; trailing?: ReactNode; note?: ReactNode }) {
   const colors = file.materials.map((m) => m.colorHex).filter((c): c is string => !!c)
   const detail = [file.printerModel, formatSource(file.source)].filter(Boolean).join(' · ')
   const when = formatWhen(file.createdAt, now)
@@ -60,6 +60,7 @@ export function SlicedFileRow({
           <p key={w} className="text-sm text-amber-900 dark:text-amber-200">{PARSE_WARNING_LABELS[w] ?? w}</p>
         ))}
         {extra > 0 && <p className="text-sm text-amber-900 dark:text-amber-200">+{extra} avisos</p>}
+        {note}
       </div>
       {trailing}
     </div>
