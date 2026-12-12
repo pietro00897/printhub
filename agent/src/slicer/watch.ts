@@ -5,7 +5,7 @@ import { basename, dirname, extname, join } from 'node:path'
 import { parseSlicedFile } from '../../../app/src/parser/parseSlicedFile'
 import type { ParsedSlice } from '../../../app/src/parser/types'
 import type { Cloud, SlicedFileInsert } from '../cloud'
-import type { WatchFolderConfig, WatchSource } from '../config'
+import type { CatalogSource, WatchFolderConfig } from '../config'
 import type { Logger } from '../log'
 import { decodeLog, parseFlashStudioLog, stripExtension, type FlashStudioLogInfo, type IfsSlot } from './flashLog'
 
@@ -96,7 +96,18 @@ export interface WatcherDeps {
   maxBytes?: number
 }
 
+/** Um fatiado já em memória (vindo da pasta de gcodes de uma impressora, por exemplo), para entrar no catálogo. */
+export interface IngestInput {
+  buf: Buffer
+  name: string
+  source: CatalogSource
+  projectName?: string | null
+  printerModel?: string | null
+}
+
 export interface SlicedWatcher {
+  /** Passa o arquivo pelo mesmo caminho das pastas (cópia local, leitura, índice, envio). Duplicata (mesmo sha256) é ignorada. */
+  ingestBuffer(input: IngestInput): Promise<ProcessStatus>
   start(): void
   stop(): Promise<void>
   /** Uma varredura: abre vigias que faltam, processa arquivos, reenvia pendentes e limpa cópias velhas. */
@@ -135,7 +146,7 @@ export function isCandidate(name: string, extensions: string[]): boolean {
   return extensions.includes(extname(lower))
 }
 
-const SOURCE_LABEL: Record<WatchSource, string> = { 'flash-studio': 'Flash Studio', orcaslicer: 'OrcaSlicer', folder: 'pasta' }
+const SOURCE_LABEL: Record<CatalogSource, string> = { 'flash-studio': 'Flash Studio', orcaslicer: 'OrcaSlicer', folder: 'pasta', moonraker: 'Moonraker' }
 
 type RowBase = Omit<SlicedFileInsert, 'storage_path' | 'thumb_path'>
 
@@ -366,7 +377,7 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
   }
 
   async function ingest(s: FolderState, path: string, name: string): Promise<ProcessStatus> {
-    const idx = await loadIndex()
+    await loadIndex()
     await fs.mkdir(copyDir)
     // 1. copiar NA HORA (o Flash Studio apaga/sobrescreve no próximo envio)
     const tmp = join(copyDir, `.copiando-${process.pid}-${++tmpCounter}`)
@@ -383,7 +394,6 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
       log.warn(`${name} tem ${fmt(copied.size / 1048576, 1)} MB, acima do limite de ${fmt(maxBytes / 1048576, 0)} MB do catálogo; não vou enviar`)
       return 'ignored'
     }
-    const ext = extname(name).toLowerCase()
     let buf: Buffer
     let sha: string
     try {
@@ -393,17 +403,31 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
       await fs.rm(tmp).catch(() => {})
       throw e
     }
+    return commit({ buf, name, source: s.cfg.source }, sha, { tmp, flash: { s, path } })
+  }
+
+  /** Daqui em diante é igual para o arquivo em disco e para o que chega em memória. */
+  async function commit(
+    input: IngestInput,
+    sha: string,
+    where: { tmp?: string; flash?: { s: FolderState; path: string } },
+  ): Promise<ProcessStatus> {
+    const { buf, name } = input
+    const idx = await loadIndex()
+    const ext = extname(name).toLowerCase()
     if (idx[sha]) {
-      await fs.rm(tmp).catch(() => {})
+      if (where.tmp) await fs.rm(where.tmp).catch(() => {})
       return 'duplicate'
     }
     const final = join(copyDir, `${sha}${ext}`)
-    await fs.rename(tmp, final)
+    if (where.tmp) await fs.rename(where.tmp, final)
+    else await fs.writeFile(final, buf)
 
     // 2. miniatura e log (só Flash Studio)
     let hasThumb = false
     let info: FlashStudioLogInfo | null = null
-    if (s.cfg.source === 'flash-studio') {
+    if (where.flash && input.source === 'flash-studio') {
+      const { s, path } = where.flash
       const stem = stripExtension(name)
       try {
         await fs.copyFile(join(dirname(path), `${stem}.png`), join(copyDir, `${sha}.png`))
@@ -429,7 +453,11 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
     }
 
     const projectName =
-      s.cfg.source === 'flash-studio' ? (info?.gcodeDstName ? stripExtension(info.gcodeDstName) : (info?.projectName ?? null)) : null
+      input.projectName !== undefined
+        ? input.projectName
+        : input.source === 'flash-studio'
+          ? (info?.gcodeDstName ? stripExtension(info.gcodeDstName) : (info?.projectName ?? null))
+          : null
     const slots: IfsSlot[] = info?.slots ?? []
     const entry: Entry = {
       sha256: sha,
@@ -438,12 +466,12 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
       copiedAt: now().toISOString(),
       sentAt: null,
       row: {
-        source: s.cfg.source,
+        source: input.source,
         file_name: name,
         project_name: projectName,
         materials: parsed.materials,
         hours: parsed.hours ?? null,
-        printer_model: parsed.printerModel ?? null,
+        printer_model: input.printerModel ?? parsed.printerModel ?? null,
         ifs_slots: slots.length > 0 ? slots : null,
         warnings: parsed.warnings,
         sha256: sha,
@@ -456,12 +484,24 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
     // 4. enviar (falha vira pendente)
     const sent = await send(entry, buf)
     const grams = parsed.materials.reduce((t, m) => t + (m.grams ?? 0), 0)
-    const bits = [SOURCE_LABEL[s.cfg.source]]
+    const bits = [SOURCE_LABEL[input.source]]
     if (projectName) bits.push(`projeto ${projectName}`)
     if (grams > 0) bits.push(`${fmt(grams, 1)} g`)
     if (parsed.hours !== undefined) bits.push(`${fmt(parsed.hours, 2)} h`)
     log.info(`Fatiado novo: ${name} (${bits.join(', ')}) ${sent ? 'enviado ao catálogo' : 'guardado; envio pendente'}`)
     return 'processed'
+  }
+
+  async function ingestBuffer(input: IngestInput): Promise<ProcessStatus> {
+    return exclusive(async () => {
+      if (input.buf.length > maxBytes) {
+        log.warn(`${input.name} tem ${fmt(input.buf.length / 1048576, 1)} MB, acima do limite de ${fmt(maxBytes / 1048576, 0)} MB do catálogo; não vou enviar`)
+        return 'ignored'
+      }
+      await loadIndex()
+      await fs.mkdir(copyDir)
+      return commit(input, createHash('sha256').update(input.buf).digest('hex'), {})
+    })
   }
 
   // ---- envio e pendentes -----------------------------------------------------------------------------------------
@@ -569,6 +609,7 @@ export function createSlicedWatcher(deps: WatcherDeps): SlicedWatcher {
   }
 
   const api: SlicedWatcher = {
+    ingestBuffer,
     start() {
       stopped = false
       void scan()
