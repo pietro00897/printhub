@@ -38,6 +38,16 @@ function startDraft(agent: Agent): WatchDraft {
   return { rows: toRows(base), restored: false, touched: [], submitted: false }
 }
 
+const MISSING_COLUMN_MSG = 'A nuvem ainda não tem as pastas vigiadas. Tente de novo depois da atualização.'
+
+/** Erro cru do Supabase vira pt-BR quando a migration das pastas ainda não foi aplicada. */
+function friendlyError(e: unknown): string {
+  const msg = e instanceof Error ? e.message : String(e)
+  const code = (e as { code?: string } | null)?.code ?? ''
+  if (/PGRST204|42703/.test(`${code} ${msg}`) || /column .*does not exist|schema cache/i.test(msg)) return MISSING_COLUMN_MSG
+  return `Não foi possível salvar as pastas: ${msg}. Tente de novo.`
+}
+
 function pluralPastas(n: number): string {
   return `${n} ${n === 1 ? 'pasta' : 'pastas'}`
 }
@@ -101,7 +111,7 @@ export function WatchFoldersBlock({ agent, online, now, draft, onDraftChange, on
     if (!draft || draft.rows.length >= MAX_FOLDERS) return
     const [row] = toRows([{ path: '', source: 'folder', recursive: false }])
     focusRef.current = `path:${row.id}`
-    change([...draft.rows, row])
+    change([...draft.rows, row], { touched: draft.rows.map((r) => r.id) })
   }
   const remove = (id: string) => {
     if (!draft) return
@@ -109,7 +119,7 @@ export function WatchFoldersBlock({ agent, online, now, draft, onDraftChange, on
     const rows = draft.rows.filter((r) => r.id !== id)
     const next = rows[i] ?? rows[i - 1]
     focusRef.current = next ? `path:${next.id}` : 'add'
-    change(rows)
+    change(rows, { touched: [...new Set([...draft.touched, ...draft.rows.map((r) => r.id)])] })
   }
   const restore = () => {
     if (!draft) return
@@ -132,7 +142,8 @@ export function WatchFoldersBlock({ agent, online, now, draft, onDraftChange, on
       onDraftChange(null)
       onSaved()
     } catch (e) {
-      setSaveError(e instanceof Error ? e.message : String(e))
+      setSaveError(friendlyError(e))
+      focusRef.current = 'save'
     } finally {
       setSaving(false)
     }
@@ -149,18 +160,14 @@ export function WatchFoldersBlock({ agent, online, now, draft, onDraftChange, on
           className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 [&::-webkit-details-marker]:hidden"
         >
           <span className={`inline-flex transition-transform ${open ? 'rotate-90' : ''}`}><ChevronRightIcon size={16} /></span>
-          <span className="font-semibold">Pastas dos fatiados</span>
-          {status.state !== 'noinfo' && <span className={mutedCls}>{summaryText(agent)}</span>}
+          <h3 tabIndex={-1} data-focus="title" className="text-base font-semibold outline-none">Pastas dos fatiados</h3>
+          {status.state !== 'noinfo' && <span className={mutedCls}>{active.length === 0 ? 'nenhuma pasta' : pluralPastas(active.length)}</span>}
           {error > 0 && <Chip tone="bad">{error === 1 ? '1 recusada' : `${error} recusadas`}</Chip>}
           {missing > 0 && <Chip tone="warn">{missing === 1 ? '1 não encontrada' : `${missing} não encontradas`}</Chip>}
           {status.state !== 'applied' || error + missing === 0 ? <Chip tone={status.tone}>{status.chip}</Chip> : null}
         </summary>
 
         <div className="space-y-3 pt-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <h3 tabIndex={-1} data-focus="title" className="text-base font-semibold outline-none">Pastas dos fatiados</h3>
-            <Chip tone={status.tone}>{status.chip}</Chip>
-          </div>
           <div role="status">
             {status.text && <p className={mutedCls}>{status.text}</p>}
           </div>
@@ -221,7 +228,12 @@ export function WatchFoldersBlock({ agent, online, now, draft, onDraftChange, on
                             aria-invalid={err ? true : undefined}
                             aria-describedby={err ? `${r.id}-err` : undefined}
                             onChange={(e) => patchRow(r.id, { path: e.target.value })}
-                            onBlur={() => draft.touched.includes(r.id) || onDraftChange({ ...draft, touched: [...draft.touched, r.id] })}
+                            onBlur={(e) => {
+                              const to = e.relatedTarget
+                              // Ir para um botão do bloco: não mostrar o erro agora (o layout desceria e o clique se perderia).
+                              if (to instanceof HTMLElement && to.tagName === 'BUTTON' && rootRef.current?.contains(to)) return
+                              if (!draft.touched.includes(r.id)) onDraftChange({ ...draft, touched: [...draft.touched, r.id] })
+                            }}
                           />
                           {err && <p id={`${r.id}-err`} className="text-[12.5px] text-danger">{err}</p>}
                         </div>
@@ -258,9 +270,9 @@ export function WatchFoldersBlock({ agent, online, now, draft, onDraftChange, on
               {draft.restored && <p className={mutedCls}>Vai usar as pastas padrão do agente. Salve para aplicar.</p>}
               {draft.rows.length > MAX_FOLDERS && <p role="alert" className={errorCls}>{MSG.tooMany}</p>}
               {draft.submitted && invalidCount > 0 && <p role="alert" className={errorCls}>Corrija {pluralPastas(invalidCount)} antes de salvar.</p>}
-              {saveError && <p role="alert" className={errorCls}>Não foi possível salvar as pastas: {saveError}. Tente de novo.</p>}
+              {saveError && <p role="alert" className={errorCls}>{saveError}</p>}
               <div className="flex flex-wrap gap-2 border-t border-zinc-300 pt-3 dark:border-zinc-700">
-                <button type="button" className={buttonCls} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar pastas'}</button>
+                <button type="button" data-focus="save" className={buttonCls} onClick={() => void save()}>{saving ? 'Salvando…' : 'Salvar pastas'}</button>
                 <button type="button" className={secondaryButtonCls} onClick={cancel}>Cancelar</button>
               </div>
             </fieldset>
