@@ -177,7 +177,7 @@ export function SlicedPickerView({
   const mainLabel = busy ? `Baixando ${Math.min(phase.done + 1, phase.total)} de ${phase.total}…` : failedMsg ? 'Tentar de novo' : actionLabel(count)
   const bar = (
     <>
-      <div className="w-full min-w-0 text-[13px] md:w-auto md:flex-1">
+      <div className="w-full min-w-0 text-[13px] md:w-auto md:flex-1 md:basis-48">
         <p id={statusId} role="status" className="m-0 text-zinc-500">{variant === 'bar' ? selectedText(count).replace(/[.]$/, '') + (count >= 2 && multiHint ? ` · ${multiHint}` : '') : selectedText(count)}</p>
         {failedMsg && <p role="alert" className="m-0 mt-0.5 text-danger">{failedMsg}</p>}
       </div>
