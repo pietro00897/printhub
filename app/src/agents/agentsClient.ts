@@ -84,7 +84,7 @@ export async function setPaused(id: string, paused: boolean): Promise<void> {
 export async function saveWatchFolders(id: string, folders: WatchFolder[] | null): Promise<void> {
   const watch_folders = folders === null ? null : folders.map((f) => ({ path: f.path, source: f.source, recursive: f.recursive }))
   const { error } = await supabase.from('agents').update({ watch_folders, watch_folders_updated_at: new Date().toISOString() }).eq('id', id)
-  if (error) throw new Error(error.message)
+  if (error) throw Object.assign(new Error(error.message), { code: (error as { code?: string }).code })
 }
 
 export async function removeAgent(id: string): Promise<void> {

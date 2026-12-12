@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { beforeEach, expect, test, vi } from 'vitest'
@@ -192,4 +192,77 @@ test('salvando desabilita e erro mantém o rascunho', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível salvar as pastas: negado. Tente de novo.')
   expect(screen.getByLabelText('Caminho da pasta 1')).toHaveValue('%TEMP%\\orca-flashforge\\slice' + 'z')
   expect(onSaved).not.toHaveBeenCalled()
+})
+
+test('blur indo para um botão do bloco não mostra o erro; Salvar no 1º clique valida e foca', async () => {
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Editar pastas' }))
+  const input = screen.getByLabelText('Caminho da pasta 1')
+  await userEvent.clear(input)
+  fireEvent.blur(input, { relatedTarget: screen.getByRole('button', { name: 'Salvar pastas' }) })
+  expect(screen.queryByText('Informe o caminho da pasta.')).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar pastas' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Corrija 1 pasta antes de salvar.')
+  expect(input).toHaveFocus()
+  expect(m.save).not.toHaveBeenCalled()
+})
+
+test('blur indo para outro lugar mostra o erro', async () => {
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Editar pastas' }))
+  const input = screen.getByLabelText('Caminho da pasta 1')
+  await userEvent.clear(input)
+  fireEvent.blur(input, { relatedTarget: null })
+  expect(screen.getByText('Informe o caminho da pasta.')).toBeInTheDocument()
+})
+
+test('Adicionar pasta no 1º clique cria a linha mesmo com o campo em erro', async () => {
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Editar pastas' }))
+  const input = screen.getByLabelText('Caminho da pasta 1')
+  await userEvent.clear(input)
+  fireEvent.blur(input, { relatedTarget: screen.getByRole('button', { name: 'Adicionar pasta' }) })
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar pasta' }))
+  expect(screen.getByLabelText('Caminho da pasta 2')).toBeInTheDocument()
+  expect(screen.getByText('Informe o caminho da pasta.')).toBeInTheDocument()
+})
+
+test('título só no summary e resumo visível só com a contagem', () => {
+  render(<Harness a={agent({ watchFoldersActive: [act(), act({ status: 'error', message: 'x' })] })} />)
+  expect(screen.getAllByRole('heading', { name: 'Pastas dos fatiados' })).toHaveLength(1)
+  const summary = document.querySelector('summary')!
+  expect(summary).toHaveTextContent('2 pastas')
+  expect(summary.textContent).not.toMatch(/·/)
+  expect(within(summary).getByText('1 recusada')).toBeInTheDocument()
+  expect(summary).toHaveAttribute('aria-label', 'Pastas dos fatiados, 2 pastas · 1 recusada')
+})
+
+test('erro ao salvar devolve o foco para Salvar pastas', async () => {
+  m.save.mockRejectedValueOnce(new Error('negado'))
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Editar pastas' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar pastas' }))
+  await screen.findByRole('alert')
+  expect(screen.getByRole('button', { name: 'Salvar pastas' })).toHaveFocus()
+})
+
+test.each([
+  'column "watch_folders" of relation "agents" does not exist',
+  'Could not find the \'watch_folders\' column of \'agents\' in the schema cache',
+])('migration pendente vira mensagem em pt-BR: %s', async (raw) => {
+  m.save.mockRejectedValueOnce(new Error(raw))
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Editar pastas' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar pastas' }))
+  const alert = await screen.findByRole('alert')
+  expect(alert).toHaveTextContent('A nuvem ainda não tem as pastas vigiadas. Tente de novo depois da atualização.')
+  expect(alert).not.toHaveTextContent(/schema cache|does not exist/)
+})
+
+test('código PGRST204 também', async () => {
+  m.save.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'PGRST204' }))
+  render(<Harness />)
+  await userEvent.click(screen.getByRole('button', { name: 'Editar pastas' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar pastas' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('A nuvem ainda não tem as pastas vigiadas.')
 })
