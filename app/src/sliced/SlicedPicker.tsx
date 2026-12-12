@@ -58,6 +58,7 @@ export function SlicedPickerView({
   const [okIds, setOkIds] = useState<ReadonlySet<string>>(new Set())
   const alive = useRef(true)
   const firstRef = useRef<HTMLInputElement>(null)
+  const mainRef = useRef<HTMLButtonElement>(null)
   const statusId = useId()
   useEffect(() => {
     alive.current = true
@@ -65,6 +66,12 @@ export function SlicedPickerView({
       alive.current = false
     }
   }, [])
+
+  // O botão principal fica desabilitado durante o download e perde o foco: na falha, ele volta para "Tentar de novo".
+  const failedNow = phase.kind === 'failed'
+  useEffect(() => {
+    if (failedNow) mainRef.current?.focus()
+  }, [failedNow])
 
   const chosen = sliced.files.filter((f) => selected.has(f.id))
   const busy = phase.kind === 'downloading'
@@ -178,6 +185,7 @@ export function SlicedPickerView({
         <button type="button" className={secondaryButtonCls} onClick={() => finish(okFiles)}>Continuar com {okFiles.length}</button>
       )}
       <button
+        ref={mainRef}
         type="button"
         className={`${buttonCls} max-md:flex-1`}
         disabled={busy || count === 0}

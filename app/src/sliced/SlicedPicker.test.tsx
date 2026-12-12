@@ -87,6 +87,7 @@ test('falha: alerta, "Tentar de novo" baixa só o que falhou e "Continuar com N"
   expect(screen.getByText('Não consegui baixar.')).toBeInTheDocument()
   expect(onDone).not.toHaveBeenCalled()
   expect(main()).toHaveTextContent('Tentar de novo')
+  expect(main()).toHaveFocus()
   expect(screen.getByRole('button', { name: 'Continuar com 2' })).toBeInTheDocument()
 
   h.download.mockClear()
