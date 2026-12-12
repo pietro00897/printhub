@@ -39,6 +39,8 @@ type PickerProps = {
   clearLabel?: string
   /** Só no `bar`: complemento do status com 2 ou mais marcados (ex.: "cada um vira um item"). */
   multiHint?: string
+  /** Avisa quando começa ou termina um download (a tela desabilita "Atualizar" enquanto baixa). */
+  onBusyChange?: (busy: boolean) => void
 }
 
 /** Igual ao `SlicedPicker`, com a lista (hook) vinda de fora: a tela precisa de "Atualizar" no cabeçalho. */
@@ -51,6 +53,7 @@ export function SlicedPickerView({
   variant = 'dialog',
   clearLabel = 'Limpar',
   multiHint,
+  onBusyChange,
 }: PickerProps & { sliced: UseSlicedFiles }) {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' })
@@ -75,6 +78,9 @@ export function SlicedPickerView({
 
   const chosen = sliced.files.filter((f) => selected.has(f.id))
   const busy = phase.kind === 'downloading'
+  useEffect(() => {
+    onBusyChange?.(busy)
+  }, [busy, onBusyChange])
   const failedIds = phase.kind === 'failed' ? phase.failed : []
 
   const toggle = (id: string) => {
@@ -171,10 +177,11 @@ export function SlicedPickerView({
   const mainLabel = busy ? `Baixando ${Math.min(phase.done + 1, phase.total)} de ${phase.total}…` : failedMsg ? 'Tentar de novo' : actionLabel(count)
   const bar = (
     <>
-      <div className="min-w-0 flex-1 basis-48 text-[13px]">
+      <div className="w-full min-w-0 text-[13px] md:w-auto md:flex-1">
         <p id={statusId} role="status" className="m-0 text-zinc-500">{variant === 'bar' ? selectedText(count).replace(/[.]$/, '') + (count >= 2 && multiHint ? ` · ${multiHint}` : '') : selectedText(count)}</p>
         {failedMsg && <p role="alert" className="m-0 mt-0.5 text-danger">{failedMsg}</p>}
       </div>
+      <div className="ml-auto flex flex-wrap gap-2 max-md:w-full">
       {variant === 'bar' && count > 0 && !busy && (
         <button type="button" className={secondaryButtonCls} onClick={() => { setSelected(new Set()); setPhase({ kind: 'idle' }); firstRef.current?.focus() }}>{clearLabel}</button>
       )}
@@ -194,6 +201,7 @@ export function SlicedPickerView({
       >
         {mainLabel}
       </button>
+      </div>
     </>
   )
 
