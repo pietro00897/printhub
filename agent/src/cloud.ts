@@ -121,6 +121,10 @@ export interface Cloud {
   userId(): Promise<string>
   /** Atualiza só `agents.printers` (ex.: a URL da câmera só aparece depois do primeiro status). */
   updateAgentPrinters(printers: unknown[]): Promise<void>
+  /** Pastas vigiadas pedidas pelo app (`agents.watch_folders`). `null` = padrão do agente. Erro lança (não confundir com null). */
+  fetchWatchFolders(): Promise<unknown | null>
+  /** Publica o que o agente aplicou (`watch_folders_active`) e quando (`watch_folders_applied_at`). */
+  publishWatchFoldersActive(active: unknown[]): Promise<void>
   /** Atualiza `last_seen` e devolve se o agente foi pausado pelo app. */
   presence(): Promise<{ paused: boolean }>
   claim(caps: string[]): Promise<JobRow | null>
@@ -274,6 +278,22 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
       const id = await getAgentId()
       const { error } = await client.from('agents').update({ printers }).eq('id', id)
       check(error, 'Não consegui atualizar as impressoras do agente')
+    },
+
+    async fetchWatchFolders() {
+      const id = await getAgentId()
+      const { data, error } = await client.from('agents').select('watch_folders').eq('id', id).maybeSingle()
+      check(error, 'Não consegui ler as pastas vigiadas')
+      return (data as { watch_folders?: unknown } | null)?.watch_folders ?? null
+    },
+
+    async publishWatchFoldersActive(active) {
+      const id = await getAgentId()
+      const { error } = await client
+        .from('agents')
+        .update({ watch_folders_active: active, watch_folders_applied_at: now().toISOString() })
+        .eq('id', id)
+      check(error, 'Não consegui publicar as pastas vigiadas ativas')
     },
 
     async presence() {

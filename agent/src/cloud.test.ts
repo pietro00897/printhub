@@ -112,6 +112,26 @@ describe('createCloud', () => {
     expect(await setup({}, 'id1').cloud.presence()).toEqual({ paused: false })
   })
 
+  it('fetchWatchFolders lê só a coluna da própria linha; null é null e erro lança', async () => {
+    const { cloud, fake } = setup({ respond: () => ({ data: { watch_folders: [{ path: 'D:\\a', source: 'folder' }] } }) }, 'id1')
+    expect(await cloud.fetchWatchFolders()).toEqual([{ path: 'D:\\a', source: 'folder' }])
+    expect(fake.calls[0].target).toBe('from:agents')
+    expect(op(fake.calls[0], 'select')).toEqual(['watch_folders'])
+    expect(op(fake.calls[0], 'eq')).toEqual(['id', 'id1'])
+    expect(await setup({ respond: () => ({ data: { watch_folders: null } }) }, 'id1').cloud.fetchWatchFolders()).toBeNull()
+    expect(await setup({}, 'id1').cloud.fetchWatchFolders()).toBeNull()
+    await expect(setup({ respond: () => ({ error: { message: 'offline' } }) }, 'id1').cloud.fetchWatchFolders()).rejects.toThrow('Não consegui ler as pastas vigiadas')
+  })
+
+  it('publishWatchFoldersActive grava o ativo e a hora da aplicação na própria linha', async () => {
+    const { cloud, fake } = setup({}, 'id1')
+    await cloud.publishWatchFoldersActive([{ path: 'D:\\a', status: 'ok' }])
+    expect(fake.calls[0].target).toBe('from:agents')
+    expect(op(fake.calls[0], 'update')).toEqual([{ watch_folders_active: [{ path: 'D:\\a', status: 'ok' }], watch_folders_applied_at: NOW.toISOString() }])
+    expect(op(fake.calls[0], 'eq')).toEqual(['id', 'id1'])
+    await expect(setup({ respond: () => ({ error: { message: 'x' } }) }, 'id1').cloud.publishWatchFoldersActive([])).rejects.toThrow('Não consegui publicar')
+  })
+
   it('claim chama a rpc e devolve o job ou null', async () => {
     const job = { id: 'j1', kind: 'slice' }
     const { cloud, fake } = setup({ respond: () => ({ data: [job] }) }, 'id1')
