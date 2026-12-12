@@ -16,3 +16,6 @@ alter table public.agents
 -- Publicado pelo agente: [{ path, resolvedPath, source, recursive, extensions, status, message? }].
 alter table public.agents add column if not exists watch_folders_active jsonb not null default '[]'::jsonb;
 alter table public.agents add column if not exists watch_folders_applied_at timestamptz;
+
+-- Escrito pelo app junto com `watch_folders` (inclusive ao restaurar o padrão, com null): pendente = updated_at > applied_at.
+alter table public.agents add column if not exists watch_folders_updated_at timestamptz;
