@@ -104,3 +104,124 @@ test('100 linhas sem perder nenhuma (lista e tabela)', () => {
   expect(b.lines).toHaveLength(100)
   expect(b.lines.every((l) => l.ok)).toBe(true)
 })
+
+// ---------- frases livres em pt-BR (IA4 / IA6) ----------
+// Heurísticas: preço é POR CARRETEL; total ("paguei 267 nos 3") vira preço/qtd e fica incerto;
+// campo duvidoso entra em `uncertain` e a linha nunca é "pronta com palpite".
+type OkLine = Extract<ParsedStockLine, { ok: true }>
+const one = (txt: string, hints?: Parameters<typeof parseStockList>[1]) => {
+  const r = parseStockList(txt, hints)
+  expect(r.lines).toHaveLength(1)
+  expect(r.lines[0].ok).toBe(true)
+  return r.lines[0] as OkLine
+}
+
+test('IA6: "comprei 3 carretéis de PETG preto 1 kg da Voolt por R$ 89" não vira 1 x 1.000 g', () => {
+  const l = one('comprei 3 carretéis de PETG preto 1 kg da Voolt por R$ 89')
+  expect(l).toMatchObject({ quantity: 3, type: 'PETG', colorName: 'Preto', netG: 1000, brand: 'Voolt', priceCents: 8900 })
+  expect(l.uncertain).toBeUndefined()
+})
+
+test('"2 rolos PLA silk dourado 3D Lab 119": tipo PLA Silk (casa com findFilamentMatch) e cor Dourado', () => {
+  const l = one('2 rolos PLA silk dourado 3D Lab 119')
+  expect(l).toMatchObject({ quantity: 2, type: 'PLA Silk', colorName: 'Dourado', brand: '3D Lab', priceCents: 11900 })
+  expect(l.uncertain).toBeUndefined()
+})
+
+test('"PETG azul 1kg x4 R$ 95 cada"', () => {
+  const l = one('PETG azul 1kg x4 R$ 95 cada')
+  expect(l).toMatchObject({ quantity: 4, type: 'PETG', colorName: 'Azul', netG: 1000, priceCents: 9500 })
+  expect(l.brand).toBeUndefined()
+  expect(l.uncertain).toBeUndefined()
+})
+
+test('duas compras na mesma linha, separadas por " e "', () => {
+  const r = parseStockList('3 PETG preto Voolt 89 e 2 PLA branco Voolt 79')
+  expect(r.lines).toHaveLength(2)
+  expect(r.lines[0]).toMatchObject({ ok: true, lineNo: 1, raw: '3 PETG preto Voolt 89', quantity: 3, type: 'PETG', colorName: 'Preto', brand: 'Voolt', priceCents: 8900 })
+  expect(r.lines[1]).toMatchObject({ ok: true, lineNo: 1, raw: '2 PLA branco Voolt 79', quantity: 2, type: 'PLA', colorName: 'Branco', brand: 'Voolt', priceCents: 7900 })
+})
+
+test('"e" dentro de uma compra (cor composta) não separa', () => {
+  expect(parseStockList('PLA azul e branco Voolt 79').lines).toHaveLength(1)
+})
+
+test('uma compra por linha em mensagem com várias linhas', () => {
+  const r = parseStockList('comprei 2 rolos de PLA branco 79\n\ncomprei 1 carretel de ABS preto 90')
+  expect(r.lines.map((l) => l.lineNo)).toEqual([1, 3])
+  expect(r.lines).toMatchObject([{ quantity: 2, type: 'PLA', priceCents: 7900 }, { quantity: 1, type: 'ABS', priceCents: 9000 }])
+})
+
+test('quantidade por extenso, "x4" e "4x"', () => {
+  expect(one('comprei dois carretéis de PETG preto 1kg 89')).toMatchObject({ quantity: 2, netG: 1000, priceCents: 8900 })
+  expect(one('três rolos PLA branco 1kg 79')).toMatchObject({ quantity: 3 })
+  expect(one('tres rolos PLA branco 1kg 79')).toMatchObject({ quantity: 3 })
+  expect(one('uma bobina de ASA cinza 1kg 100')).toMatchObject({ quantity: 1 })
+  expect(one('dez un PETG preto 1kg 80')).toMatchObject({ quantity: 10 })
+  expect(one('PETG preto 1kg x4 89').quantity).toBe(4)
+  expect(one('PETG preto 1kg 4x 89').quantity).toBe(4)
+  expect(one('4x PETG preto 1kg 89').quantity).toBe(4)
+})
+
+test('pesos: 0,5 kg, 500 g, 1kg e 1.000 g', () => {
+  expect(one('PLA branco 0,5 kg Voolt 49').netG).toBe(500)
+  expect(one('PLA branco 500 g Voolt 49').netG).toBe(500)
+  expect(one('PLA branco 1kg Voolt 49').netG).toBe(1000)
+  expect(one('PLA branco 1.000 g Voolt 49').netG).toBe(1000)
+})
+
+test('preço com centavos e marcadores ("por", "a R$ ... cada")', () => {
+  expect(one('2 rolos PETG preto 1kg por R$ 89,90').priceCents).toBe(8990)
+  expect(one('2 rolos PETG preto 1kg 89,90 cada').priceCents).toBe(8990)
+  expect(one('2 rolos PETG preto 1kg a R$ 89 cada').priceCents).toBe(8900)
+  expect(one('2 rolos PETG preto 1kg por 89')).toMatchObject({ priceCents: 8900 })
+})
+
+test('palavras de ligação não viram marca nem cor', () => {
+  const l = one('comprei 3 carretéis de PETG preto 1 kg por R$ 89')
+  expect(l.brand).toBeUndefined()
+  expect(l.colorName).toBe('Preto')
+})
+
+test('marca, tipo e cor vêm das dicas dos filamentos cadastrados', () => {
+  const hints = { brands: ['Voolt Premium'], types: ['PLA Carbon'], colorNames: ['Azul Petróleo'] }
+  const l = one('comprei 2 carretéis de PLA Carbon azul petroleo da Voolt Premium 1kg por R$ 120', hints)
+  expect(l).toMatchObject({ quantity: 2, type: 'PLA Carbon', colorName: 'Azul Petróleo', brand: 'Voolt Premium', netG: 1000, priceCents: 12000 })
+  expect(l.uncertain).toBeUndefined()
+})
+
+test('preço total: divide pela quantidade e marca o preço como incerto', () => {
+  expect(one('paguei 267 nos 3 carretéis de PETG preto 1kg Voolt')).toMatchObject({ quantity: 3, priceCents: 8900, uncertain: ['priceCents'] })
+  expect(one('3 carretéis PETG preto 1kg Voolt total 267')).toMatchObject({ quantity: 3, priceCents: 8900, uncertain: ['priceCents'] })
+  expect(one('PETG preto 1kg Voolt por R$ 267 os 3')).toMatchObject({ quantity: 3, priceCents: 8900, uncertain: ['priceCents'] })
+})
+
+test('segurança: número sem unidade que pode ser peso ou preço fica incerto', () => {
+  const l = one('PETG preto Voolt 1000')
+  expect(l.uncertain).toEqual(expect.arrayContaining(['netG', 'priceCents']))
+  expect(one('PETG preto Voolt 89').uncertain).toBeUndefined() // 89 não é peso plausível: preço
+})
+
+test('segurança: dois números candidatos a preço ficam incertos', () => {
+  expect(one('PETG preto Voolt 89 95').uncertain).toContain('priceCents')
+})
+
+test('segurança: fala em carretéis mas a quantidade não foi achada', () => {
+  const l = one('comprei carretéis de PETG preto 1kg Voolt por R$ 89')
+  expect(l.uncertain).toEqual(['quantity'])
+  expect(l).toMatchObject({ netG: 1000, priceCents: 8900 })
+})
+
+test('segurança: duas quantidades diferentes ficam incertas', () => {
+  expect(one('3 PETG preto 1kg Voolt x4 89').uncertain).toContain('quantity')
+})
+
+test('lista simples sem palavra de unidade mantém o comportamento (1o número = qtd) e fica certa', () => {
+  const l = one('3 PETG preto 1kg Voolt 89')
+  expect(l).toMatchObject({ quantity: 3, netG: 1000, priceCents: 8900 })
+  expect(l.uncertain).toBeUndefined()
+})
+
+test('frase sem sentido (sem tipo) não é entendida', () => {
+  expect(parseStockList('comprei umas coisas por 50 reais').lines[0]).toEqual({ ok: false, lineNo: 1, raw: 'comprei umas coisas por 50 reais' })
+})
