@@ -193,7 +193,7 @@ test('preço diferente num "existe" mostra o aviso exato', async () => {
 
 test('D1: "existe" sem pendência fica compacta com Editar; com aviso de preço fica aberta', async () => {
   renderScreen()
-  await paste('3 PETG preto 1kg Voolt 79\n1 PETG preto 1kg Voolt 89')
+  await paste('3 PETG preto 1kg Voolt 79\n1 PLA branco 1kg Voolt 89')
   expect(within(row(1)).queryByRole('textbox', { name: 'Quantidade da linha 1' })).toBeNull()
   expect(within(row(1)).getByText(/3 × 1\.000 g/)).toBeInTheDocument()
   expect(within(row(2)).getByRole('textbox', { name: 'Quantidade da linha 2' })).toBeInTheDocument()
@@ -205,7 +205,7 @@ test('D1: "existe" sem pendência fica compacta com Editar; com aviso de preço 
 
 test('linha compacta: remover continua separado e nao abre a linha', async () => {
   renderScreen()
-  await paste('3 PETG preto 1kg Voolt 79\n1 PETG preto 1kg Voolt 89')
+  await paste('3 PETG preto 1kg Voolt 79\n1 PLA branco 1kg Voolt 89')
   const open = within(row(1)).getByRole('button', { name: /^Editar linha 1, PETG/ })
   const remove = within(row(1)).getByRole('button', { name: 'Remover linha 1' })
   expect(open.contains(remove)).toBe(false)
@@ -353,4 +353,110 @@ test('F3/B4: erro marca só o campo errado', async () => {
   await userEvent.clear(screen.getByLabelText('Quantidade da linha 1'))
   await userEvent.type(screen.getByLabelText('Quantidade da linha 1'), '60')
   expect(screen.getByLabelText('Quantidade da linha 1')).toHaveAttribute('aria-invalid', 'true')
+})
+
+// ---- IA5: mesmo filamento com preços diferentes ----
+const sp = (t: string | null) => (t ?? '').replace(/\u00a0/g, ' ')
+const BATCH = ['2 ABS vermelho 1kg Outra 89', '1 PLA branco 1kg Voolt 79', '1 ABS vermelho 1kg Outra 95', '2 PLA branco 1kg Voolt 85', '1 PLA branco 1kg Voolt 82'].join('\n')
+const priceOf = (n: number) => within(row(n)).getByRole('textbox', { name: `Preço pago da linha ${n}` })
+
+test('IA5: conflito avisa nas linhas, não bloqueia, entra em "para conferir" e a barra diz o maior', async () => {
+  renderScreen()
+  await paste(BATCH)
+  const note13 = 'Preços diferentes para o mesmo filamento nas linhas 1 e 3: R$ 89,00 e R$ 95,00. Se lançar assim, vale o maior, R$ 95,00.'
+  for (const n of [1, 3]) expect(sp(within(row(n)).getByText(/^Preços diferentes/).textContent)).toBe(note13)
+  const note245 = 'Preços diferentes para o mesmo filamento nas linhas 2, 4 e 5: R$ 79,00, R$ 85,00 e R$ 82,00. Se lançar assim, vale o maior, R$ 85,00.'
+  for (const n of [2, 4, 5]) {
+    expect(sp(within(row(n)).getByText(/^Preços diferentes/).textContent)).toBe(note245)
+    expect(sp(within(row(n)).getByText(/^Preço novo/).textContent)).toBe('Preço novo: R$ 85,00 (era R$ 79,00). Vale para orçamentos novos.')
+  }
+  expect(sp(screen.getByText(/filamentos com preços diferentes/).textContent)).toBe('2 filamentos com preços diferentes no lote. Se lançar assim, vale o maior preço de cada um.')
+  expect(screen.getByText('5 para conferir')).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Para conferir (5)' })).toBeInTheDocument()
+  expect(launchBtn()).toBeEnabled()
+  expect(launchBtn()).toHaveTextContent('Lançar 7 carretéis')
+  expect(priceOf(3)).toHaveAccessibleDescription(/Preços diferentes para o mesmo filamento nas linhas 1 e 3/)
+  expect(within(row(3)).getByRole('button', { name: /^Usar R\$.95,00 nas 2 linhas$/ })).toBeInTheDocument()
+  expect(within(row(1)).getByRole('button', { name: /^Usar R\$.89,00 nas 2 linhas$/ })).toBeInTheDocument()
+})
+
+test('IA5: lançar sem mexer grava o maior uma vez por filamento', async () => {
+  renderScreen()
+  await paste(BATCH)
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  const fs = await repo.filaments.list()
+  expect(fs.find((f) => f.type === 'ABS')?.pricePaidCents).toBe(9500)
+  expect(fs.find((f) => f.id === 'f3')?.pricePaidCents).toBe(8500)
+  expect(screen.getByText(/1 preço atualizado/)).toBeInTheDocument()
+  expect(screen.getByText(/7 carretéis criados/)).toBeInTheDocument()
+})
+
+test('IA5: atalho iguala, anuncia, mantém o foco no Preço e a nota some', async () => {
+  renderScreen()
+  await paste(BATCH)
+  await userEvent.click(within(row(3)).getByRole('button', { name: /^Usar R\$.95,00 nas 2 linhas$/ }))
+  expect(priceOf(1)).toHaveValue('95,00')
+  expect(priceOf(3)).toHaveValue('95,00')
+  expect(priceOf(3)).toHaveFocus()
+  expect(sp(document.body.textContent)).toContain('Preço R$ 95,00 aplicado às linhas 1 e 3.')
+  expect(within(row(1)).queryByText(/^Preços diferentes/)).toBeNull()
+  expect(sp(screen.getByText(/tem preços diferentes|com preços diferentes/).textContent)).toBe('1 filamento com preços diferentes no lote. Se lançar assim, vale o maior preço.')
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  expect((await repo.filaments.list()).find((f) => f.type === 'ABS')?.pricePaidCents).toBe(9500)
+})
+
+test('IA5: editar à mão até igualar tira a nota sem anúncio', async () => {
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 89\n1 ABS vermelho 1kg Outra 95')
+  fireEvent.change(priceOf(2), { target: { value: '89,00' } })
+  expect(screen.queryByText(/^Preços diferentes/)).toBeNull()
+  expect(screen.queryByText(/aplicado às linhas/)).toBeNull()
+  expect(screen.queryByText(/preços diferentes no lote/)).toBeNull()
+})
+
+test('IA5: remover uma linha desfaz o conflito', async () => {
+  renderScreen()
+  await paste(BATCH)
+  await userEvent.click(screen.getByRole('button', { name: 'Remover linha 3' }))
+  expect(within(row(1)).queryByText(/^Preços diferentes/)).toBeNull()
+  expect(sp(screen.getByText(/preços diferentes no lote/).textContent)).toBe('1 filamento com preços diferentes no lote. Se lançar assim, vale o maior preço.')
+})
+
+test('IA5: pesos diferentes falam em R$/kg; mesmo R$/kg não avisa', async () => {
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 89\n1 ABS vermelho 500g Outra 44,50')
+  expect(screen.queryByText(/^Preços diferentes/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Descartar lista' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Sim, descartar' }))
+  await paste('2 ABS vermelho 1kg Outra 89\n1 ABS vermelho 500g Outra 52')
+  expect(sp(within(row(1)).getByText(/^Preços diferentes/).textContent)).toBe('Preços diferentes para o mesmo filamento nas linhas 1 e 2: R$ 89,00/kg e R$ 104,00/kg. Se lançar assim, vale o maior, R$ 104,00/kg.')
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  expect((await repo.filaments.list()).find((f) => f.type === 'ABS')).toMatchObject({ pricePaidCents: 10400, spoolWeightG: 1000 })
+})
+
+test('IA5: amostra editada numa linha espelha nas outras do mesmo filamento novo e anuncia', async () => {
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 89\n1 ABS vermelho 1kg Outra 89')
+  fireEvent.change(within(row(1)).getByLabelText('Amostra da linha 1'), { target: { value: '#123456' } })
+  expect(within(row(2)).getByLabelText('Amostra da linha 2')).toHaveValue('#123456')
+  expect(sp(document.body.textContent)).toContain('Amostra aplicada às linhas 1 e 2.')
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  expect((await repo.filaments.list()).find((f) => f.type === 'ABS')?.colorHex).toBe('#123456')
+})
+
+test('IA5: linha "não entendi" e linha sem preço ficam fora do grupo', async () => {
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 89\n1 ABS vermelho 1kg Outra\nzzzz qqq')
+  expect(screen.queryByText(/^Preços diferentes/)).toBeNull()
+})
+
+test('IA5: "Ir para a próxima" leva ao Preço da linha em conflito', async () => {
+  renderScreen()
+  await paste('2 ABS vermelho 1kg Outra 89\n1 ABS vermelho 1kg Outra 95')
+  await userEvent.click(screen.getByRole('button', { name: 'Ir para a próxima' }))
+  expect(priceOf(1)).toHaveFocus()
 })
