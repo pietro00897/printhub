@@ -364,6 +364,26 @@ export interface AgentPrinter {
   cameraStreamUrl: string | null
 }
 
+export type WatchSource = 'flash-studio' | 'orcaslicer' | 'folder'
+
+/** Pasta que o app pede ao agente para vigiar (`agents.watch_folders`). */
+export interface WatchFolder {
+  path: string
+  source: WatchSource
+  recursive: boolean
+}
+
+/** Pasta que o agente informou estar usando (`agents.watch_folders_active`). */
+export interface ActiveWatchFolder {
+  path: string
+  resolvedPath: string | null
+  source: string
+  recursive: boolean
+  extensions: string[]
+  status: 'ok' | 'missing' | 'error'
+  message?: string
+}
+
 export interface Agent {
   id: string
   name: string
@@ -374,6 +394,12 @@ export interface Agent {
   presets: AgentPresets
   /** Impressoras que o agente enxerga (sem segredos). */
   printers?: AgentPrinter[]
+  /** Pastas desejadas (null = padrão do agente). */
+  watchFolders?: WatchFolder[] | null
+  /** Pastas que o agente aplicou, com o estado de cada uma. */
+  watchFoldersActive?: ActiveWatchFolder[]
+  watchFoldersAppliedAt?: string | null
+  watchFoldersUpdatedAt?: string | null
   paused: boolean
   lastSeen: string | null
   createdAt: string

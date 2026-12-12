@@ -38,7 +38,7 @@ test('sem agentes mostra a orientação', () => {
 test('offline mostra mensagem em vez da lista', () => {
   m.state.online = false
   render(<AgentsSection />)
-  expect(screen.getByText(/precisam de internet/)).toBeInTheDocument()
+  expect(screen.getByText(/Sem internet: os agentes e as pastas/)).toBeInTheDocument()
 })
 
 test('lista nome, online, capacidades e perfis', () => {
