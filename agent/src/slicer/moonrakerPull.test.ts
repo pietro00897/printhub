@@ -195,4 +195,30 @@ describe('moonrakerPull', () => {
       vi.useRealTimers()
     }
   })
+
+  it('arquivo que falha sempre: desiste na 3a rodada, avisa e libera os mais novos', async () => {
+    const t = setup({ files: [f('ruim.gcode', 2), f('novo.gcode', 1)], state: JSON.stringify({ 'neptune-1': nowS - 3 * DAY }) })
+    t.failDownload((p) => (p === 'ruim.gcode' ? new Error('corrompido') : null))
+    await t.puller.pullOnce()
+    await t.puller.pullOnce()
+    expect(t.ingested).toHaveLength(0)
+    await t.puller.pullOnce()
+    expect(t.log.warn.mock.calls.map((c) => String(c[0])).join(' ')).toMatch(/desisti de ruim\.gcode/)
+    expect(t.ingested.map((i) => i.name)).toEqual(['novo.gcode']) // segue para o mais novo na mesma rodada
+    await t.puller.pullOnce()
+    expect(t.downloads.filter((d) => d === 'ruim.gcode')).toHaveLength(3) // não tenta mais
+  })
+
+  it('contagem de falhas é persistida e zerada quando o arquivo passa', async () => {
+    const t = setup({ files: [f('a.gcode', 2)], state: JSON.stringify({ 'neptune-1': nowS - 3 * DAY }) })
+    let bad = true
+    t.failDownload(() => (bad ? new Error('x') : null))
+    await t.puller.pullOnce()
+    await t.puller.pullOnce()
+    expect(Object.keys(JSON.parse(t.fs.data!))).toContain(`fail:neptune-1|a.gcode|${nowS - 2 * DAY}`)
+    bad = false
+    await t.puller.pullOnce()
+    expect(t.ingested.map((i) => i.name)).toEqual(['a.gcode'])
+    expect(Object.keys(JSON.parse(t.fs.data!)).filter((k) => k.startsWith('fail:'))).toEqual([])
+  })
 })
