@@ -21,6 +21,8 @@ import { applyImport, rowsToItems, type ImportMode } from './mergeImport'
 import { PricePlate } from './PricePlate'
 import { SliceControl } from './SliceControl'
 import { useSliceJobs } from './useSliceJobs'
+import { DraftNotice } from '../draft/DraftNotice'
+import { useDraft } from '../draft/useDraft'
 
 /** Conjunto de "Um item só": os modelos crus que vão juntos para a mesa e o que já veio exato das linhas fatiadas. */
 interface TableSet {
@@ -37,6 +39,8 @@ export interface EditorState {
   /** Cálculo por item; nulo em orçamento congelado (o snapshot manda). */
   calc: QuoteItemsBreakdown | null
   frozen: boolean
+  /** Chame depois de salvar: apaga o rascunho guardado do formulário. */
+  clearDraft: () => void
 }
 
 const noop = () => {}
@@ -74,7 +78,12 @@ export function QuickQuoteEditor({
   agents?: Agent[]
 }) {
   const frozen = !!initial && initial.status !== 'draft'
-  const [form, setForm] = useState<QuoteForm>(() => (initial ? formFromQuote(initial) : emptyForm(ctx)))
+  // O formulário é rascunho: trocar de aba e voltar (ou reabrir o app) não perde o que foi digitado.
+  const { value: form, setValue: setForm, recovered, clear: clearDraft, discard: discardDraft } = useDraft<QuoteForm>(
+    initial ? `quote:${initial.id}` : 'quote:new',
+    () => (initial ? formFromQuote(initial) : emptyForm(ctx)),
+    { version: initial?.updatedAt },
+  )
   const [missing, setMissing] = useState<Record<string, MissingField[]>>({})
   const [parseWarnings, setParseWarnings] = useState<string[]>([])
   const [importing, setImporting] = useState<{ files: File[]; printerId?: string } | null>(null)
@@ -361,7 +370,7 @@ export function QuickQuoteEditor({
     },
   }
 
-  const state: EditorState = { form, breakdown, calc, frozen }
+  const state: EditorState = { form, breakdown, calc, frozen, clearDraft }
   const footerNode = footer?.(state)
   const filamentColor = ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex
 
@@ -384,6 +393,11 @@ export function QuickQuoteEditor({
           </div>
         )}
         <p aria-live="polite" className="sr-only">{announce}</p>
+        {!frozen && (
+          <div className="mb-4 empty:hidden">
+            <DraftNotice recovered={recovered} onDiscard={discardDraft} />
+          </div>
+        )}
         <header className="mb-5 flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-4">
           <h1 className="text-[26px] leading-[1.1] tracking-[-0.02em] text-balance [font-stretch:112%] [font-weight:680] md:text-[30px]">{title}</h1>
           <p className="shrink-0 text-[13px] text-zinc-500">{statusLine}</p>

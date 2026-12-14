@@ -1,0 +1,81 @@
+import type { Session } from '@supabase/supabase-js'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Link, Route, Routes } from 'react-router-dom'
+import { beforeEach, expect, test, vi } from 'vitest'
+import { SessionContext } from '../app/session'
+import { db } from '../db/db'
+import { repo } from '../db/repo'
+import { ensureSeeds } from '../db/seeds'
+import { getDraft, resetDraftsForTest } from '../draft/drafts'
+import { QuickQuoteScreen } from './QuickQuoteScreen'
+
+vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: [], loading: false, error: null, online: true, refresh: async () => {} }) }))
+
+const session = { user: { id: 'u1' } } as Session
+
+function renderApp() {
+  return render(
+    <SessionContext.Provider value={session}>
+      <MemoryRouter initialEntries={['/']}>
+        <nav>
+          <Link to="/">Orçamento</Link>
+          <Link to="/config">Config</Link>
+        </nav>
+        <Routes>
+          <Route index element={<QuickQuoteScreen />} />
+          <Route path="/orcamento/:id" element={<QuickQuoteScreen />} />
+          <Route path="/config" element={<p>Tela de config</p>} />
+        </Routes>
+      </MemoryRouter>
+    </SessionContext.Provider>,
+  )
+}
+
+beforeEach(async () => {
+  resetDraftsForTest()
+  await db.delete()
+  await db.open()
+  await ensureSeeds(db)
+})
+
+test('orçamento novo: trocar de aba e voltar mantém cliente e descrição', async () => {
+  renderApp()
+  await userEvent.type(await screen.findByLabelText('Cliente'), 'Maria')
+  await userEvent.type(screen.getByLabelText('Descrição'), 'Vaso grande')
+  await userEvent.click(screen.getByRole('link', { name: 'Config' }))
+  expect(await screen.findByText('Tela de config')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('link', { name: 'Orçamento' }))
+  expect(await screen.findByLabelText('Cliente')).toHaveValue('Maria')
+  expect(screen.getByLabelText('Descrição')).toHaveValue('Vaso grande')
+})
+
+test('salvar limpa o rascunho do orçamento novo', async () => {
+  renderApp()
+  await userEvent.type(await screen.findByLabelText('Cliente'), 'Maria')
+  await userEvent.type(screen.getByLabelText('Descrição'), 'Vaso')
+  await userEvent.type(screen.getByLabelText(/^Tempo de impressão/), '1h')
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '20')
+  expect(getDraft('quote:new')).not.toBeNull()
+  await userEvent.click(await screen.findByRole('button', { name: 'Salvar' }))
+  await waitFor(async () => expect(await repo.quotes.list()).toHaveLength(1))
+  expect(getDraft('quote:new')).toBeNull()
+  await userEvent.click(screen.getByRole('link', { name: 'Config' }))
+  await userEvent.click(screen.getByRole('link', { name: 'Orçamento' }))
+  expect(await screen.findByLabelText('Cliente')).toHaveValue('')
+})
+
+test('descartar o rascunho recuperado esvazia o formulário', async () => {
+  const first = renderApp()
+  await userEvent.type(await screen.findByLabelText('Cliente'), 'Maria')
+  const { flushDraft } = await import('../draft/drafts')
+  flushDraft('quote:new')
+  first.unmount()
+  resetDraftsForTest({ keepStorage: true })
+  renderApp()
+  expect(await screen.findByText('Rascunho recuperado')).toBeInTheDocument()
+  expect(screen.getByLabelText('Cliente')).toHaveValue('Maria')
+  await userEvent.click(screen.getByRole('button', { name: 'Descartar' }))
+  expect(screen.getByLabelText('Cliente')).toHaveValue('')
+  expect(getDraft('quote:new')).toBeNull()
+})
