@@ -12,6 +12,7 @@ import { formatG } from '../stock/format'
 import { DeductDialog } from './DeductDialog'
 import { PartForm } from './PartForm'
 import { newPart, partGrams } from './record'
+import { useDraft } from '../draft/useDraft'
 
 export function PartsList(props: {
   projectId: string
@@ -23,7 +24,8 @@ export function PartsList(props: {
   onAttach: (partId: string, files: File[]) => void
   onChange: (patch: (current: Project) => Project) => void
 }) {
-  const [editing, setEditing] = useState<string | null>(null)
+  // A peça aberta para edição (e o que foi digitado nela) sobrevive à troca de aba.
+  const { value: editing, setValue: setEditing } = useDraft<string | null>(`parts-editing:${props.projectId}`, () => null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [deducting, setDeducting] = useState<string | null>(null)
   const [reverting, setReverting] = useState<{ partId: string; name: string; grams: number } | null>(null)

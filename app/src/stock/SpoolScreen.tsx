@@ -11,6 +11,8 @@ import { formatG } from './format'
 import { SpoolActions } from './SpoolActions'
 import { buildSpoolViews } from './stock'
 import { deleteSpool, setInitialNetG, setSpoolStatus } from './stockService'
+import { DraftNotice } from '../draft/DraftNotice'
+import { useDraft } from '../draft/useDraft'
 
 const KIND_LABELS: Record<SpoolEventKind, string> = {
   create: 'Cadastro', weigh: 'Pesagem', consume: 'Consumo', move: 'Movimentação', adjust: 'Ajuste',
@@ -30,7 +32,7 @@ function eventValue(e: SpoolEvent, locationName: (id: string | null) => string):
 }
 
 function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament[] }) {
-  const [dirty, setDirty] = useState<Partial<Spool>>({})
+  const { value: dirty, setValue: setDirty, recovered, discard } = useDraft<Partial<Spool>>(`spool:${spool.id}`, () => ({}))
   const [saved, setSaved] = useState(false)
   // Só o que o usuário editou vai para o banco: o resto pode ter mudado (pesagem muda a tara) enquanto o form estava aberto
   const form = { ...spool, ...dirty }
@@ -54,6 +56,7 @@ function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament
         })()
       }}
     >
+      <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <Field label="Filamento">
         <select className={inputCls} value={form.filamentId} onChange={(e) => patch({ filamentId: e.target.value })}>
           {filaments.filter((f) => !f.archived || f.id === form.filamentId).map((f) => (
