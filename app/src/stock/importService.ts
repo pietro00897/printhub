@@ -1,7 +1,7 @@
 import { db as defaultDb, type PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
 import type { Filament } from '../domain/types'
-import { filamentKey, priceConflicts, rowErrors, type PreviewRow } from './importPreview'
+import { doubtBlocksLaunch, filamentKey, priceConflicts, rowErrors, type PreviewRow } from './importPreview'
 import { nextSpoolCode } from './stock'
 import { blankEvent } from './stockService'
 
@@ -34,6 +34,8 @@ export async function launchStockImport(
   const result: StockImportResult = { spoolsCreated: 0, firstCode: null, lastCode: null, filamentsCreated: 0, pricesUpdated: 0 }
   const bad = rows.filter((r) => rowErrors(r).length)
   if (bad.length) throw new Error(`Há ${bad.length} linha(s) com erro. Corrija antes de lançar.`)
+  const doubtful = rows.filter(doubtBlocksLaunch)
+  if (doubtful.length) throw new Error(`Há ${doubtful.length} linha(s) com dúvida. Confira antes de lançar.`)
   if (new Set(rows.map((r) => r.key)).size !== rows.length) throw new Error('Linhas com a mesma chave.')
   if (filaments) {
     const known = new Set(filaments.map((f) => f.id))

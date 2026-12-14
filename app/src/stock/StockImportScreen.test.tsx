@@ -7,7 +7,8 @@ import { repo } from '../db/repo'
 import { ensureSeeds } from '../db/seeds'
 import { formatBRL } from '../domain/money'
 import type { Filament } from '../domain/types'
-import { DRAFT_KEY } from './importDraft'
+import { DRAFT_KEY, saveDraft } from './importDraft'
+import { buildPreviewRows, type StockImportLine } from './importPreview'
 import { StockImportScreen } from './StockImportScreen'
 
 const mocks = vi.hoisted(() => ({ fail: false, calls: 0 }))
@@ -28,9 +29,9 @@ const fil = (id: string, type: string, colorName: string, colorHex: string, pric
 })
 const LIST = ['3 PETG preto 1kg Voolt 89', '2 ABS vermelho 1kg Outra 95', 'PLA branco neve Voolt 60', 'zzzz qqq'].join('\n')
 
-function renderScreen() {
+function renderScreen(url = '/estoque/lancar') {
   return render(
-    <MemoryRouter initialEntries={['/estoque/lancar']}>
+    <MemoryRouter initialEntries={[url]}>
       <Routes>
         <Route path="/estoque/lancar" element={<StockImportScreen />} />
         <Route path="/estoque" element={<p>Tela do estoque</p>} />
@@ -39,10 +40,10 @@ function renderScreen() {
   )
 }
 
-async function paste(text: string) {
-  const box = await screen.findByLabelText('Cole a planilha ou a lista')
+async function paste(text: string, boxLabel = 'Cole a planilha ou a lista') {
+  const box = await screen.findByLabelText(boxLabel)
   fireEvent.change(box, { target: { value: text } })
-  const read = screen.getByRole('button', { name: /^Ler (lista|e adicionar)$/ })
+  const read = screen.getByRole('button', { name: /^Ler (lista|texto|e adicionar)$/ })
   await waitFor(() => expect(read).toBeEnabled())
   await userEvent.click(read)
 }
@@ -353,6 +354,308 @@ test('F3/B4: erro marca só o campo errado', async () => {
   await userEvent.clear(screen.getByLabelText('Quantidade da linha 1'))
   await userEvent.type(screen.getByLabelText('Quantidade da linha 1'), '60')
   expect(screen.getByLabelText('Quantidade da linha 1')).toHaveAttribute('aria-invalid', 'true')
+})
+
+// ---------- IA4: modo Texto, dúvida por campo ----------
+
+const TEXT_BOX = 'Escreva o que comprou'
+const TXT = '/estoque/lancar?modo=texto'
+const pasteText = (t: string) => paste(t, TEXT_BOX)
+const FORBIDDEN = /\b(IA|internet|nuvem)\b/
+
+/** Rascunho com uma linha "existe" (PETG Preto, 4 × 1.000 g, R$ 95) e a dúvida pedida. */
+function seedDoubt(fields: NonNullable<StockImportLine['uncertain']>, raw = 'PETG preto 1kg x4 R$ 95 cada') {
+  const filament = fil('f1', 'PETG', 'Preto', '#1a1a1a')
+  const rows = buildPreviewRows(
+    [{ raw, lineNo: 1, ok: true, brand: 'Voolt', type: 'PETG', colorName: 'Preto', colorHex: '#1a1a1a', quantity: 4, netG: 1000, priceCents: 9500, uncertain: fields }],
+    { filaments: [filament], defaultLocationId: 'loc' },
+  )
+  saveDraft({ text: raw, rows, batchId: 'b1', headerNote: '' })
+}
+const qty = () => screen.getByRole('textbox', { name: 'Quantidade da linha 1' })
+const weight = () => screen.getByRole('textbox', { name: 'Peso líquido da linha 1' })
+const price = () => screen.getByRole('textbox', { name: 'Preço pago da linha 1' })
+
+test('IA4 modo Texto: título, seletor, rótulo, ajuda sem IA/internet e botão', async () => {
+  renderScreen(TXT)
+  const box = await screen.findByLabelText(TEXT_BOX)
+  expect(screen.getByRole('heading', { name: 'Lançar por texto', level: 1 })).toBeInTheDocument()
+  const nav = screen.getByRole('navigation', { name: 'Modo de leitura' })
+  expect(within(nav).getByRole('link', { name: 'Texto' })).toHaveAttribute('aria-current', 'page')
+  expect(within(nav).getByRole('link', { name: 'Lista' })).not.toHaveAttribute('aria-current')
+  expect(box).toHaveAttribute('placeholder', 'Ex.: comprei 3 carretéis de PETG preto 1 kg da Voolt por R$ 89')
+  const help = 'Escreva do seu jeito: uma ou várias compras por linha, como “PETG azul 1kg x4 R$ 95 cada e 2 PLA branco R$ 79”. Se eu ficar em dúvida, a linha fica para conferir. Nada é gravado antes do Lançar.'
+  expect(box).toHaveAccessibleDescription(help)
+  expect(help).not.toMatch(FORBIDDEN)
+  expect(screen.getByRole('button', { name: 'Ler texto' })).toBeDisabled()
+  expect(box.className).toContain('font-sans')
+  expect(box.className).not.toContain('font-mono')
+  expect(box.className).toContain('max-w-[70ch]')
+  expect(box).toHaveAttribute('rows', '6')
+})
+
+test('IA4 modo Lista (sem query): tela do IA3 mais o seletor com Lista ativa', async () => {
+  renderScreen()
+  const box = await screen.findByLabelText('Cole a planilha ou a lista')
+  expect(screen.getByRole('heading', { name: 'Lançar lista', level: 1 })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Ler lista' })).toBeDisabled()
+  expect(box).toHaveAccessibleDescription(/^Uma compra por linha, como 3 PETG preto 1kg Voolt 89\./)
+  expect(box.className).toContain('font-mono')
+  expect(box).not.toHaveAttribute('placeholder')
+  const nav = screen.getByRole('navigation', { name: 'Modo de leitura' })
+  expect(within(nav).getByRole('link', { name: 'Lista' })).toHaveAttribute('aria-current', 'page')
+  expect(within(nav).getByRole('link', { name: 'Texto' })).toHaveAttribute('href', '/estoque/lancar?modo=texto')
+})
+
+test('IA4: trocar de modo mantém o texto e o foco fica no link; nada é lido sozinho', async () => {
+  renderScreen(TXT)
+  const box = await screen.findByLabelText(TEXT_BOX)
+  fireEvent.change(box, { target: { value: '3 PETG preto 1kg Voolt 89' } })
+  const link = within(screen.getByRole('navigation', { name: 'Modo de leitura' })).getByRole('link', { name: 'Lista' })
+  await userEvent.click(link)
+  expect(await screen.findByRole('heading', { name: 'Lançar lista', level: 1 })).toBeInTheDocument()
+  expect(screen.getByLabelText('Cole a planilha ou a lista')).toHaveValue('3 PETG preto 1kg Voolt 89')
+  expect(screen.queryByRole('list', { name: 'Prévia da lista' })).toBeNull()
+  expect(within(screen.getByRole('navigation', { name: 'Modo de leitura' })).getByRole('link', { name: 'Lista' })).toHaveFocus()
+})
+
+test('IA4: o mesmo texto lido nos dois modos gera a mesma prévia', async () => {
+  const sample = 'PETG azul 1kg x4 R$ 95 cada e 2 PLA branco R$ 79\n3 PETG preto 1kg Voolt 89 ou 90'
+  const first = renderScreen(TXT)
+  await pasteText(sample)
+  const snapshot = () => JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}').rows.map(({ lineNo, raw, status, quantity, netG, priceCents, uncertain }: Record<string, unknown>) => ({ lineNo, raw, status, quantity, netG, priceCents, uncertain }))
+  const asText = snapshot()
+  first.unmount()
+  sessionStorage.clear()
+  renderScreen()
+  await paste(sample)
+  expect(snapshot()).toEqual(asText)
+  expect(asText.length).toBe(3)
+})
+
+test('IA4: rascunho feito no modo Texto aparece ao entrar pelo modo Lista (a página não lembra o modo)', async () => {
+  const first = renderScreen(TXT)
+  fireEvent.change(await screen.findByLabelText(TEXT_BOX), { target: { value: 'meu rascunho PETG' } })
+  await waitFor(() => expect(sessionStorage.getItem(DRAFT_KEY)).not.toBeNull())
+  first.unmount()
+  renderScreen()
+  expect(await screen.findByLabelText('Cole a planilha ou a lista')).toHaveValue('meu rascunho PETG')
+  expect(screen.getByRole('heading', { name: 'Lançar lista', level: 1 })).toBeInTheDocument()
+})
+
+test('IA4 modo Texto: depois de ler, "Texto lido" + "Escrever mais"; sucesso com os textos do modo', async () => {
+  renderScreen(TXT)
+  await pasteText('2 ABS vermelho 1kg Outra 95')
+  expect(screen.getByText('Texto lido · 1 linha')).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Escrever mais' }))
+  expect(await screen.findByLabelText(TEXT_BOX)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Ler e adicionar' })).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Cancelar' }))
+  await userEvent.click(launchBtn())
+  expect(await screen.findByRole('heading', { name: 'Compras lançadas' })).toHaveFocus()
+  expect(screen.getByRole('heading', { name: 'Lançar por texto', level: 1 })).toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Lançar mais compras' }))
+  expect(await screen.findByLabelText(TEXT_BOX)).toBeInTheDocument()
+})
+
+test('IA4: texto sem nenhuma compra mostra a mensagem em role=alert com foco; some ao editar; funciona nos dois modos', async () => {
+  for (const [url, label] of [[TXT, TEXT_BOX], ['/estoque/lancar', 'Cole a planilha ou a lista']] as const) {
+    sessionStorage.clear()
+    const view = renderScreen(url)
+    const box = await screen.findByLabelText(label)
+    fireEvent.change(box, { target: { value: 'Marca;Tipo;Cor' } })
+    await userEvent.click(screen.getByRole('button', { name: /^Ler (texto|lista)$/ }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Não achei nenhuma compra nesse texto. Diga pelo menos o tipo do filamento, como PETG ou PLA.')
+    expect(alert).toHaveFocus()
+    expect(box).toHaveValue('Marca;Tipo;Cor')
+    fireEvent.change(box, { target: { value: 'Marca;Tipo;Cor;' } })
+    expect(screen.queryByRole('alert')).toBeNull()
+    view.unmount()
+  }
+})
+
+test('IA4: uma frase com duas compras vira duas linhas numeradas 1 e 2, sem nomes acessíveis repetidos', async () => {
+  renderScreen(TXT)
+  await pasteText('PETG azul 1kg x4 R$ 95 cada e 2 PLA branco R$ 79')
+  expect(within(screen.getByRole('list', { name: 'Prévia da lista' })).getAllByRole('listitem')).toHaveLength(2)
+  expect(screen.getByRole('textbox', { name: 'Quantidade da linha 1' })).toHaveValue('4')
+  expect(screen.getByRole('textbox', { name: 'Quantidade da linha 2' })).toHaveValue('2')
+  const labels = within(screen.getByRole('list', { name: 'Prévia da lista' })).getAllByLabelText(/./).map((e) => e.getAttribute('aria-label')).filter(Boolean)
+  expect(new Set(labels).size).toBe(labels.length)
+})
+
+test('IA4: "PLA preto e branco Voolt 79" continua uma compra só na tela', async () => {
+  renderScreen(TXT)
+  await pasteText('PLA preto e branco Voolt 79')
+  expect(within(screen.getByRole('list', { name: 'Prévia da lista' })).getAllByRole('listitem')).toHaveLength(1)
+})
+
+test('IA4: o leitor marca dúvida no preço; a linha vem "conferir", aberta, com nota, e bloqueia o Lançar', async () => {
+  renderScreen(TXT)
+  await pasteText('comprei 3 carretéis de PETG preto 1 kg da Voolt por R$ 89 ou 90')
+  expect(row(1)).toHaveAccessibleName(/Linha 1, conferir preço, PETG Preto/)
+  expect(price()).toHaveAttribute('data-uncertain')
+  expect(within(row(1)).getByText('Confira o preço: o texto deixou dúvida.')).toBeInTheDocument()
+  expect(screen.getByText(/Falta conferir 1 linha/)).toBeInTheDocument()
+  expect(launchBtn()).toBeDisabled()
+  expect(screen.getByText(/comprei 3 carretéis/, { selector: 'p' }).className).not.toContain('truncate')
+})
+
+test('IA4 dúvida: chip conferir, destaque só nos campos duvidosos, nota exata, sem aria-invalid, descrição pela nota', async () => {
+  seedDoubt(['quantity', 'priceCents'])
+  renderScreen(TXT)
+  expect(await screen.findByText('Confira a quantidade e o preço: o texto deixou dúvida.')).toBeInTheDocument()
+  await waitFor(() => expect(row(1)).toHaveAccessibleName('Linha 1, conferir quantidade e preço, PETG Preto (Voolt)'))
+  expect(within(row(1)).getByText('conferir')).toBeInTheDocument()
+  expect(qty()).toHaveAttribute('data-uncertain')
+  expect(price()).toHaveAttribute('data-uncertain')
+  expect(weight()).not.toHaveAttribute('data-uncertain')
+  for (const f of [qty(), price()]) {
+    expect(f).not.toHaveAttribute('aria-invalid')
+    expect(f).toHaveAccessibleDescription(expect.stringContaining('Confira a quantidade e o preço: o texto deixou dúvida.'))
+  }
+  expect(weight()).not.toHaveAccessibleDescription(expect.stringContaining('Confira'))
+  expect(screen.getByRole('button', { name: 'Está certo, linha 1' })).toBeInTheDocument()
+  // legenda inteira, sem cortar
+  expect(screen.getByText('Linha 1 · “PETG preto 1kg x4 R$ 95 cada”')).not.toHaveClass('truncate')
+  // resumo: não conta como pronta
+  expect(screen.getByText('1 para conferir')).toBeInTheDocument()
+})
+
+test('IA4 dúvida: linha "existe" com dúvida não fica compacta; entra em Para conferir; Ir para a próxima foca o campo duvidoso', async () => {
+  seedDoubt(['priceCents'])
+  renderScreen(TXT)
+  expect(await screen.findByRole('button', { name: /^Para conferir \(1\)/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Editar linha 1/ })).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Ir para a próxima' }))
+  expect(price()).toHaveFocus()
+})
+
+test('IA4 dúvida: editar a quantidade tira só o destaque dela; editar o preço limpa a linha e anuncia', async () => {
+  seedDoubt(['quantity', 'priceCents'])
+  renderScreen(TXT)
+  await screen.findByText('Confira a quantidade e o preço: o texto deixou dúvida.')
+  await userEvent.clear(qty())
+  await userEvent.type(qty(), '5')
+  expect(qty()).not.toHaveAttribute('data-uncertain')
+  expect(price()).toHaveAttribute('data-uncertain')
+  expect(screen.getByText('Confira o preço: o texto deixou dúvida.')).toBeInTheDocument()
+  expect(screen.queryByText('Linha 1 conferida.')).toBeNull()
+  await userEvent.clear(price())
+  await userEvent.type(price(), '96')
+  expect(price()).not.toHaveAttribute('data-uncertain')
+  expect(screen.queryByText(/o texto deixou dúvida/)).toBeNull()
+  expect(screen.getByText('Linha 1 conferida.')).toBeInTheDocument()
+  expect(within(row(1)).getByText('existe')).toBeInTheDocument()
+  expect(price()).toHaveFocus()
+  expect(launchBtn()).toBeEnabled()
+})
+
+test('IA4 dúvida: Tab pelos campos sem mudar o valor não tira a dúvida', async () => {
+  seedDoubt(['quantity', 'netG', 'priceCents'])
+  renderScreen(TXT)
+  await screen.findByText('Confira a quantidade, o peso e o preço: o texto deixou dúvida.')
+  qty().focus()
+  await userEvent.tab()
+  await userEvent.tab()
+  await userEvent.tab()
+  expect(qty()).toHaveAttribute('data-uncertain')
+  expect(weight()).toHaveAttribute('data-uncertain')
+  expect(price()).toHaveAttribute('data-uncertain')
+})
+
+test('IA4 dúvida: "Está certo" tira tudo, foca o título da linha, anuncia e libera o Lançar', async () => {
+  seedDoubt(['quantity', 'priceCents'])
+  renderScreen(TXT)
+  expect(await screen.findByText(/Falta conferir 1 linha/)).toBeInTheDocument()
+  expect(launchBtn()).toBeDisabled()
+  await userEvent.click(screen.getByRole('button', { name: 'Está certo, linha 1' }))
+  expect(screen.queryByText(/o texto deixou dúvida/)).toBeNull()
+  expect(screen.queryByRole('button', { name: /Está certo/ })).toBeNull()
+  expect(qty()).not.toHaveAttribute('data-uncertain')
+  expect(screen.getByText('Linha 1 conferida.')).toBeInTheDocument()
+  expect(document.activeElement).not.toBe(document.body)
+  expect(row(1).querySelector('[tabindex="-1"]')).toHaveFocus()
+  expect(screen.queryByText(/Falta conferir/)).toBeNull()
+  expect(launchBtn()).toBeEnabled()
+})
+
+test('IA4 dúvida e erro no mesmo campo: o vermelho vale (aria-invalid) e a nota continua', async () => {
+  seedDoubt(['netG'])
+  renderScreen(TXT)
+  await screen.findByText('Confira o peso: o texto deixou dúvida.')
+  await userEvent.clear(weight())
+  expect(weight()).toHaveAttribute('aria-invalid', 'true')
+  expect(weight()).not.toHaveAttribute('data-uncertain')
+  expect(screen.getByText('Informe o peso em gramas.')).toBeInTheDocument()
+})
+
+test('IA4 dúvida: sobrevive ao recarregar o rascunho; rascunho antigo sem uncertain abre sem erro', async () => {
+  seedDoubt(['priceCents'])
+  const first = renderScreen(TXT)
+  await screen.findByText('Confira o preço: o texto deixou dúvida.')
+  first.unmount()
+  const second = renderScreen(TXT)
+  expect(await screen.findByText('Confira o preço: o texto deixou dúvida.')).toBeInTheDocument()
+  second.unmount()
+  sessionStorage.clear()
+  seedDoubt([])
+  const stored = JSON.parse(sessionStorage.getItem(DRAFT_KEY) as string)
+  for (const r of stored.rows) delete r.uncertain
+  sessionStorage.setItem(DRAFT_KEY, JSON.stringify(stored))
+  renderScreen(TXT)
+  expect(await screen.findByRole('heading', { name: 'Prévia · 1 linha' })).toBeInTheDocument()
+  expect(screen.queryByText(/o texto deixou dúvida/)).toBeNull()
+})
+
+test('IA4: escolha automática de filamento continua sem bloquear (só a dúvida numérica bloqueia)', async () => {
+  renderScreen(TXT)
+  await pasteText('PLA branco neve Voolt 60')
+  expect(screen.getByText(/escolhido automaticamente/)).toBeInTheDocument()
+  expect(launchBtn()).toBeEnabled()
+})
+
+test('IA4: "Ler de novo" que gera várias compras troca a linha por todas elas, anuncia e foca a primeira', async () => {
+  renderScreen(TXT)
+  await pasteText('1 ABS vermelho 1kg Outra 95\nzzzz qqq')
+  const txt = screen.getByRole('textbox', { name: 'Texto da linha 2' })
+  await userEvent.clear(txt)
+  await userEvent.type(txt, 'PETG azul 1kg x4 R$ 95 cada e 2 PLA branco R$ 79')
+  await userEvent.click(screen.getByRole('button', { name: 'Ler de novo a linha 2' }))
+  expect(within(screen.getByRole('list', { name: 'Prévia da lista' })).getAllByRole('listitem')).toHaveLength(3)
+  expect(screen.getByText('Linha 2 lida: 2 compras.')).toBeInTheDocument()
+  expect(screen.getByRole('textbox', { name: 'Quantidade da linha 2' })).toHaveValue('4')
+  expect(screen.getByRole('textbox', { name: 'Quantidade da linha 3' })).toHaveValue('2')
+  expect(screen.getByRole('textbox', { name: 'Marca da linha 2' })).toHaveFocus()
+})
+
+test('IA4: Lançar grava a quantidade e o preço conferidos; defesa: o serviço recusa linha com dúvida', async () => {
+  seedDoubt(['quantity'])
+  renderScreen(TXT)
+  await screen.findByText('Confira a quantidade: o texto deixou dúvida.')
+  await userEvent.clear(qty())
+  await userEvent.type(qty(), '3')
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Compras lançadas' })
+  expect(await counts()).toMatchObject({ spools: 3 })
+})
+
+test('IA4: "Ler de novo" na linha 2 de 3 gera duas compras e renumera 1, 2, 3, 4 (a antiga 3 vira 4) mantendo as chaves', async () => {
+  renderScreen(TXT)
+  await pasteText('1 ABS vermelho 1kg Outra 95\nzzzz qqq\n2 ABS azul 1kg Outra 95')
+  const keysBefore = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}').rows.map((r: { key: string }) => r.key)
+  const txt = screen.getByRole('textbox', { name: 'Texto da linha 2' })
+  await userEvent.clear(txt)
+  await userEvent.type(txt, 'PETG azul 1kg x4 R$ 95 cada e 2 PLA branco R$ 79')
+  await userEvent.click(screen.getByRole('button', { name: 'Ler de novo a linha 2' }))
+  const rows = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}').rows as Array<{ key: string; lineNo: number; quantity: number }>
+  expect(rows.map((r) => r.lineNo)).toEqual([1, 2, 3, 4])
+  expect(rows.map((r) => r.quantity)).toEqual([1, 4, 2, 2])
+  expect(rows[0].key).toBe(keysBefore[0])
+  expect(rows[1].key).toBe(keysBefore[1])
+  expect(rows[3].key).toBe(keysBefore[2])
+  expect(screen.getByRole('textbox', { name: 'Marca da linha 4' })).toHaveValue('Outra')
 })
 
 // ---- IA5: mesmo filamento com preços diferentes ----

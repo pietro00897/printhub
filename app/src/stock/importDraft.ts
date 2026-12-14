@@ -19,7 +19,7 @@ export function loadDraft(): ImportDraft | null {
     if (!raw) return null
     const d = JSON.parse(raw) as Partial<ImportDraft>
     if (!d || typeof d.batchId !== 'string' || !Array.isArray(d.rows)) return null
-    return { text: typeof d.text === 'string' ? d.text : '', rows: d.rows, batchId: d.batchId, headerNote: typeof d.headerNote === 'string' ? d.headerNote : '' }
+    return { text: typeof d.text === 'string' ? d.text : '', rows: d.rows.map((r) => ({ ...r, uncertain: Array.isArray(r?.uncertain) ? r.uncertain : [] })), batchId: d.batchId, headerNote: typeof d.headerNote === 'string' ? d.headerNote : '' }
   } catch {
     return null
   }

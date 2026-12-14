@@ -140,6 +140,15 @@ test('D3: linha conferir com filamento escolhido automaticamente lança sem bloq
   expect(res.spoolsCreated).toBe(2)
 })
 
+test('IA4: recusa linha com dúvida do leitor ainda aberta e nada é gravado', async () => {
+  const rows = rowsOf([line({ brand: 'Novo', type: 'ABS', colorName: 'Azul', colorHex: '#0000ff', priceCents: 9000, uncertain: ['priceCents'] })])
+  await expect(launchStockImport('b-doubt', rows, undefined, T, db)).rejects.toThrow(/dúvida/)
+  expect(await repos(db).spools.list()).toHaveLength(0)
+  expect(await repos(db).filaments.list()).toHaveLength(0)
+  const ok = rows.map((r) => ({ ...r, uncertain: [] }))
+  expect((await launchStockImport('b-doubt', ok, undefined, T, db)).spoolsCreated).toBe(1)
+})
+
 test('IA5: mesmo filamento novo com 89 e 95 grava 9500 uma vez só; hex da primeira linha', async () => {
   const l = { brand: 'Voolt', type: 'PETG', colorName: 'Preto', priceCents: 0, colorHex: '#00aa55' }
   const rows = rowsOf([line({ ...l, priceCents: 8900, lineNo: 1 }), line({ ...l, priceCents: 9500, lineNo: 3, colorHex: '#aa0055' })])
