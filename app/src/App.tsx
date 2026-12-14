@@ -8,6 +8,7 @@ import { SYNC_LABELS, useSync } from './app/syncContext'
 import { useSession } from './app/useSession'
 import { supabase } from './cloud/supabase'
 import { db } from './db/db'
+import { claimDrafts, clearAllDrafts } from './draft/drafts'
 import { ensureSeeds } from './db/seeds'
 import { PrinterDetail } from './printers/PrinterDetail'
 import { PrintersScreen } from './printers/PrintersScreen'
@@ -52,6 +53,8 @@ export default function App() {
     )
   }
 
+  claimDrafts(session.user.id) // rascunhos de outra conta neste aparelho somem
+
   return (
     <SessionContext.Provider value={session}>
       <SyncProvider remote={remote}>
@@ -70,7 +73,10 @@ export default function App() {
               <Route path="estoque/lancar" element={<StockImportScreen />} />
               <Route path="rolo/:id" element={<SpoolScreen />} />
               <Route path="filamentos" element={<Navigate to="/estoque?aba=catalogo" replace />} />
-              <Route path="config" element={<SettingsScreen onLogout={() => void supabase.auth.signOut()} changePassword={changePassword} />} />
+              <Route path="config" element={<SettingsScreen onLogout={() => {
+                clearAllDrafts()
+                void supabase.auth.signOut()
+              }} changePassword={changePassword} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>

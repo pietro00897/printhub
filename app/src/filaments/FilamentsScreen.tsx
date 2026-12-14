@@ -8,14 +8,16 @@ import { filamentLabel } from '../quote/form'
 import { PlusIcon } from '../ui/icons'
 import { EmptyState, PageHeader, Swatch, listCls, rowCls, surfaceCls } from '../ui/layout'
 import { Field, MoneyInput, NumberInput, TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
+import { DraftNotice } from '../draft/DraftNotice'
+import { useDraft } from '../draft/useDraft'
 
 const blank = (): Filament => ({
   id: newId(), brand: '', type: 'PLA', colorName: '', colorHex: '#000000',
   pricePaidCents: 0, spoolWeightG: 1000, archived: false, updatedAt: '', deleted: false,
 })
 
-function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f: Filament) => Promise<void>; onCancel: () => void }) {
-  const [f, setF] = useState(value)
+function FilamentForm({ value, isNew, onSave, onCancel }: { value: Filament; isNew: boolean; onSave: (f: Filament) => Promise<void>; onCancel: () => void }) {
+  const { value: f, setValue: setF, recovered, clear, discard } = useDraft(`filament:${isNew ? 'new' : value.id}`, () => value)
   const invalid = !f.brand.trim() || f.spoolWeightG <= 0
   return (
     <form
@@ -23,9 +25,10 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
       className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
-        void onSave(f)
+        void onSave(f).then(clear)
       }}
     >
+      <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={() => { discard(); onCancel() }} /></div>
       <TextInput label="Marca" value={f.brand} onChange={(brand) => setF({ ...f, brand })} />
       <TextInput label="Tipo" value={f.type} onChange={(type) => setF({ ...f, type })} />
       <TextInput label="Cor" value={f.colorName} onChange={(colorName) => setF({ ...f, colorName })} />
@@ -36,7 +39,7 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
       <NumberInput label="Peso do rolo (g)" value={f.spoolWeightG} onChange={(spoolWeightG) => setF({ ...f, spoolWeightG })} />
       <div className="flex flex-wrap items-center gap-2 md:col-span-2">
         <button className={buttonCls} disabled={invalid} aria-describedby={invalid ? 'filament-save-hint' : undefined}>Salvar</button>
-        <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
+        <button type="button" className={secondaryButtonCls} onClick={() => { discard(); onCancel() }}>Cancelar</button>
         {invalid && <p id="filament-save-hint" className="text-sm text-zinc-500">Informe a marca e um peso de rolo maior que zero.</p>}
       </div>
     </form>
@@ -45,12 +48,20 @@ function FilamentForm({ value, onSave, onCancel }: { value: Filament; onSave: (f
 
 export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {}) {
   const filaments = useLiveQuery(() => repo.filaments.list(), []) ?? []
-  const [editing, setEditing] = useState<Filament | null>(null)
+  // Qual formulário está aberto ('new' ou o id do filamento) também é rascunho.
+  const { value: editingId, setValue: setEditingId } = useDraft<string | null>('filament:open', () => null)
+  const [newBlank, setNewBlank] = useState<Filament | null>(() => (editingId === 'new' ? blank() : null))
+  const editing = editingId === 'new' ? newBlank : (filaments.find((x) => x.id === editingId) ?? null)
+  const openNew = () => {
+    setNewBlank(blank())
+    setEditingId('new')
+  }
+  const setEditing = (f: Filament | null) => setEditingId(f ? f.id : null)
   const [confirming, setConfirming] = useState<string | null>(null)
   const archived = filaments.filter((f) => f.archived)
   const active = filaments.filter((f) => !f.archived)
   const newButton = (
-    <button type="button" className={buttonCls} onClick={() => setEditing(blank())}>
+    <button type="button" className={buttonCls} onClick={openNew}>
       <PlusIcon />
       Novo filamento
     </button>
@@ -63,6 +74,7 @@ export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {
         <FilamentForm
           key={editing.id}
           value={editing}
+          isNew={editingId === 'new'}
           onCancel={() => setEditing(null)}
           onSave={async (f) => {
             await repo.filaments.save(f)

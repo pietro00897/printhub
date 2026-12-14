@@ -58,7 +58,9 @@ test('1 arquivo vindo de /fatiados preenche o orçamento novo uma vez só', asyn
   await screen.findByText('Vaso', { selector: 'h1, h1 *' }).catch(() => null)
   await userEvent.click(screen.getByText('ir ao novo'))
   await screen.findByRole('heading', { level: 1, name: 'Novo orçamento' })
-  expect(screen.queryByDisplayValue('2h00')).toBeNull()
+  // O formulário preenchido voltou do rascunho (UX1), mas a importação não rodou de novo: um item só.
+  expect(screen.getAllByDisplayValue('2h00')).toHaveLength(1)
+  expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 test('vários arquivos não reabrem a importação ao voltar ao orçamento novo', async () => {
