@@ -160,16 +160,18 @@ const STOP_WORDS = new Set([
   'comprei', 'compramos', 'comprou', 'peguei', 'recebi', 'chegou', 'chegaram', 'adicionar', 'adicione', 'lancar', 'lance', 'entrada',
   'de', 'da', 'do', 'das', 'dos', 'por', 'cada', 'e', 'a', 'o', 'as', 'os', 'no', 'na', 'nos', 'nas', 'em', 'com', 'pelo', 'pela',
   'carretel', 'carreteis', 'rolo', 'rolos', 'bobina', 'bobinas', 'unidade', 'unidades', 'un', 'filamento', 'filamentos',
-  'total', 'paguei', 'custou', 'custa', 'saiu', 'valor', 'preco', 'r$', 'um', 'uma',
+  'total', 'paguei', 'custou', 'custa', 'saiu', 'valor', 'preco', 'r$', 'um', 'uma', 'reais', 'real', 'rs',
 ])
 
 const WEIGHT_RE = /(?<![\d.,])(\d+(?:[.,]\d+)*)\s*(kg|gramas?|gr|g)\b/i
 const MONEY_RE = /R\$\s*(\d+(?:[.,]\d+)*)/i
 const NUMBER_RE = /(?<![\w.,])(\d+(?:[.,]\d+)*)(?![\w.,])/g
-const TOTAL_COUNT_RE = new RegExp(`(?<![\\w.,])(?:r\\$\\s*)?(\\d+(?:[.,]\\d+)*)\\s+(?:nos|nas|os|as|pelos|pelas)\\s+(${COUNT})\\b(?!\\s*(?:kg|g|gr|gramas?)\\b)`)
+const TOTAL_COUNT_RE = new RegExp(`(?<![\\w.,])(?:r\\$\\s*)?(\\d+(?:[.,]\\d+)*)\\s+(?:nos|nas|os|as|pelos|pelas|em|por)\\s+(${COUNT})\\b(?!\\s*(?:kg|g|gr|gramas?)\\b)`)
 const TOTAL_WORD_RE = /\b(?:total|ao todo|no total|paguei)\b/
 const UNIT_QTY_RE = new RegExp(`(?<![\\d.,\\w])(${COUNT})\\s+(?:${UNIT_WORDS})\\b`)
 const X_AFTER_RE = /(?<![\w.,])(\d{1,3})\s*[x×](?![a-z0-9])/
+/** "4x 89" ou "89 x 3": par número × número. */
+const X_PAIR_RE = /(?<![\w.,])(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?![\w.,])/
 const X_BEFORE_RE = /(?<![\w.,])[x×]\s*(\d{1,3})(?![\d.,a-z])/
 const LEAD_QTY_RE = new RegExp(`^\\s*(${COUNT})(?![\\d.,])(?!\\s*(?:kg|g|gr|gramas?)\\b)(?=\\s|$)`)
 const CADA_RE = /(\d+(?:[.,]\d+)*)\s*cada\b/
@@ -183,18 +185,23 @@ function take(s: string, m: RegExpExecArray): string {
   return s.slice(0, m.index) + ' ' + s.slice(m.index + m[0].length)
 }
 
-/** Divide uma linha em compras: separa em " e " só quando o trecho seguinte tem um tipo de filamento. */
+/**
+ * Divide uma linha em compras: separa em " e " ou vírgula (não a decimal de "1,5") só quando os dois
+ * trechos têm um tipo de filamento; trechos sem tipo ("Voolt, 79") ficam com a compra anterior.
+ */
 function splitPurchases(raw: string, hints?: ParsedStockHints): string[] {
-  const parts = raw.split(/\s+e\s+/i)
-  if (parts.length < 2) return [raw]
+  const parts = raw.split(/(\s+e\s+|,(?!\d)\s*)/i)
+  if (parts.length < 3) return [raw]
   const types = typeCandidates(hints).map((t) => phraseRe(fold(t)))
   const hasType = (p: string) => types.some((re) => re.test(fold(p)))
   const groups: string[] = [parts[0]]
-  for (const p of parts.slice(1)) {
+  for (let i = 1; i < parts.length; i += 2) {
+    const sep = parts[i]
+    const p = parts[i + 1] ?? ''
     if (hasType(p) && hasType(groups[groups.length - 1])) groups.push(p)
-    else groups[groups.length - 1] += ` e ${p}`
+    else groups[groups.length - 1] += sep + p
   }
-  return groups.length > 1 ? groups : [raw]
+  return groups.length > 1 ? groups.map((g) => g.trim()) : [raw]
 }
 
 function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): ParsedStockLine {
@@ -222,9 +229,33 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
   }
 
   const w = run(WEIGHT_RE)
+  let weightLeads = false
   if (w) {
     netG = weightFrom(w[1], w[2])
+    weightLeads = f().slice(0, w.index).replace(LEADING_VERB_RE, '').trim() === ''
     s = take(s, w)
+  }
+
+  // "4x 89" / "89 x 3": o inteiro até 50 é a quantidade e o outro o preço; se não der para saber, os dois em dúvida
+  const pair = run(X_PAIR_RE)
+  if (pair) {
+    const a = parseBrNumber(pair[1])
+    const b = parseBrNumber(pair[2])
+    const isQty = (n: number | null) => n !== null && Number.isInteger(n) && n >= 1 && n <= 50
+    if (a !== null && b !== null) {
+      let q: number
+      let p: number
+      if (isQty(a) && !isQty(b)) [q, p] = [a, b]
+      else if (isQty(b) && !isQty(a)) [q, p] = [b, a]
+      else {
+        ;[q, p] = [a, b]
+        uncertain.add('quantity')
+        uncertain.add('priceCents')
+      }
+      qtys.push(q)
+      if (priceN === null) priceN = p
+      s = take(s, pair)
+    }
   }
 
   const money = run(MONEY_RE)
@@ -264,13 +295,6 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
     s = s.slice(lead[0].length)
   }
   const mentionsUnits = new RegExp(`\\b(?:${UNIT_WORDS})\\b`).test(fold(raw)) && !/\b(?:un)\b/.test('')
-  let quantity = qtys[0] ?? 1
-  if (new Set(qtys).size > 1) uncertain.add('quantity')
-  else if (!qtys.length && mentionsUnits) uncertain.add('quantity')
-  if (quantity <= 0) {
-    quantity = 1
-    uncertain.add('quantity')
-  }
 
   // marca conhecida
   let brand: string | undefined
@@ -289,11 +313,26 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
     const m = phraseRe(fold(t)).exec(f())
     if (m) {
       type = t
+      // "compre 3 PETG": número logo antes do tipo, depois de palavra desconhecida = quantidade em dúvida
+      const before = qtys.length ? null : /(?:^|\s)(\d{1,2})\s*$/.exec(f().slice(0, m.index))
       s = take(s, m)
+      if (before) {
+        qtys.push(Number(before[1]))
+        uncertain.add('quantity')
+        s = s.slice(0, before.index) + ' ' + s.slice(before.index + before[0].length)
+      }
       break
     }
   }
   if (!type) return { ok: false, lineNo, raw }
+
+  let quantity = qtys[0] ?? 1
+  if (new Set(qtys).size > 1) uncertain.add('quantity')
+  else if (!qtys.length && (mentionsUnits || weightLeads)) uncertain.add('quantity')
+  if (quantity <= 0 || quantity > 50) {
+    if (quantity <= 0) quantity = 1
+    uncertain.add('quantity')
+  }
 
   // cor
   let colorName: string | undefined
@@ -312,6 +351,21 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
     if (m) {
       colorName = c.hint ? c.display : capitalize(squash(s.slice(m.index, m.index + m[0].length)))
       s = take(s, m)
+      break
+    }
+  }
+  // segunda cor ("preto e branco"): junta as duas na ordem do texto e deixa a quantidade em dúvida
+  if (colorName) {
+    for (const c of colorPhrases) {
+      const m = phraseRe(c.phrase).exec(f())
+      if (!m) continue
+      const second = c.hint ? c.display : capitalize(squash(s.slice(m.index, m.index + m[0].length)))
+      const firstAt = fold(raw).search(phraseRe(fold(squash(colorName))))
+      const secondAt = fold(raw).search(phraseRe(c.phrase))
+      colorName = secondAt >= 0 && firstAt > secondAt ? `${second} e ${colorName}` : `${colorName} e ${second}`
+      colorHex = undefined
+      s = take(s, m)
+      uncertain.add('quantity')
       break
     }
   }
@@ -337,6 +391,7 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
     if (total) {
       priceCents = Math.round(priceCents / quantity)
       uncertain.add('priceCents')
+      uncertain.add('quantity') // a divisão depende da quantidade: as duas ficam para conferir
     }
   }
 
