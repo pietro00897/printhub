@@ -32,14 +32,17 @@ beforeEach(async () => {
 
 test('sem rolos mostra o aviso e o resumo zerado', async () => {
   await renderScreen()
-  expect(await screen.findByText('Nenhum rolo cadastrado. Cole sua planilha para lançar o estoque de uma vez, ou use Novo rolo.')).toBeInTheDocument()
+  expect(await screen.findByText('Nenhum rolo cadastrado. Escreva o que comprou ou cole sua planilha para lançar tudo de uma vez, ou use Novo rolo.')).toBeInTheDocument()
   expect(screen.getByText(/0 rolos · 0,0 kg/)).toBeInTheDocument()
 })
 
-test('estoque vazio oferece Lançar lista', async () => {
+test('estoque vazio oferece Lançar por texto (principal) e Lançar lista', async () => {
   await renderScreen()
-  const empty = (await screen.findByText(/Cole sua planilha para lançar o estoque/)).parentElement as HTMLElement
+  const empty = (await screen.findByText(/Escreva o que comprou ou cole sua planilha/)).parentElement as HTMLElement
+  expect(within(empty).getByRole('link', { name: 'Lançar por texto' })).toHaveAttribute('href', '/estoque/lancar?modo=texto')
   expect(within(empty).getByRole('link', { name: 'Lançar lista' })).toHaveAttribute('href', '/estoque/lancar')
+  expect(within(empty).getByRole('link', { name: 'Lançar por texto' }).className).toContain('bg-orange-300')
+  expect(within(empty).getByRole('link', { name: 'Lançar lista' }).className).not.toContain('bg-orange-300')
 })
 
 test('com rolos, Lançar lista aparece ao lado de Novo rolo', async () => {
@@ -47,7 +50,11 @@ test('com rolos, Lançar lista aparece ao lado de Novo rolo', async () => {
   await renderScreen()
   await screen.findByRole('region', { name: 'Casa A' })
   expect(screen.getByRole('link', { name: 'Lançar lista' })).toHaveAttribute('href', '/estoque/lancar')
+  expect(screen.getByRole('link', { name: 'Lançar por texto' })).toHaveAttribute('href', '/estoque/lancar?modo=texto')
   expect(screen.getByRole('button', { name: 'Novo rolo' })).toBeInTheDocument()
+  // ordem do DOM = ordem visual: Lançar por texto, Lançar lista, Novo rolo
+  const order = [screen.getByRole('link', { name: 'Lançar por texto' }), screen.getByRole('link', { name: 'Lançar lista' }), screen.getByRole('button', { name: 'Novo rolo' })]
+  for (let i = 0; i < 2; i++) expect(order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
 test('agrupa por local com resumo e restante formatado', async () => {

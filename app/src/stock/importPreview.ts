@@ -1,7 +1,7 @@
 import type { Filament } from '../domain/types'
 import { formatBRL } from '../domain/money'
 import { findFilamentMatch, normalizeBrand, normalizeText, normalizeType } from '../filaments/match'
-import { parseStockList, type ParsedStockHints } from './importList'
+import { parseStockList, type ParsedStockHints, type UncertainField } from './importList'
 
 // Modelo da prévia do "Lançar lista". Independe do leitor: qualquer fonte (lista, IA) produz StockImportLine.
 
@@ -16,6 +16,8 @@ export interface StockImportLine {
   quantity?: number
   netG?: number
   priceCents?: number
+  /** Campos que o leitor não teve certeza; a linha não pode sair pronta com palpite. */
+  uncertain?: UncertainField[]
   locationId?: string
   /** Sugestão de filamento existente (ex.: vinda da IA). */
   filamentId?: string
@@ -47,6 +49,8 @@ export interface PreviewRow {
   netG: number
   priceCents: number | null
   locationId: string
+  /** Campos em que o leitor ficou em dúvida e a pessoa ainda não conferiu (some ao editar o campo ou em "Está certo"). */
+  uncertain: UncertainField[]
   /** Filamento da linha "conferir" escolhido automaticamente (o mais parecido); some quando a pessoa mexe no select. */
   autoPicked: boolean
 }
@@ -82,7 +86,7 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
   const row: PreviewRow = {
     key, lineNo: line.lineNo, raw: line.raw, source: ctx.source ?? 'lista', status: 'nao-entendi', filamentId: null, choice: null, candidates: [],
     newFilament: { brand: '', type: '', colorName: '', colorHex: DEFAULT_HEX, colorEstimated: false },
-    quantity: 1, netG: DEFAULT_NET_G, priceCents: null, locationId: line.locationId ?? ctx.defaultLocationId, autoPicked: false,
+    quantity: 1, netG: DEFAULT_NET_G, priceCents: null, locationId: line.locationId ?? ctx.defaultLocationId, autoPicked: false, uncertain: [],
   }
   if (!line.ok) return row
 
@@ -91,6 +95,7 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
     colorEstimated: line.colorHex ? !!line.colorEstimated : true,
   }
   row.quantity = line.quantity ?? 1
+  row.uncertain = sortDoubts(line.uncertain ?? [])
   row.priceCents = line.priceCents ?? null
 
   const suggested = line.filamentId ? ctx.filaments.find((f) => f.id === line.filamentId && isActive(f)) : undefined
@@ -127,9 +132,45 @@ export function buildPreviewRows(lines: StockImportLine[], ctx: PreviewContext, 
   return lines.map((l, i) => buildRow(l, ctx, `row-${startKey + i}`))
 }
 
+/** Junta as linhas novas ao fim da prévia, numerando-as em sequência (1, 2, 3…): o número é a posição na prévia, não a linha do texto. */
 export function appendRows(rows: PreviewRow[], newRows: PreviewRow[]): PreviewRow[] {
-  return [...rows, ...newRows]
+  const offset = rows.reduce((m, r) => Math.max(m, r.lineNo), 0)
+  return [...rows, ...newRows.map((r, i) => ({ ...r, lineNo: offset + i + 1 }))]
 }
+
+/** Renumera todas as linhas pela posição (1..n). Só o número muda; as chaves (rascunho, ids do lote) ficam como estão. */
+export const renumberRows = (rows: PreviewRow[]): PreviewRow[] => rows.map((r, i) => (r.lineNo === i + 1 ? r : { ...r, lineNo: i + 1 }))
+
+// ---------- dúvida do leitor (IA4) ----------
+
+/** D5 (decisão do Pedro, pode virar B): com `true`, linha com dúvida aberta bloqueia o "Lançar". Único ponto de troca. */
+export const DOUBT_BLOCKS_LAUNCH = true
+
+const DOUBT_ORDER: UncertainField[] = ['quantity', 'netG', 'priceCents']
+const sortDoubts = (xs: UncertainField[]) => DOUBT_ORDER.filter((f) => xs.includes(f))
+
+export const hasOpenDoubt = (r: PreviewRow): boolean => r.status !== 'nao-entendi' && (r.uncertain?.length ?? 0) > 0
+/** A dúvida aberta impede o lançamento desta linha? */
+export const doubtBlocksLaunch = (r: PreviewRow): boolean => DOUBT_BLOCKS_LAUNCH && hasOpenDoubt(r)
+export const isDoubtful = (r: PreviewRow, field: UncertainField): boolean => hasOpenDoubt(r) && r.uncertain.includes(field)
+
+/** Tira só um campo da dúvida (a pessoa editou o valor). */
+export function clearDoubt(row: PreviewRow, field: UncertainField): PreviewRow {
+  return row.uncertain.includes(field) ? { ...row, uncertain: row.uncertain.filter((f) => f !== field) } : row
+}
+/** "Está certo": tira todas as dúvidas da linha. */
+export const confirmDoubts = (row: PreviewRow): PreviewRow => ({ ...row, uncertain: [] })
+
+const DOUBT_NAME: Record<UncertainField, string> = { quantity: 'quantidade', netG: 'peso', priceCents: 'preço' }
+
+function joinPt(xs: string[]): string {
+  return xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`
+}
+/** "quantidade e preço" (ordem fixa: quantidade, peso, preço). */
+export const doubtNames = (fields: UncertainField[]): string => joinPt(sortDoubts(fields).map((f) => DOUBT_NAME[f]))
+/** Nota da linha: "Confira a quantidade e o preço: o texto deixou dúvida." */
+export const doubtNote = (fields: UncertainField[]): string =>
+  `Confira ${joinPt(sortDoubts(fields).map((f) => `${f === 'quantity' ? 'a' : 'o'} ${DOUBT_NAME[f]}`))}: o texto deixou dúvida.`
 
 export function rowErrors(row: PreviewRow): string[] {
   if (row.status === 'nao-entendi') return ['Linha não entendida.']
@@ -235,8 +276,6 @@ export function priceChange(row: PreviewRow, filaments: Filament[], index?: Pric
   return { fromCents: f.pricePaidCents, toCents: to }
 }
 
-const joinPt = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`)
-
 /** "1 e 3", "2, 4 e 5", "1, 3, 7 e mais 3". */
 export function lineList(nos: number[]): string {
   if (nos.length <= 4) return joinPt(nos.map(String))
@@ -305,13 +344,14 @@ export function needsAttention(r: PreviewRow, conflictKeys?: ReadonlySet<string>
   if (r.status === 'nao-entendi') return true
   if (conflictKeys?.has(r.key)) return true
   if (rowErrors(r).length > 0) return true
+  if (hasOpenDoubt(r)) return true
   return r.status === 'conferir' && (r.choice === null || r.autoPicked)
 }
 
 export interface PreviewSummary {
   /** Linhas sem nenhum erro. */
   ready: number
-  /** Linhas ainda sem filamento escolhido (conferir pendente). */
+  /** Linhas ainda sem filamento escolhido ou com dúvida do leitor aberta (uma linha conta uma vez). */
   conferir: number
   naoEntendi: number
   /** Carretéis das linhas prontas. */
@@ -327,7 +367,7 @@ export function previewSummary(rows: PreviewRow[]): PreviewSummary {
   for (const r of rows) {
     if (r.autoPicked && r.status === 'conferir') s.autoPicked++
     if (r.status === 'nao-entendi') s.naoEntendi++
-    else if (r.choice === null) s.conferir++
+    else if (r.choice === null || doubtBlocksLaunch(r)) s.conferir++
     else if (rowErrors(r).length) s.withErrors++
     else {
       s.ready++
@@ -337,14 +377,19 @@ export function previewSummary(rows: PreviewRow[]): PreviewSummary {
   return s
 }
 
-/** "Ler de novo" de uma linha não entendida: mantém chave, número da linha e local. */
-export function reparseRow(row: PreviewRow, text: string, ctx: PreviewContext): PreviewRow {
+/**
+ * "Ler de novo" de uma linha: devolve TODAS as compras lidas do texto. A primeira mantém chave, número e local;
+ * as demais ganham chaves `row-{extraStartKey+i}` e números a partir de `extraLineNo`.
+ */
+export function reparseRow(row: PreviewRow, text: string, ctx: PreviewContext, extraStartKey = 0, extraLineNo = row.lineNo + 1): PreviewRow[] {
   const parsed = parseStockList(text, hintsFromFilaments(ctx.filaments))
-  const first = parsed.lines[0]
-  const line: StockImportLine = first
-    ? { ...first, raw: text.trim(), lineNo: row.lineNo, locationId: row.locationId }
-    : { raw: text.trim(), lineNo: row.lineNo, ok: false }
-  return buildRow(line, { ...ctx, defaultLocationId: row.locationId }, row.key)
+  const lines: StockImportLine[] = parsed.lines.length ? parsed.lines : [{ raw: text.trim(), lineNo: row.lineNo, ok: false }]
+  const rctx = { ...ctx, defaultLocationId: row.locationId }
+  return lines.map((l, i) =>
+    i === 0
+      ? buildRow({ ...l, raw: lines.length === 1 ? text.trim() : l.raw, lineNo: row.lineNo, locationId: row.locationId }, rctx, row.key)
+      : buildRow({ ...l, lineNo: extraLineNo + i - 1, locationId: row.locationId }, rctx, `row-${extraStartKey + i - 1}`),
+  )
 }
 
 export const NEW_FILAMENT = '__new'

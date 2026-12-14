@@ -5,11 +5,15 @@ import { filamentLabel } from '../quote/form'
 import { inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, CloseIcon } from '../ui/icons'
 import { Chip, Swatch } from '../ui/layout'
-import { captionCls, previewTableCols, QuantityInput, removeCls } from '../ui/rowParts'
+import { captionCls, DOUBT_FIELD_CLS, previewTableCols, QuantityInput, removeCls } from '../ui/rowParts'
 import type { Tone } from '../ui/tones'
 import { formatG } from './format'
 import { parseBrNumber } from './importList'
-import { groupNote, NEW_FILAMENT, pickFilament, priceChange, reparseRow, rowErrors, shortcutLabel, type PreviewContext, type PreviewRow, type PreviewStatus, type PriceGroup, type PriceIndex } from './importPreview'
+import type { UncertainField } from './importList'
+import {
+  clearDoubt, confirmDoubts, doubtNames, doubtNote, groupNote, hasOpenDoubt, isDoubtful, NEW_FILAMENT, pickFilament, priceChange, rowErrors, shortcutLabel,
+  type PreviewRow, type PreviewStatus, type PriceGroup, type PriceIndex,
+} from './importPreview'
 
 const STATUS_LABEL: Record<PreviewStatus, string> = { existe: 'existe', novo: 'novo', conferir: 'conferir', 'nao-entendi': 'não entendi' }
 const STATUS_TONE: Record<PreviewStatus, Tone> = { existe: 'ok', novo: 'neutral', conferir: 'warn', 'nao-entendi': 'bad' }
@@ -17,16 +21,19 @@ const STATUS_TONE: Record<PreviewStatus, Tone> = { existe: 'ok', novo: 'neutral'
 const centsToText = (cents: number) => (cents / 100).toFixed(2).replace('.', ',')
 const smallCaption = 'mb-1 block text-[13px] text-zinc-500 @4xl:hidden'
 const fieldCls = `${inputCls} aria-invalid:border-danger`
+const doubtCaptionCls = 'mb-1 flex items-center gap-1 text-[13px] text-amber-900 dark:text-amber-200 @4xl:hidden'
+const ids = (...xs: Array<string | undefined>) => xs.filter(Boolean).join(' ') || undefined
 const MSG_PICK = 'Escolha o filamento.'
 const MSG_QTY = 'Use de 1 a 50.'
 const MSG_NEW = 'Informe marca, tipo e cor.'
 
 /** Campo numérico em texto: deixa digitar "89," sem apagar e reescreve só quando o valor muda por fora. */
-function DecimalField<T extends number | null>({ label, value, placeholder, invalid, describedBy, parse, format, onChange }: {
+function DecimalField<T extends number | null>({ label, value, placeholder, invalid, uncertain, describedBy, parse, format, onChange }: {
   label: string
   value: T
   placeholder?: string
   invalid?: boolean
+  uncertain?: boolean
   describedBy?: string
   parse: (text: string) => T
   format: (v: T) => string
@@ -43,8 +50,9 @@ function DecimalField<T extends number | null>({ label, value, placeholder, inva
       aria-label={label}
       aria-invalid={invalid || undefined}
       aria-describedby={describedBy}
+      data-uncertain={(uncertain && !invalid) || undefined}
       inputMode="decimal"
-      className={`${fieldCls} num`}
+      className={`${fieldCls} num ${DOUBT_FIELD_CLS}`}
       value={text}
       placeholder={placeholder}
       onChange={(e) => {
@@ -84,7 +92,6 @@ export interface PreviewRowProps {
   row: PreviewRow
   filaments: Filament[]
   places: Location[]
-  ctx: PreviewContext
   /** Grupos de preço do lote (a mesma função que o serviço usa ao lançar). */
   index: PriceIndex
   /** Linha "existe" sem pendência no celular: resumo de uma linha com [Editar]. */
@@ -92,11 +99,15 @@ export interface PreviewRowProps {
   onChange: (row: PreviewRow) => void
   onRemove: () => void
   onOpen: () => void
+  /** A linha ficou sem dúvida aberta (editando o último campo ou em "Está certo"). */
+  onDoubtsCleared?: (lineNo: number) => void
+  /** "Ler de novo" de uma linha não entendida: a tela troca a linha pelas compras lidas. */
+  onReparse: (row: PreviewRow) => void
   onApplyPrice: (group: PriceGroup, row: PreviewRow) => void
 }
 
 /** Uma linha da prévia. Uma só marcação para as três faixas (cartão, cartão em linha e tabela), pela largura do contêiner. */
-export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, onChange, onRemove, onOpen, onApplyPrice }: PreviewRowProps) {
+export function ImportPreviewRow({ row, filaments, places, index, compact, onChange, onRemove, onOpen, onDoubtsCleared, onReparse, onApplyPrice }: PreviewRowProps) {
   const n = row.lineNo
   const liRef = useRef<HTMLLIElement>(null)
   const wantFocus = useRef(false)
@@ -105,6 +116,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, 
     wantFocus.current = false
     liRef.current?.querySelector<HTMLElement>('input, select')?.focus()
   }, [compact])
+  const focusTitle = useRef(false)
   const titleId = `${row.key}-title`
   const errId = `${row.key}-err`
   const noteId = `${row.key}-note`
@@ -116,7 +128,31 @@ export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, 
   const group = index.byRow.get(row.key)
   const conflict = group?.conflict ? group : null
   const has = (msg: string) => errors.includes(msg)
+  const doubtId = `${row.key}-doubt`
+  const doubts = hasOpenDoubt(row)
+  const doubt = (f: UncertainField) => isDoubtful(row, f)
   const set = (patch: Partial<PreviewRow>) => onChange({ ...row, ...patch })
+  /** Editar um campo duvidoso tira só a dúvida dele; a linha continua aberta mesmo que fique sem dúvida. */
+  const edit = (field: UncertainField, patch: Partial<PreviewRow>) => {
+    const changed = (Object.keys(patch) as Array<keyof PreviewRow>).some((k) => patch[k] !== row[k])
+    const next = changed ? clearDoubt({ ...row, ...patch }, field) : { ...row, ...patch }
+    if (doubts && next.uncertain.length < row.uncertain.length) {
+      onOpen()
+      if (next.uncertain.length === 0) onDoubtsCleared?.(row.lineNo)
+    }
+    onChange(next)
+  }
+  const confirm = () => {
+    onOpen()
+    focusTitle.current = true
+    onChange(confirmDoubts(row))
+    onDoubtsCleared?.(row.lineNo)
+  }
+  useEffect(() => {
+    if (!focusTitle.current || compact) return
+    focusTitle.current = false
+    document.getElementById(titleId)?.focus()
+  })
   const setNew = (patch: Partial<PreviewRow['newFilament']>) => onChange({ ...row, newFilament: { ...row.newFilament, ...patch } })
   const label = row.choice === 'existing' && filament ? filamentLabel(filament) : row.choice === 'new' ? 'Filamento novo' : 'Sem filamento escolhido'
 
@@ -136,7 +172,7 @@ export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, 
         <input aria-label={`Texto da linha ${n}`} aria-describedby={`${row.key}-help`} className={fieldCls} value={row.raw} onChange={(e) => set({ raw: e.target.value })} />
         <p id={`${row.key}-help`} className="m-0 mt-1 text-[12.5px] text-zinc-500">Corrija o texto e leia de novo, ou descarte.</p>
         <div className="mt-2 flex flex-wrap gap-2">
-          <button type="button" className={secondaryButtonCls} aria-label={`Ler de novo a linha ${n}`} onClick={() => onChange(reparseRow(row, row.raw, { ...ctx, preselectConferir: true }))}>Ler de novo</button>
+          <button type="button" className={secondaryButtonCls} aria-label={`Ler de novo a linha ${n}`} onClick={() => onReparse(row)}>Ler de novo</button>
           <button type="button" data-remove className={secondaryButtonCls} aria-label={`Descartar a linha ${n}`} onClick={onRemove}>Descartar</button>
         </div>
       </li>
@@ -176,10 +212,10 @@ export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, 
   const errIds = errors.length ? errId : undefined
   return (
     <li ref={liRef} data-row-key={row.key} aria-labelledby={titleId} className={`grid grid-cols-[4.5rem_minmax(0,1fr)_minmax(0,1fr)] items-start gap-x-3 gap-y-2 px-4 py-3 @2xl:grid-cols-[4.5rem_6rem_7rem_minmax(0,1fr)_2.75rem] ${previewTableCols}`}>
-      <p id={titleId} className="col-span-2 row-start-1 m-0 flex min-w-0 items-center gap-2 @2xl:col-span-4 @4xl:col-span-1 @4xl:min-h-[42px]">
-        <span className="sr-only">Linha {n}, {STATUS_LABEL[row.status]}, {label}</span>
+      <p id={titleId} tabIndex={-1} className="col-span-2 row-start-1 m-0 flex min-w-0 items-center gap-2 outline-none @2xl:col-span-4 @4xl:col-span-1 @4xl:min-h-[42px]">
+        <span className="sr-only">Linha {n}, {doubts ? `conferir ${doubtNames(row.uncertain)}` : STATUS_LABEL[row.status]}, {label}</span>
         <span aria-hidden className="contents">
-          <Chip tone={STATUS_TONE[row.status]}>{STATUS_LABEL[row.status]}</Chip>
+          <Chip tone={doubts ? 'warn' : STATUS_TONE[row.status]}>{doubts ? 'conferir' : STATUS_LABEL[row.status]}</Chip>
           <span className="text-[13px] text-zinc-500 @4xl:hidden">Linha {n}</span>
         </span>
       </p>
@@ -219,32 +255,34 @@ export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, 
       </div>
 
       <div className="min-w-0 @2xl:col-start-1 @2xl:row-start-2 @4xl:col-start-3 @4xl:row-start-1">
-        <span className={captionCls}>Qtd.</span>
-        <QuantityInput label={`Quantidade da linha ${n}`} value={row.quantity} disabled={false} invalid={has(MSG_QTY)} describedBy={errIds} onChange={(q) => set({ quantity: q })} />
+        <span className={doubt('quantity') ? doubtCaptionCls : captionCls}>{doubt('quantity') && <AlertIcon size={14} stroke={2} />}Qtd.</span>
+        <QuantityInput label={`Quantidade da linha ${n}`} value={row.quantity} disabled={false} invalid={has(MSG_QTY)} uncertain={doubt('quantity')} describedBy={ids(errIds, doubt('quantity') ? doubtId : undefined)} onChange={(q) => edit('quantity', { quantity: q })} />
       </div>
       <div className="min-w-0 @2xl:col-start-2 @2xl:row-start-2 @4xl:col-start-4 @4xl:row-start-1">
-        <span className={captionCls}>Peso (g)</span>
+        <span className={doubt('netG') ? doubtCaptionCls : captionCls}>{doubt('netG') && <AlertIcon size={14} stroke={2} />}Peso (g)</span>
         <DecimalField
           label={`Peso líquido da linha ${n}`}
           value={row.netG}
           invalid={has('Informe o peso em gramas.')}
-          describedBy={errIds}
+          uncertain={doubt('netG')}
+          describedBy={ids(errIds, doubt('netG') ? doubtId : undefined)}
           parse={(t) => parseBrNumber(t) ?? 0}
           format={(v) => (v ? String(v).replace('.', ',') : '')}
-          onChange={(v) => set({ netG: v })}
+          onChange={(v) => edit('netG', { netG: v })}
         />
       </div>
       <div className="min-w-0 @2xl:col-start-3 @2xl:row-start-2 @4xl:col-start-5 @4xl:row-start-1">
-        <span className={captionCls}>Preço (R$)</span>
+        <span className={doubt('priceCents') ? doubtCaptionCls : captionCls}>{doubt('priceCents') && <AlertIcon size={14} stroke={2} />}Preço (R$)</span>
         <DecimalField<number | null>
           label={`Preço pago da linha ${n}`}
           value={row.priceCents}
           invalid={has('Informe o preço.')}
-          describedBy={[errIds, conflict ? groupId : undefined, change ? noteId : undefined, filament && row.priceCents === null ? priceHelpId : undefined].filter(Boolean).join(' ') || undefined}
+          uncertain={doubt('priceCents')}
+          describedBy={ids(errIds, doubt('priceCents') ? doubtId : undefined, conflict ? groupId : undefined, change ? noteId : undefined, filament && row.priceCents === null ? priceHelpId : undefined)}
           placeholder={filament ? centsToText(filament.pricePaidCents) : undefined}
           parse={parseBRL}
           format={(v) => (v === null ? '' : centsToText(v))}
-          onChange={(v) => set({ priceCents: v })}
+          onChange={(v) => edit('priceCents', { priceCents: v })}
         />
       </div>
       <div className="col-span-3 min-w-0 @2xl:col-span-1 @2xl:col-start-4 @2xl:row-start-2 @4xl:col-start-6 @4xl:row-start-1">
@@ -257,6 +295,15 @@ export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, 
       {removeBtn('col-start-3 row-start-1 justify-self-end @2xl:col-start-5 @4xl:col-start-7')}
 
       <div className="col-span-3 min-w-0 space-y-1 @2xl:col-span-5 @4xl:col-start-2">
+        {doubts && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <p id={doubtId} className="m-0 flex min-w-0 flex-1 basis-48 items-start gap-1.5 text-[12.5px] text-amber-900 dark:text-amber-200">
+              <AlertIcon size={16} stroke={2} />
+              <span>{doubtNote(row.uncertain)}</span>
+            </p>
+            <button type="button" className={secondaryButtonCls} aria-label={`Está certo, linha ${n}`} aria-describedby={doubtId} onClick={confirm}>Está certo</button>
+          </div>
+        )}
         {filament && row.priceCents === null && <p id={priceHelpId} className="m-0 text-[12.5px] text-zinc-500">Mantém {formatBRL(filament.pricePaidCents)}.</p>}
         {conflict && (
           <>
@@ -281,7 +328,11 @@ export function ImportPreviewRow({ row, filaments, places, ctx, index, compact, 
           </p>
         )}
         {errors.length > 0 && <p id={errId} className="m-0 text-[12.5px] text-danger">{errors.join(' ')}</p>}
-        <p className="m-0 truncate text-[12.5px] text-zinc-500" title={row.raw}>Linha {n} · {row.raw}</p>
+        {doubts ? (
+          <p className="m-0 text-[12.5px] text-zinc-500 [overflow-wrap:anywhere]">Linha {n} · “{row.raw}”</p>
+        ) : (
+          <p className="m-0 truncate text-[12.5px] text-zinc-500" title={row.raw}>Linha {n} · {row.raw}</p>
+        )}
       </div>
     </li>
   )
