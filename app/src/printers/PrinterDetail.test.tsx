@@ -78,3 +78,11 @@ test('sem alerta aberto: nada de banner e selo desligado', async () => {
   expect(await screen.findByText('IA: desligada')).toBeInTheDocument()
   expect(screen.queryByText('Possível falha na impressão')).not.toBeInTheDocument()
 })
+
+test('FT8: seção de rolos carregados vem antes da câmera', async () => {
+  renderAt('p1')
+  const section = await screen.findByRole('region', { name: 'Rolos carregados' })
+  const camera = await screen.findByText('camera http://cam/stream')
+  expect(section.compareDocumentPosition(camera) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(await screen.findByRole('button', { name: 'Marcar rolo no bico' })).toBeInTheDocument()
+})
