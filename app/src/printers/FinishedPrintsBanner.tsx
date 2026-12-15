@@ -12,8 +12,11 @@ import { consumeSpool, partDeductions } from '../stock/stockService'
 import { useStock } from '../stock/useStock'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { Chip } from '../ui/layout'
+import { fillNote, findSlicedMatch, guessFilaments, resolveFills, type FillSource } from './loadedSpool'
+import { useLoads } from './loads'
+import { listSlicedFiles, type SlicedFile } from '../sliced/slicedClient'
 import { chipLabel, consumeNote, estimateNote, isPartial, noticeText, prefillFilaments, subtitleText } from './deductionText'
-import { markDeducted } from './printersClient'
+import { markDeducted, printerCapabilities } from './printersClient'
 import { notifyPendingChanged, usePendingDeductions } from './usePendingDeductions'
 
 const parseGrams = (text: string): number => {
@@ -29,6 +32,10 @@ interface Row {
   estimateG: number | null
   /** undefined = vale a sugestão; null = "Não descontar" */
   spoolId?: string | null
+  /** de onde veio o filamento preenchido (nunca só por cor: vira nota de texto) */
+  source?: FillSource | null
+  /** o usuário mexeu: o preenchimento automático não sobrescreve mais */
+  touched?: boolean
 }
 
 interface RowErrors {
@@ -41,12 +48,13 @@ const errorCls = 'mt-1 text-[12.5px] text-danger'
 
 /** Baixa sem DeductDialog: o usuário diz o filamento de cada ferramenta; as gramas vêm do histórico (ou à mão). */
 function HistoryDeductForm({
-  entry, partName, partFilamentIds, locationId, onDone, onBack,
+  entry, partName, partFilamentIds, locationId, ifs, onDone, onBack,
 }: {
   entry: PrintHistory
   partName: string | null
   partFilamentIds: string[]
   locationId: string | null
+  ifs: boolean
   onDone: () => void
   onBack: () => void
 }) {
@@ -58,8 +66,13 @@ function HistoryDeductForm({
         ? entry.grams.map((g) => ({ tool: g.tool, gramsText: String(Math.round(g.grams * 10) / 10), filamentId: '', estimateG: g.grams }))
         : [{ tool: 0, gramsText: '', filamentId: '', estimateG: null }]
     const prefill = partial && partName ? prefillFilaments(partFilamentIds, base.length) : []
-    return base.map((r, i) => ({ ...r, filamentId: prefill[i] ?? '' }))
+    return base.map((r, i) => ({ ...r, filamentId: prefill[i] ?? '', source: prefill[i] ? ('part' as const) : null }))
   })
+  const loads = useLoads()
+  const [guessFiles, setGuessFiles] = useState<SlicedFile[] | null>(null)
+  const guessAsked = useRef(false)
+  const mounted = useRef(true)
+  const partIds = useRef(partFilamentIds)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [errs, setErrs] = useState<RowErrors[]>([])
@@ -80,20 +93,64 @@ function HistoryDeductForm({
     [rows, stock, usableLocation],
   )
 
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  // Preenchimento por ferramenta: rolo carregado > peça do orçamento > palpite do fatiado. Só mexe no que o usuário não tocou.
+  useEffect(() => {
+    if (!stock || !loads) return
+    setRows((prev) => {
+      const tools = prev.map((r) => r.tool)
+      const part = partial && partName ? prefillFilaments(partIds.current, prev.length) : prev.map(() => '')
+      const guess = guessFilaments(findSlicedMatch(guessFiles ?? [], entry.fileName), tools, stock.filaments)
+      const fills = resolveFills({ printerId: entry.printerId, tools, loads, views: stock.views, partFilamentIds: part, guessFilamentIds: guess })
+      let changed = false
+      const next = prev.map((r, i) => {
+        if (r.touched) return r
+        const f = fills[i]
+        const spoolId = f.source === 'loaded' ? f.spoolId : undefined
+        if (r.filamentId === f.filamentId && (r.source ?? null) === f.source && r.spoolId === spoolId) return r
+        changed = true
+        return { ...r, filamentId: f.filamentId, source: f.source, spoolId }
+      })
+      return changed ? next : prev
+    })
+  }, [stock, loads, guessFiles, partial, partName, entry.fileName, entry.printerId])
+
+  // Palpite pelo fatiado da nuvem: busca única, só quando o formulário abre e ainda falta filamento. Falha = ignora.
+  useEffect(() => {
+    if (!stock || !loads || guessAsked.current || rows.every((r) => r.filamentId)) return
+    guessAsked.current = true
+    Promise.resolve()
+      .then(() => listSlicedFiles())
+      .then((files) => { if (mounted.current) setGuessFiles(files) })
+      .catch(() => {})
+  }, [stock, loads, rows])
+
   // ao abrir: primeiro campo vazio (ou Gramas, se tudo veio preenchido)
   useEffect(() => {
-    if (!stock || focused.current) return
+    if (!stock || !loads || focused.current) return
     focused.current = true
     const empty = rows.findIndex((r) => !r.filamentId)
     if (empty >= 0) filamentRefs.current[empty]?.focus()
     else gramsRefs.current[0]?.focus()
-  }, [stock, rows])
+  }, [stock, loads, rows])
 
   if (!stock) return <p role="status" className="text-sm text-zinc-500">Carregando estoque…</p>
 
   const chosen = (i: number) => (rows[i].spoolId !== undefined ? rows[i].spoolId : suggested[i])
   const patchRow = (i: number, p: Partial<Row>) => {
-    setRows(rows.map((r, j) => (j === i ? { ...r, ...p } : r)))
+    setRows(
+      rows.map((r, j) => {
+        if (j !== i) return r
+        const touch: Partial<Row> = {}
+        if (p.filamentId !== undefined) Object.assign(touch, { source: null, touched: true })
+        else if (p.spoolId !== undefined) Object.assign(touch, { touched: true, ...(r.source === 'loaded' ? { source: null } : {}) })
+        return { ...r, ...p, ...touch }
+      }),
+    )
     setErrs((e) => e.map((x, j) => (j === i ? { ...x, ...(p.filamentId !== undefined ? { filament: false } : {}), ...(p.gramsText !== undefined ? { grams: false } : {}) } : x)))
   }
   const locationName = (id: string) => stock.locations.find((l) => l.id === id)?.name ?? ''
@@ -145,6 +202,7 @@ function HistoryDeductForm({
         const noteId = `${baseId}-note-${i}`
         const gramsErrId = `${baseId}-gerr-${i}`
         const filErrId = `${baseId}-ferr-${i}`
+        const note = fillNote(r.source ?? null, r.tool, ifs)
         const describedBy = [partial ? noteId : '', e.grams ? gramsErrId : ''].filter(Boolean).join(' ') || undefined
         return (
           <fieldset key={i} className="min-w-0 space-y-2 md:grid md:grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)] md:gap-3 md:space-y-0">
@@ -156,13 +214,14 @@ function HistoryDeductForm({
                 className={inputCls}
                 aria-label={`Filamento${n}`}
                 aria-invalid={e.filament || undefined}
-                aria-describedby={e.filament ? filErrId : undefined}
+                aria-describedby={[e.filament ? filErrId : '', note ? `${baseId}-src-${i}` : ''].filter(Boolean).join(' ') || undefined}
                 value={r.filamentId}
                 onChange={(ev) => patchRow(i, { filamentId: ev.target.value, spoolId: undefined })}
               >
                 <option value="">Escolher…</option>
                 {stock.filaments.map((f) => <option key={f.id} value={f.id}>{filamentLabel(f)}</option>)}
               </select>
+              {note && <p id={`${baseId}-src-${i}`} className={mutedCls}>{note}</p>}
               {e.filament && <p id={filErrId} className={errorCls}>Escolha o filamento.</p>}
             </label>
             <label className="block min-w-0 space-y-1">
@@ -319,10 +378,12 @@ export function FinishedPrintsBanner() {
             )}
             {useForm && (
               <HistoryDeductForm
+                key={h.id}
                 entry={h}
                 partName={open.part?.name ?? null}
                 partFilamentIds={(open.part?.materials ?? []).map((m) => m.filamentId)}
                 locationId={locationOf(h.printerId)}
+                ifs={printerCapabilities(agents, h.printerId).includes('ifs')}
                 onDone={() => void finish(h.id, true)}
                 onBack={() => { setOpen(null); focusAfter.current = { kind: 'card', id: h.id } }}
               />

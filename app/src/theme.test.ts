@@ -12,6 +12,8 @@ const EXCECOES: Record<string, string> = {
   'filaments/FilamentsScreen.tsx': 'colorHex do filamento escolhido pelo usuário',
   'stock/SpoolScreen.tsx': 'fallback da cor do filamento (dado)',
   'stock/SpoolsTab.tsx': 'fallback da cor do filamento (dado)',
+  'printers/LoadedSpools.tsx': 'fallback da cor do filamento (dado)',
+  'printers/loadView.ts': 'fallback da cor do filamento (dado)',
   'stock/importList.ts': 'dicionário nome de cor → colorHex do filamento (dado)',
   'stock/importPreview.ts': 'colorHex padrão do filamento novo (dado)',
 }
