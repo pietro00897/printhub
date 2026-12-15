@@ -338,6 +338,13 @@ export interface Spool extends Syncable {
   createdAt: string
 }
 
+/** Rolo carregado numa impressora: um registro por slot (id `load:<printerId>:<tool>`). */
+export interface PrinterLoad extends Syncable {
+  printerId: string
+  tool: number
+  spoolId: string
+}
+
 export type SpoolEventKind = 'create' | 'weigh' | 'consume' | 'move' | 'adjust'
 
 export interface SpoolEvent extends Syncable {

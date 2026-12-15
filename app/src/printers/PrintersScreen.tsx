@@ -5,11 +5,15 @@ import { isOnline } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
 import type { Agent, PrinterProfile, PrinterState, PrinterStatus } from '../domain/types'
-import { agentPrinter, snapshotUrl } from './printersClient'
+import { cardLoad, type CardLoad } from './loadView'
+import { useLoads } from './loads'
+import { useStock } from '../stock/useStock'
+import { formatG } from '../stock/format'
+import { agentPrinter, printerCapabilities, snapshotUrl } from './printersClient'
 import { FinishedPrintsBanner } from './FinishedPrintsBanner'
 import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
-import { Chip, EmptyState, PageHeader, errorCls, surfaceCls } from '../ui/layout'
+import { Chip, EmptyState, PageHeader, Swatch, errorCls, surfaceCls } from '../ui/layout'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { useAiAlerts } from './useAiAlerts'
 import { usePrinterStatus } from './usePrinterStatus'
@@ -47,7 +51,30 @@ function Snapshot({ status }: { status: PrinterStatus }) {
   return <img src={src} alt="Última foto da impressora" className="aspect-video w-full rounded-lg bg-zinc-100 object-cover dark:bg-zinc-800" />
 }
 
-function PrinterCard({ printer, status, agents, now, locationName, alert }: { printer: PrinterProfile; status: PrinterStatus | undefined; agents: Agent[]; now: number; locationName: string | null; alert: boolean }) {
+function LoadLine({ load }: { load: CardLoad }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-zinc-700 dark:text-zinc-300" data-testid="card-load">
+      {load.kind === 'single' ? (
+        <>
+          <Swatch color={load.color} size={16} />
+          <span className="min-w-0 truncate">{load.code} · {load.filamentName} · {formatG(load.remainingG)}</span>
+        </>
+      ) : (
+        <>
+          <span className="flex gap-1" aria-hidden>
+            {load.slots.map((c, i) => c
+              ? <Swatch key={i} color={c} size={16} />
+              : <span key={i} className="inline-block size-4 rounded-full border border-dashed border-zinc-400 dark:border-zinc-500" />)}
+          </span>
+          <span>{load.count} de 4 slots</span>
+        </>
+      )}
+      {load.alert && <Chip tone="bad">rolo acabando</Chip>}
+    </div>
+  )
+}
+
+function PrinterCard({ printer, status, agents, now, locationName, alert, load }: { printer: PrinterProfile; status: PrinterStatus | undefined; agents: Agent[]; now: number; locationName: string | null; alert: boolean; load: CardLoad | null }) {
   const listed = !!agentPrinter(agents, printer.id)
   const state: PrinterState = effectiveState(status, now)
   const dim = state === 'offline'
@@ -102,6 +129,7 @@ function PrinterCard({ printer, status, agents, now, locationName, alert }: { pr
             <span>Bico {formatTemp(status.nozzle, status.nozzleTarget)}</span>
             <span>Mesa {formatTemp(status.bed, status.bedTarget)}</span>
           </div>
+          {load && <LoadLine load={load} />}
           {status.message && state === 'error' && <p className={errorCls}>{status.message}</p>}
           <div className="text-xs text-zinc-500">{formatAgo(status.updatedAt, now)}</div>
         </>
@@ -117,6 +145,8 @@ export function PrintersScreen() {
   const { statuses, error } = usePrinterStatus()
   const now = useNow()
   const { open: openAlerts } = useAiAlerts()
+  const stock = useStock()
+  const loads = useLoads()
 
   if (!printers || !locations) return <p>Carregando…</p>
 
@@ -136,7 +166,8 @@ export function PrintersScreen() {
       {printers.length === 0 && <EmptyState>Nenhuma impressora cadastrada.</EmptyState>}
       <ul className="grid gap-3 md:grid-cols-2">
         {sorted.map((p) => (
-          <PrinterCard key={p.id} printer={p} status={statuses.get(p.id)} agents={agents} now={now} locationName={locationName(p)} alert={openAlerts.some((a) => a.printerId === p.id)} />
+          <PrinterCard key={p.id} printer={p} status={statuses.get(p.id)} agents={agents} now={now} locationName={locationName(p)} alert={openAlerts.some((a) => a.printerId === p.id)}
+            load={stock && loads ? cardLoad({ printerId: p.id, ifs: printerCapabilities(agents, p.id).includes('ifs'), loads, views: stock.views, filaments: stock.filaments, settings: stock.settings }) : null} />
         ))}
       </ul>
     </div>
