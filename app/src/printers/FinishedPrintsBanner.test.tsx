@@ -7,7 +7,9 @@ import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTING
 import type { Agent, Part, PrintHistory, PrinterProfile } from '../domain/types'
 import { newProject } from '../project/record'
 import { spoolRemaining } from '../stock/stock'
-import { createSpools } from '../stock/stockService'
+import { createSpools, partDeductions } from '../stock/stockService'
+import { pricePerKgCents } from '../domain/money'
+import { partWasteCents } from '../project/record'
 
 const m = vi.hoisted(() => ({ pending: [] as unknown[], agents: [] as unknown[], markDeducted: vi.fn(), notify: vi.fn(), sliced: vi.fn() }))
 vi.mock('./usePendingDeductions', () => ({ usePendingDeductions: () => m.pending, notifyPendingChanged: m.notify }))
@@ -492,4 +494,42 @@ test('rolo carregado arquivado é ignorado', async () => {
   await openForm()
   await new Promise((r) => setTimeout(r, 30))
   expect(screen.getByLabelText('Filamento')).toHaveValue('')
+})
+
+test('FT10: a cancelada de peça vira desperdício da peça (gramas e custo) e não conta como baixa', async () => {
+  await createSpools({ filamentId: fil, locationId: 'seed-location-casa-b', initialNetG: 1000, tareG: 200 })
+  await seedPartProject()
+  m.pending = [cancelled({ projectId: 'pr1', partId: 'pt1' })]
+  render(<FinishedPrintsBanner />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await screen.findByRole('form', { name: 'Descontar do estoque' })
+  await userEvent.click(submitBtn())
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
+  const p = (await repo.projects.get('pr1'))!.parts[0]
+  const f = SEED_FILAMENTS[0]
+  expect(p.waste).toEqual([{ historyId: 'h1', grams: 52, cents: Math.round((52 / 1000) * pricePerKgCents(f.pricePaidCents, f.spoolWeightG)) }])
+  expect(partWasteCents(p)).toBe(p.waste![0].cents)
+  expect(await partDeductions('pr1', 'pt1')).toHaveLength(0)
+})
+
+test('FT10: reimpressão da peça cancelada pede a baixa normal; a perda fica e não há aviso falso', async () => {
+  await createSpools({ filamentId: fil, locationId: 'seed-location-casa-b', initialNetG: 1000, tareG: 200 })
+  await seedPartProject()
+  m.pending = [cancelled({ projectId: 'pr1', partId: 'pt1' })]
+  const { unmount } = render(<FinishedPrintsBanner />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await screen.findByRole('form', { name: 'Descontar do estoque' })
+  await userEvent.click(submitBtn())
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalled())
+  unmount()
+  m.pending = [hist({ id: 'h2', projectId: 'pr1', partId: 'pt1' })]
+  render(<FinishedPrintsBanner />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  expect(screen.queryByText(/já teve desconto/)).not.toBeInTheDocument()
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h2'))
+  const p = (await repo.projects.get('pr1'))!.parts[0]
+  expect(p.status).toBe('printed')
+  expect(p.waste).toHaveLength(1)
+  expect(await partDeductions('pr1', 'pt1')).toHaveLength(1)
 })

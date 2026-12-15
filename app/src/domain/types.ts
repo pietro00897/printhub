@@ -246,6 +246,13 @@ export const PART_STATUS_LABELS: Record<PartStatus, string> = { todo: 'A imprimi
 
 export type FileKind = 'stl' | '3mf' | 'obj' | 'gcode' | 'photo' | 'other'
 
+/** Perda de uma impressão cancelada/interrompida da peça (FT10). `historyId` torna o registro idempotente. */
+export interface PartWaste {
+  historyId: string
+  grams: number
+  cents: number
+}
+
 export interface Part {
   id: string
   name: string
@@ -256,6 +263,8 @@ export interface Part {
   materials: QuoteMaterial[]
   status: PartStatus
   fileIds: string[]
+  /** Desperdício das canceladas: entra no custo da peça, fora de `partDeductions` (não conta como baixa da peça). */
+  waste?: PartWaste[]
 }
 
 export interface FileRef {
