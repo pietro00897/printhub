@@ -9,11 +9,14 @@ import { newProject } from '../project/record'
 import { spoolRemaining } from '../stock/stock'
 import { createSpools } from '../stock/stockService'
 
-const m = vi.hoisted(() => ({ pending: [] as unknown[], agents: [] as unknown[], markDeducted: vi.fn(), notify: vi.fn() }))
+const m = vi.hoisted(() => ({ pending: [] as unknown[], agents: [] as unknown[], markDeducted: vi.fn(), notify: vi.fn(), sliced: vi.fn() }))
 vi.mock('./usePendingDeductions', () => ({ usePendingDeductions: () => m.pending, notifyPendingChanged: m.notify }))
 vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: vi.fn() }) }))
 vi.mock('./printersClient', async (orig) => ({ ...(await orig<typeof import('./printersClient')>()), markDeducted: m.markDeducted }))
 
+vi.mock('../sliced/slicedClient', async (orig) => ({ ...(await orig<typeof import('../sliced/slicedClient')>()), listSlicedFiles: m.sliced }))
+import { marcar } from './loads'
+import { setSpoolStatus } from '../stock/stockService'
 import { FinishedPrintsBanner } from './FinishedPrintsBanner'
 
 const fil = SEED_FILAMENTS[0].id
@@ -34,6 +37,7 @@ beforeEach(async () => {
   m.pending = [hist()]
   m.markDeducted.mockReset().mockResolvedValue(undefined)
   m.notify.mockReset()
+  m.sliced.mockReset().mockResolvedValue([])
 })
 
 test('sem pendências não renderiza nada', () => {
@@ -376,4 +380,116 @@ test('nome de arquivo longo quebra em qualquer ponto', async () => {
   m.pending = [cancelled({ fileName: 'Suporte_headset_v3_0.2mm_PLA_NEPTUNE4MAX_3h12m.gcode' })]
   render(<FinishedPrintsBanner />)
   expect(await screen.findByText(/Suporte_headset_v3/)).toHaveClass('[overflow-wrap:anywhere]')
+})
+
+// --- FT8: rolo carregado e palpite do fatiado ---
+const PETG = 'f-petg'
+const saveFilament = () =>
+  repo.filaments.save({ id: PETG, brand: 'Voolt', type: 'PETG', colorName: 'Azul', colorHex: '#0000ff', pricePaidCents: 10000, spoolWeightG: 1000, archived: false, updatedAt: '', deleted: false })
+const slicedFile = (patch: Record<string, unknown> = {}) => ({
+  id: 's1', fileName: 'peça.gcode', projectName: null, createdAt: '2026-01-01T00:00:00Z',
+  materials: [{ tool: 0, grams: 40, type: 'PETG', colorHex: '#0000ff' }], ...patch,
+})
+const openForm = async () => {
+  await userEvent.click(await screen.findByRole('button', { name: 'Descontar' }))
+  await screen.findByRole('form', { name: 'Descontar do estoque' })
+}
+
+test('rolo carregado no bico: filamento e rolo vêm preenchidos, nota de origem, e a baixa usa esse rolo', async () => {
+  await saveFilament()
+  await createSpools({ filamentId: fil, locationId: 'seed-location-casa-b', initialNetG: 300, tareG: 200 })
+  const [loaded] = await createSpools({ filamentId: PETG, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
+  await marcar('p1', 0, loaded.id)
+  render(<FinishedPrintsBanner />)
+  await openForm()
+  await waitFor(() => expect(screen.getByLabelText('Filamento')).toHaveValue(PETG))
+  expect(screen.getByLabelText('Rolo')).toHaveValue(loaded.id)
+  expect(screen.getByText('Rolo carregado no Bico')).toBeInTheDocument()
+  expect(m.markDeducted).not.toHaveBeenCalled()
+  await userEvent.click(submitBtn())
+  await waitFor(() => expect(m.markDeducted).toHaveBeenCalledWith('h1'))
+  expect(await remaining(loaded.id)).toBe(958)
+  expect((await repo.spoolEvents.list()).find((e) => e.kind === 'consume')!.id).toBe('consume:history:h1:0')
+})
+
+test('rolo carregado continua editável', async () => {
+  await saveFilament()
+  const [loaded] = await createSpools({ filamentId: PETG, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
+  const [other] = await createSpools({ filamentId: PETG, locationId: 'seed-location-casa-b', initialNetG: 1000, tareG: 200 })
+  await marcar('p1', 0, loaded.id)
+  render(<FinishedPrintsBanner />)
+  await openForm()
+  await waitFor(() => expect(screen.getByLabelText('Rolo')).toHaveValue(loaded.id))
+  await userEvent.selectOptions(screen.getByLabelText('Rolo'), other.id)
+  expect(screen.getByLabelText('Rolo')).toHaveValue(other.id)
+  expect(screen.queryByText('Rolo carregado no Bico')).not.toBeInTheDocument()
+})
+
+test('carregado ganha da peça do orçamento e do palpite do fatiado', async () => {
+  await saveFilament()
+  const [loaded] = await createSpools({ filamentId: PETG, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
+  await createSpools({ filamentId: fil, locationId: 'seed-location-casa-b', initialNetG: 1000, tareG: 200 })
+  await seedPartProject()
+  await marcar('p1', 0, loaded.id)
+  m.sliced.mockResolvedValue([slicedFile({ materials: [{ tool: 0, grams: 1, type: 'PLA', colorHex: '#000000' }] })])
+  m.pending = [cancelled({ projectId: 'pr1', partId: 'pt1' })]
+  render(<FinishedPrintsBanner />)
+  await openForm()
+  await waitFor(() => expect(screen.getByLabelText('Filamento')).toHaveValue(PETG))
+  expect(screen.getByLabelText('Rolo')).toHaveValue(loaded.id)
+})
+
+test('peça do orçamento ganha do palpite do fatiado', async () => {
+  await saveFilament()
+  await createSpools({ filamentId: fil, locationId: 'seed-location-casa-b', initialNetG: 1000, tareG: 200 })
+  await seedPartProject()
+  m.sliced.mockResolvedValue([slicedFile()]) // palpite diria PETG azul
+  m.pending = [cancelled({ projectId: 'pr1', partId: 'pt1' })]
+  render(<FinishedPrintsBanner />)
+  await openForm()
+  expect(screen.getByLabelText('Filamento')).toHaveValue(fil)
+  await new Promise((r) => setTimeout(r, 50))
+  expect(screen.getByLabelText('Filamento')).toHaveValue(fil)
+  expect(screen.queryByText('Palpite pelo arquivo fatiado')).not.toBeInTheDocument()
+})
+
+test('palpite pelo arquivo fatiado: preenche só quando o filamento é igual e avisa a origem', async () => {
+  await saveFilament()
+  const [petg] = await createSpools({ filamentId: PETG, locationId: 'seed-location-casa-b', initialNetG: 1000, tareG: 200 })
+  m.sliced.mockResolvedValue([slicedFile({ fileName: 'PEÇA.gcode.3mf' })])
+  render(<FinishedPrintsBanner />)
+  await openForm()
+  await waitFor(() => expect(screen.getByLabelText('Filamento')).toHaveValue(PETG))
+  expect(screen.getByText('Palpite pelo arquivo fatiado')).toBeInTheDocument()
+  expect(screen.getByLabelText('Rolo')).toHaveValue(petg.id)
+  expect(m.markDeducted).not.toHaveBeenCalled()
+})
+
+test('palpite: material sem filamento igual, outro arquivo ou falha da nuvem deixam vazio sem erro', async () => {
+  await saveFilament()
+  m.sliced.mockResolvedValue([slicedFile({ materials: [{ tool: 0, grams: 1, type: 'ABS', colorHex: '#ffffff' }] }), slicedFile({ id: 's2', fileName: 'outra.gcode' })])
+  const { unmount } = render(<FinishedPrintsBanner />)
+  await openForm()
+  await waitFor(() => expect(m.sliced).toHaveBeenCalled())
+  await new Promise((r) => setTimeout(r, 30))
+  expect(screen.getByLabelText('Filamento')).toHaveValue('')
+  unmount()
+  m.sliced.mockReset().mockRejectedValue(new Error('offline'))
+  render(<FinishedPrintsBanner />)
+  await openForm()
+  await waitFor(() => expect(m.sliced).toHaveBeenCalled())
+  await new Promise((r) => setTimeout(r, 30))
+  expect(screen.getByLabelText('Filamento')).toHaveValue('')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+test('rolo carregado arquivado é ignorado', async () => {
+  await saveFilament()
+  const [loaded] = await createSpools({ filamentId: PETG, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 })
+  await marcar('p1', 0, loaded.id)
+  await setSpoolStatus(loaded.id, 'archived')
+  render(<FinishedPrintsBanner />)
+  await openForm()
+  await new Promise((r) => setTimeout(r, 30))
+  expect(screen.getByLabelText('Filamento')).toHaveValue('')
 })

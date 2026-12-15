@@ -8,6 +8,7 @@ import { AiAlertBanner } from './AiAlertBanner'
 import { AiAlertHistory } from './AiAlertHistory'
 import { AiBadge } from './AiBadge'
 import { CameraView } from './CameraView'
+import { LoadedSpools } from './LoadedSpools'
 import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { PrinterControls } from './PrinterControls'
@@ -83,6 +84,14 @@ export function PrinterDetail() {
           <p className="text-sm text-zinc-500">{ap ? 'Aguardando status…' : 'Sem agente configurado'}</p>
         )}
       </header>
+
+      <LoadedSpools
+        printerId={id}
+        printerName={printer.name}
+        ifs={caps.includes('ifs')}
+        locationId={agents.find((a) => (a.printers ?? []).some((p) => p.printerId === id))?.locationId ?? null}
+        agents={agents}
+      />
 
       {openAlerts[0] && (
         <AiAlertBanner alert={openAlerts[0]} status={status} state={state} autoPauseMin={(printer.ai ?? DEFAULT_PRINTER_AI).autoPauseMin} />
