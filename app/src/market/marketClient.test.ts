@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { MarketSourceResult } from '../domain/types'
-import { OfflineError, amazonSearchUrl, mergeResult, newMarketSearch, positionVsMarket, referenceMedian, searchMarket } from './marketClient'
+import { OfflineError, amazonSearchUrl, mergeResult, newMarketSearch, positionVsMarket, referenceMedian, searchMarket, with3d } from './marketClient'
 
 const ml: MarketSourceResult = { source: 'mercadolivre', status: 'ok', summary: { minCents: 3000, medianCents: 5000, maxCents: 8000, count: 10 }, listings: [], fallbackUrl: 'https://ml' }
 const shopee: MarketSourceResult = { source: 'shopee', status: 'ok', summary: { minCents: 2000, medianCents: 4000, maxCents: 6000, count: 8 }, listings: [], fallbackUrl: 'https://sh' }
@@ -51,4 +51,12 @@ test('newMarketSearch', () => {
   const s = newMarketSearch('vaso', [ml], 'q1')
   expect(s).toMatchObject({ keywords: 'vaso', quoteId: 'q1', results: [ml], deleted: false })
   expect(s.id).toBeTruthy()
+})
+
+test('with3d põe 3d na frente sem repetir', () => {
+  expect(with3d(' vaso ')).toBe('3d vaso')
+  expect(with3d('3D vaso')).toBe('3D vaso')
+  expect(with3d('3d')).toBe('3d')
+  expect(with3d('3dprinter')).toBe('3d 3dprinter')
+  expect(with3d('   ')).toBe('')
 })

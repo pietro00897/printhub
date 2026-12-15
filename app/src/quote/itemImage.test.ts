@@ -12,7 +12,8 @@ vi.mock('../viewer/renderModel', () => ({
   renderModelImage: (...a: unknown[]) => renderModelImage(...a),
 }))
 
-import { ImageError, imageFromModel, imageFromUpload, MAX_IMAGE_BYTES, modelKindOf } from './itemImage'
+import { zipSync } from 'fflate'
+import { ImageError, imageFromModel, imageFromUpload, MAX_IMAGE_BYTES, modelKindOf, threeMfThumbnail } from './itemImage'
 
 beforeEach(() => {
   compressImage.mockReset()
@@ -89,5 +90,34 @@ describe('imageFromModel', () => {
     await expect(imageFromModel(new File(['x'], 'a.stl'), '#fff')).rejects.toThrow(
       'Não consegui gerar a imagem deste arquivo. Envie uma foto.',
     )
+  })
+})
+
+describe('miniatura do 3MF (VZ10)', () => {
+  const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
+  const threeMf = (files: Record<string, Uint8Array>) => zipSync({ '3D/3dmodel.model': new Uint8Array([60]), ...files })
+
+  it('prefere a plate_1.png e cai para as outras miniaturas', () => {
+    expect(threeMfThumbnail(threeMf({ 'Metadata/plate_1.png': png, 'Metadata/thumbnail.png': new Uint8Array([9]) }))).toEqual(png)
+    expect(threeMfThumbnail(threeMf({ 'Thumbnails/thumbnail.png': png }))).toEqual(png)
+    expect(threeMfThumbnail(threeMf({}))).toBeNull()
+    expect(threeMfThumbnail(new Uint8Array([1, 2, 3]))).toBeNull()
+  })
+
+  it('3MF com miniatura usa ela e não desenha a malha', async () => {
+    compressImage.mockResolvedValue(new Blob([new Uint8Array([1])], { type: 'image/jpeg' }))
+    const file = new File([threeMf({ 'Metadata/plate_1.png': png })], 'chaveiro.3mf')
+    const img = await imageFromModel(file, '#B8862B')
+    expect(img.source).toBe('model')
+    expect(img.dataUrl.startsWith('data:image/jpeg')).toBe(true)
+    expect(loadModel).not.toHaveBeenCalled()
+  })
+
+  it('3MF sem miniatura desenha a malha como antes', async () => {
+    loadModel.mockReturnValue({ object: {} })
+    renderModelImage.mockResolvedValue('data:image/jpeg;base64,R')
+    const img = await imageFromModel(new File([threeMf({})], 'peca.3mf'), '#B8862B')
+    expect(img.dataUrl).toBe('data:image/jpeg;base64,R')
+    expect(compressImage).not.toHaveBeenCalled()
   })
 })

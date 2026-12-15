@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { cancelJob, createMarketJob, watchJob } from '../agents/jobsClient'
 import { formatBRL } from '../domain/money'
 import type { Agent, Job, MarketPayload, MarketSource, MarketSourceResult } from '../domain/types'
-import { amazonSearchUrl, hasOnlineAgent, mergeResult, OfflineError, positionVsMarket, referenceMedian, type MarketPosition } from '../market/marketClient'
+import { amazonSearchUrl, hasOnlineAgent, mergeResult, OfflineError, positionVsMarket, referenceMedian, with3d, type MarketPosition } from '../market/marketClient'
 import { openExternal } from '../platform/openExternal'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 
@@ -169,7 +169,7 @@ export function MarketPanel(props: {
   }
 
   async function compare() {
-    const k = (keywords || props.defaultKeywords).trim()
+    const k = with3d(keywords || props.defaultKeywords)
     if (!k) {
       setError('Escreva o que pesquisar (ou preencha a descrição).')
       return
