@@ -1,3 +1,4 @@
+import { unzipSync } from 'fflate'
 import type { ItemImage } from '../domain/types'
 import { compressImage } from '../files/media'
 import { ChunkLoadError, loadChunk } from '../platform/loadChunk'
@@ -34,18 +35,48 @@ export function modelKindOf(name: string): ModelKind | null {
   return null
 }
 
+/** Miniaturas que o Orca/Bambu/Flash Studio e o Prusa gravam no 3MF, em ordem de preferência. */
+const THREEMF_THUMBS = ['Metadata/plate_1.png', 'Metadata/thumbnail.png', 'Thumbnails/thumbnail.png']
+
+/**
+ * Miniatura gravada pelo fatiador no 3MF (VZ10): já mostra relevo, recorte de SVG e partes negativas,
+ * que a prévia pela malha não desenha. null quando o arquivo não tem uma.
+ */
+export function threeMfThumbnail(bytes: Uint8Array): Uint8Array | null {
+  let files: Record<string, Uint8Array>
+  try {
+    files = unzipSync(bytes, { filter: (f) => THREEMF_THUMBS.includes(f.name) })
+  } catch {
+    return null
+  }
+  for (const name of THREEMF_THUMBS) if (files[name]?.length) return files[name]
+  return null
+}
+
 export async function imageFromModel(file: File, colorHex: string): Promise<ItemImage> {
   let model: LoadedModel | undefined
   let dispose: ((o: LoadedModel['object']) => void) | undefined
   try {
     const kind = modelKindOf(file.name)
     if (!kind) throw new Error('unsupported')
+    const data = await file.arrayBuffer()
+    if (kind === '3mf') {
+      const thumb = threeMfThumbnail(new Uint8Array(data))
+      if (thumb) {
+        try {
+          const blob = await compressImage(new Blob([new Uint8Array(thumb)], { type: 'image/png' }), 800, 0.8)
+          return { dataUrl: await blobToDataUrl(blob), source: 'model' }
+        } catch {
+          // miniatura ilegível: cai para a imagem pela malha
+        }
+      }
+    }
     // three só baixa aqui, na primeira imagem gerada de um modelo
     const [load, disp, render] = await loadChunk(() =>
       Promise.all([import('../viewer/loadModel'), import('../viewer/dispose'), import('../viewer/renderModel')]),
     )
     dispose = disp.disposeObject
-    model = load.loadModel(kind, await file.arrayBuffer())
+    model = load.loadModel(kind, data)
     return { dataUrl: await render.renderModelImage(model, colorHex), source: 'model' }
   } catch (e) {
     if (e instanceof ChunkLoadError) throw e

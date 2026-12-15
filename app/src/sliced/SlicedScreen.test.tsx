@@ -71,8 +71,8 @@ test('criar com 1 arquivo: baixa, guarda o arquivo e abre o orçamento novo', as
   await screen.findByRole('list', { name: 'Fatiados' })
   await userEvent.click(screen.getByText('Beta'))
   await userEvent.click(create())
-  await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/'))
-  expect(screen.getByText('orçamento novo')).toBeInTheDocument()
+  // findByText espera a navegação; toHaveTextContent('/') também casava com a rota de origem
+  expect(await screen.findByText('orçamento novo')).toBeInTheDocument()
   expect(peekPendingFiles().map((f) => f.name)).toEqual(['Beta.gcode'])
 })
 
