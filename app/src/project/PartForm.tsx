@@ -11,6 +11,8 @@ import { DurationInput } from '../ui/DurationInput'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { errorCls, noticeCls, surfaceCls } from '../ui/layout'
 import { partFromParsed } from './record'
+import { DraftNotice } from '../draft/DraftNotice'
+import { useDraft } from '../draft/useDraft'
 
 export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectId }: {
   part: Part
@@ -21,8 +23,10 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
   /** Quando vem de um projeto: o "Imprimir em…" do fatiamento marca esta peça como Imprimindo. */
   projectId?: string
 }) {
-  const [draft, setDraft] = useState<Part>(part)
-  const [hoursText, setHoursText] = useState(part.printHours > 0 ? formatHours(part.printHours) : '')
+  const { value: form, setValue: setForm, recovered, clear, discard } = useDraft(`part:${part.id}`, () => ({ draft: part, hoursText: part.printHours > 0 ? formatHours(part.printHours) : '' }))
+  const { draft, hoursText } = form
+  const setDraft: (next: Part | ((d: Part) => Part)) => void = (next) => setForm((f) => ({ ...f, draft: typeof next === 'function' ? next(f.draft) : next }))
+  const setHoursText = (t: string) => setForm((f) => ({ ...f, hoursText: t }))
   const [warnings, setWarnings] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
   const [sliceFile, setSliceFile] = useState<File | null>(null)
@@ -65,9 +69,11 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
       onSubmit={(e) => {
         e.preventDefault()
         if (hoursInvalid) return
+        clear()
         onSave({ ...draft, printHours: parseHoursInput(hoursText) ?? 0 })
       }}
     >
+      <DraftNotice recovered={recovered} onDiscard={() => { discard(); onCancel() }} />
       <label className="block cursor-pointer rounded-xl border-[1.5px] border-dashed border-zinc-400 p-3 text-center text-sm text-zinc-500 transition-colors duration-150 hover:border-orange-600 hover:bg-orange-600/5 focus-within:border-bed-top dark:border-zinc-600 dark:focus-within:border-orange-300 dark:hover:border-orange-300">
         Preencher com arquivo fatiado (.gcode, .3mf, .gx) ou .stl para fatiar
         <input
@@ -112,7 +118,7 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
       <MaterialsEditor materials={draft.materials} filaments={ctx.filaments} quantity={draft.quantity + draft.reprints} onChange={(materials) => setDraft({ ...draft, materials })} />
       <div className="flex flex-wrap items-center gap-2">
         <button className={buttonCls} disabled={invalid} aria-describedby={invalid ? 'part-save-hint' : undefined}>Salvar</button>
-        <button type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
+        <button type="button" className={secondaryButtonCls} onClick={() => { discard(); onCancel() }}>Cancelar</button>
         {invalid && <p id="part-save-hint" className="text-sm text-zinc-500">Informe o nome e uma quantidade maior que zero.</p>}
       </div>
     </form>

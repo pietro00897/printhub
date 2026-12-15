@@ -12,6 +12,7 @@ import { SpoolActions } from './SpoolActions'
 import { SpoolForm } from './SpoolForm'
 import { duplicateCodes, isLowStock, usableLocationId, type SpoolView } from './stock'
 import { useStock } from './useStock'
+import { useDraft } from '../draft/useDraft'
 
 const STATUS_OPTIONS: { value: SpoolStatus; label: string }[] = [
   { value: 'active', label: 'Ativos' },
@@ -26,7 +27,8 @@ const countLabel = (n: number) => `${n} ${n === 1 ? 'rolo' : 'rolos'}`
 export function SpoolsTab() {
   const stock = useStock()
   const deviceLocationId = useLiveQuery(() => getDeviceLocation(), [])
-  const [adding, setAdding] = useState(false)
+  // O formulário de novo rolo aberto também é rascunho: trocar de aba e voltar o reabre como estava.
+  const { value: adding, setValue: setAdding } = useDraft('spool:new:open', () => false)
   const [locationFilter, setLocationFilter] = useState('')
   const [status, setStatus] = useState<SpoolStatus>('active')
   const [query, setQuery] = useState('')

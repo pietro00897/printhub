@@ -103,12 +103,15 @@ export function QuickQuoteScreen() {
           />
         )
       }}
-      actions={({ form, breakdown, calc, frozen }) => {
+      actions={({ form, breakdown, calc, frozen, clearDraft }) => {
         if (!breakdown) return null
         const persist = () => {
           if (frozen && existing) return Promise.resolve(existing)
           if (!calc) return Promise.reject(new Error('Orçamento sem cálculo.'))
-          return saveQuote({ ...form, id: form.id ?? draftId }, ctx, calc, existing)
+          return saveQuote({ ...form, id: form.id ?? draftId }, ctx, calc, existing).then((saved) => {
+            clearDraft() // salvou: o rascunho some
+            return saved
+          })
         }
         return (
           <QuoteActions
