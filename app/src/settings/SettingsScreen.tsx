@@ -16,6 +16,8 @@ import { PdfStylePicker } from './PdfStylePicker'
 import { LocationsSection } from './LocationsSection'
 import { PasswordSection } from './PasswordSection'
 import { NotificationsSection } from './NotificationsSection'
+import { DraftNotice } from '../draft/DraftNotice'
+import { useDraft } from '../draft/useDraft'
 
 const grid = 'grid gap-x-4 gap-y-3 md:grid-cols-2'
 const card = `p-4 ${grid} ${surfaceCls}`
@@ -30,7 +32,12 @@ async function saveSettingsPatch(patch: Partial<CostSettings>) {
 }
 
 function CostForm({ initial }: { initial: CostSettings }) {
-  const [s, setS] = useState(initial)
+  // Só os campos deste formulário viram rascunho (o resto das Config não passa por aqui).
+  const { value: s, setValue: setS, recovered, clear, discard } = useDraft('settings:cost', () => ({
+    energyCentsPerKwh: initial.energyCentsPerKwh, laborCentsPerHour: initial.laborCentsPerHour, failureRatePct: initial.failureRatePct,
+    marginPct: initial.marginPct, packagingCents: initial.packagingCents, quoteValidityDays: initial.quoteValidityDays,
+    lowStockG: initial.lowStockG, estimateFillPercent: initial.estimateFillPercent,
+  }))
   const [saved, setSaved] = useState(false)
   const set = (patch: Partial<CostSettings>) => {
     setS({ ...s, ...patch })
@@ -57,9 +64,11 @@ function CostForm({ initial }: { initial: CostSettings }) {
           lowStockG: s.lowStockG,
           estimateFillPercent: s.estimateFillPercent,
         })
+        clear()
         setSaved(true)
       }}
     >
+      <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <MoneyInput label="Tarifa de energia (R$/kWh)" cents={s.energyCentsPerKwh} onChange={(energyCentsPerKwh) => set({ energyCentsPerKwh })} />
       <MoneyInput label="Valor da sua hora (R$)" cents={s.laborCentsPerHour} onChange={(laborCentsPerHour) => set({ laborCentsPerHour })} />
       <NumberInput label="Taxa de falha (%)" value={s.failureRatePct} onChange={(failureRatePct) => set({ failureRatePct })} />
@@ -84,8 +93,8 @@ function CostForm({ initial }: { initial: CostSettings }) {
 }
 
 function PdfSection({ initial }: { initial: CostSettings }) {
-  const [name, setName] = useState(initial.headerName)
-  const [contact, setContact] = useState(initial.headerContact)
+  const { value: header, setValue: setHeader, recovered, clear, discard } = useDraft('settings:pdf-header', () => ({ name: initial.headerName, contact: initial.headerContact }))
+  const { name, contact } = header
   const [style, setStyle] = useState(initial.pdfStyle ?? 'placa')
   const [savedHeader, setSavedHeader] = useState(false)
   const [savedStyle, setSavedStyle] = useState(false)
@@ -97,11 +106,13 @@ function PdfSection({ initial }: { initial: CostSettings }) {
         onSubmit={async (e) => {
           e.preventDefault()
           await saveSettingsPatch({ headerName: name, headerContact: contact })
+          clear()
           setSavedHeader(true)
         }}
       >
-        <TextInput label="Nome no orçamento" value={name} onChange={(v) => { setName(v); setSavedHeader(false) }} />
-        <TextInput label="Contato no orçamento" value={contact} onChange={(v) => { setContact(v); setSavedHeader(false) }} />
+<div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
+        <TextInput label="Nome no orçamento" value={name} onChange={(v) => { setHeader({ ...header, name: v }); setSavedHeader(false) }} />
+        <TextInput label="Contato no orçamento" value={contact} onChange={(v) => { setHeader({ ...header, contact: v }); setSavedHeader(false) }} />
         <div className="flex flex-wrap items-center gap-3 md:col-span-2">
           <button className={buttonCls}>Salvar nome e contato</button>
           <p role="status" className={statusCls}>{savedHeader ? 'Nome e contato salvos.' : ''}</p>
@@ -155,8 +166,13 @@ function wantedPrinterId(): string | null {
 const presetFieldId = (printerId: string, key: keyof SlicePresets) => `printer-${printerId}-preset-${key}`
 
 function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agent[] }) {
-  const [p, setP] = useState(() => ({ ...printer, ai: normalizePrinterAi(printer.ai) }))
-  const [pauseText, setPauseText] = useState(() => String(normalizePrinterAi(printer.ai).autoPauseMin))
+  const { value: draft, setValue: setDraft, recovered, clear, discard } = useDraft(`printer:${printer.id}`, () => ({
+    p: { ...printer, ai: normalizePrinterAi(printer.ai) },
+    pauseText: String(normalizePrinterAi(printer.ai).autoPauseMin),
+  }))
+  const { p, pauseText } = draft
+  const setP = (next: typeof p) => setDraft((d) => ({ ...d, p: next }))
+  const setPauseText = (text: string) => setDraft((d) => ({ ...d, pauseText: text }))
   const slicer = printerSlicer(p)
   const formRef = useRef<HTMLFormElement>(null)
   const wanted = useRef(wantedPrinterId() === printer.id)
@@ -192,9 +208,10 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
           document.getElementById(!speedOk ? `printer-gph-${p.id}` : `printer-ai-delay-${p.id}`)?.focus()
           return
         }
-        void repo.printers.save(p)
+        void repo.printers.save(p).then(clear)
       }}
     >
+<div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <TextInput label="Nome" value={p.name} onChange={(name) => setP({ ...p, name })} />
       <NumberInput label="Potência média (W)" value={p.powerW} onChange={(powerW) => setP({ ...p, powerW })} />
       <MoneyInput label="Valor de compra" cents={p.purchaseCents} onChange={(purchaseCents) => setP({ ...p, purchaseCents })} />
@@ -244,22 +261,23 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
       </div>
       <div className="flex items-end gap-2">
         <button className={buttonCls} disabled={!speedOk || !pauseOk}>Salvar</button>
-        <button type="button" className={secondaryButtonCls} onClick={() => void repo.printers.remove(p.id)}>Remover</button>
+        <button type="button" className={secondaryButtonCls} onClick={() => { discard(); void repo.printers.remove(p.id) }}>Remover</button>
       </div>
     </form>
   )
 }
 
 function ChannelRow({ channel }: { channel: SalesChannel }) {
-  const [c, setC] = useState(channel)
+  const { value: c, setValue: setC, recovered, clear, discard } = useDraft(`channel:${channel.id}`, () => channel)
   return (
-    <form aria-label={`Canal ${channel.name}`} className={card} onSubmit={(e) => { e.preventDefault(); void repo.channels.save(c) }}>
+    <form aria-label={`Canal ${channel.name}`} className={card} onSubmit={(e) => { e.preventDefault(); void repo.channels.save(c).then(clear) }}>
+      <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <TextInput label="Nome" value={c.name} onChange={(name) => setC({ ...c, name })} />
       <NumberInput label="Comissão (%)" value={c.commissionPct} onChange={(commissionPct) => setC({ ...c, commissionPct })} />
       <MoneyInput label="Taxa fixa por venda" cents={c.fixedFeeCents} onChange={(fixedFeeCents) => setC({ ...c, fixedFeeCents })} />
       <div className="flex items-end gap-2">
         <button className={buttonCls}>Salvar</button>
-        <button type="button" className={secondaryButtonCls} onClick={() => void repo.channels.remove(c.id)}>Remover</button>
+        <button type="button" className={secondaryButtonCls} onClick={() => { discard(); void repo.channels.remove(c.id) }}>Remover</button>
       </div>
     </form>
   )

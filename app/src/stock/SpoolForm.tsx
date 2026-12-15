@@ -4,6 +4,8 @@ import { filamentLabel } from '../quote/form'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { surfaceCls } from '../ui/layout'
 import { createSpools } from './stockService'
+import { DraftNotice } from '../draft/DraftNotice'
+import { useDraft } from '../draft/useDraft'
 
 const DEFAULT_TARE_G = 200
 
@@ -18,12 +20,22 @@ export function SpoolForm({
 }) {
   const active = filaments.filter((f) => !f.archived)
   const places = locations.filter((l) => !l.archived)
-  const [filamentId, setFilamentId] = useState(active[0]?.id ?? '')
-  const [locationId, setLocationId] = useState(defaultLocationId && places.some((l) => l.id === defaultLocationId) ? defaultLocationId : (places[0]?.id ?? ''))
-  const [initialNetG, setInitialNetG] = useState<number | null>(null)
-  const [tareG, setTareG] = useState<number | null>(null)
-  const [quantity, setQuantity] = useState(1)
-  const [notes, setNotes] = useState('')
+  const { value: v, setValue: setV, recovered, clear, discard } = useDraft('spool:new', () => ({
+    filamentId: active[0]?.id ?? '',
+    locationId: defaultLocationId && places.some((l) => l.id === defaultLocationId) ? defaultLocationId : (places[0]?.id ?? ''),
+    initialNetG: null as number | null,
+    tareG: null as number | null,
+    quantity: 1,
+    notes: '',
+  }))
+  const { filamentId, locationId, initialNetG, tareG, quantity, notes } = v
+  const patch = (p: Partial<typeof v>) => setV((cur) => ({ ...cur, ...p }))
+  const setFilamentId = (id: string) => patch({ filamentId: id })
+  const setLocationId = (id: string) => patch({ locationId: id })
+  const setInitialNetG = (n: number | null) => patch({ initialNetG: n })
+  const setTareG = (n: number | null) => patch({ tareG: n })
+  const setQuantity = (n: number) => patch({ quantity: n })
+  const setNotes = (t: string) => patch({ notes: t })
   const [busy, setBusy] = useState(false)
 
   const filament = active.find((f) => f.id === filamentId)
@@ -44,10 +56,12 @@ export function SpoolForm({
         setBusy(true)
         void (async () => {
           await createSpools({ filamentId, locationId, initialNetG: net, tareG: tare, notes, quantity })
+          clear()
           onDone()
         })()
       }}
     >
+      <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={() => { discard(); onDone() }} /></div>
       <Field label="Filamento">
         <select
           className={inputCls}
@@ -72,7 +86,7 @@ export function SpoolForm({
       <TextInput label="Notas" value={notes} onChange={setNotes} />
       <div className="flex flex-wrap items-center gap-2 md:col-span-2">
         <button className={buttonCls} disabled={!valid || busy} aria-describedby={valid ? undefined : 'spool-save-hint'}>Salvar</button>
-        <button type="button" className={secondaryButtonCls} onClick={onDone}>Cancelar</button>
+        <button type="button" className={secondaryButtonCls} onClick={() => { discard(); onDone() }}>Cancelar</button>
         {!valid && <p id="spool-save-hint" className="text-sm text-zinc-500">Escolha o filamento, o local e uma quantidade de 1 a 50.</p>}
       </div>
     </form>
