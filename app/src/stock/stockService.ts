@@ -1,7 +1,8 @@
 import { db as defaultDb, type PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
 import { newId, nowIso } from '../domain/ids'
-import type { Spool, SpoolEvent, SpoolEventKind, SpoolStatus } from '../domain/types'
+import { withWaste } from '../project/record'
+import type { PartWaste, Spool, SpoolEvent, SpoolEventKind, SpoolStatus } from '../domain/types'
 import { netFromGross, nextSpoolCode, type Allocation } from './stock'
 
 export interface NewSpoolInput {
@@ -93,6 +94,11 @@ export async function setSpoolStatus(spoolId: string, status: SpoolStatus, db: P
 
 export async function partDeductions(projectId: string, partId: string, db: PrintHubDB = defaultDb): Promise<SpoolEvent[]> {
   return (await repos(db).spoolEvents.list()).filter((e) => e.kind === 'consume' && e.projectId === projectId && e.partId === partId)
+}
+
+/** FT10: a perda de uma cancelada entra no custo da peça. Não grava consumo com projeto/peça, então `partDeductions` não muda. */
+export async function recordPartWaste(projectId: string, partId: string, waste: PartWaste, db: PrintHubDB = defaultDb): Promise<void> {
+  await repos(db).projects.update(projectId, (cur) => ({ ...cur, parts: cur.parts.map((p) => (p.id === partId ? withWaste(p, waste) : p)) }))
 }
 
 export interface DeductForPartOptions {

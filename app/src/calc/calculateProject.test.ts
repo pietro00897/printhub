@@ -79,3 +79,13 @@ describe('calculateProject', () => {
     expect(b.totalCostCents).toBe(2200 + 300 + 500)
   })
 })
+
+describe('FT10: desperdício da peça', () => {
+  test('wasteCents soma ao custo da peça sem taxa de falha nem cópias', () => {
+    const before = calculateProject(base)
+    const waste = calculateProject({ ...base, parts: base.parts.map((p) => (p.id === 'a' ? { ...p, wasteCents: 500 } : p)) })
+    expect(waste.parts[0].costCents - before.parts[0].costCents).toBe(500)
+    expect(waste.parts[1].costCents).toBe(before.parts[1].costCents)
+    expect(waste.totalCostCents - before.totalCostCents).toBe(500)
+  })
+})
