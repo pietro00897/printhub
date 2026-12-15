@@ -11,7 +11,7 @@ import { partDeductions, revertPart } from '../stock/stockService'
 import { formatG } from '../stock/format'
 import { DeductDialog } from './DeductDialog'
 import { PartForm } from './PartForm'
-import { newPart, partGrams } from './record'
+import { newPart, partGrams, partWasteCents, partWasteGrams } from './record'
 import { useDraft } from '../draft/useDraft'
 
 export function PartsList(props: {
@@ -98,6 +98,9 @@ export function PartsList(props: {
                 <span className="num text-sm">{formatHours(part.printHours)}</span>
                 <span className="num text-sm">{partGrams(part)} g</span>
                 <span className="num text-sm">×{part.quantity}{part.reprints > 0 ? ` (+${part.reprints})` : ''}</span>
+                {partWasteGrams(part) > 0 && (
+                  <span className="num text-sm text-zinc-500">perda {formatG(partWasteGrams(part))} · {formatBRL(partWasteCents(part))}</span>
+                )}
                 {cost !== undefined && <span className="num ml-auto text-lg font-semibold">{formatBRL(cost)}</span>}
               </div>
               <div className="flex flex-wrap items-center gap-2">

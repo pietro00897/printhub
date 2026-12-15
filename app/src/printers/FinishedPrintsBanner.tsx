@@ -2,13 +2,14 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAgents } from '../agents/useAgents'
 import { repo } from '../db/repo'
+import { pricePerKgCents } from '../domain/money'
 import type { Part, PrintHistory } from '../domain/types'
 import { DeductDialog } from '../project/DeductDialog'
 import { partGrams } from '../project/record'
 import { filamentLabel } from '../quote/form'
 import { formatG } from '../stock/format'
 import { suggestAllocations, usableLocationId } from '../stock/stock'
-import { consumeSpool, partDeductions } from '../stock/stockService'
+import { consumeSpool, partDeductions, recordPartWaste } from '../stock/stockService'
 import { useStock } from '../stock/useStock'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { Chip } from '../ui/layout'
@@ -173,6 +174,16 @@ function HistoryDeductForm({
         if (!spoolId || !(grams > 0)) continue
         // id determinístico: repetir a baixa da mesma impressão não duplica
         await consumeSpool(spoolId, grams, { id: `consume:history:${entry.id}:${r.tool}`, note: consumeNote(entry, partName) })
+      }
+      // FT10: perda da cancelada/interrompida entra no custo da peça (independe de qual rolo foi descontado)
+      if (partial && partName && entry.projectId && entry.partId) {
+        const grams = rows.reduce((sum, r) => sum + parseGrams(r.gramsText), 0)
+        const filaments = stock?.filaments ?? []
+        const cents = rows.reduce((sum, r) => {
+          const f = filaments.find((x) => x.id === r.filamentId)
+          return sum + (f ? Math.round((parseGrams(r.gramsText) / 1000) * pricePerKgCents(f.pricePaidCents, f.spoolWeightG)) : 0)
+        }, 0)
+        await recordPartWaste(entry.projectId, entry.partId, { historyId: entry.id, grams, cents })
       }
       await markDeducted(entry.id)
       onDone()

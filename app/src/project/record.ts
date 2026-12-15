@@ -4,7 +4,7 @@ import { formatHours } from '../domain/duration'
 import { newId, nowIso } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import { FROZEN_PROJECT_STATUSES } from '../domain/types'
-import type { Part, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
+import type { Part, PartWaste, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { normalizeQuote, quoteTitle } from '../quote/items'
 import { applyParsedSlice, emptyForm, emptyItem, filamentLabel, type QuoteContext } from '../quote/form'
@@ -91,6 +91,7 @@ export function buildProjectCalcInput(p: Project, ctx: QuoteContext): ProjectCal
     parts: p.parts.map((part) => ({
       id: part.id,
       copies: part.quantity + part.reprints,
+      wasteCents: partWasteCents(part),
       machine: {
         materials: part.materials.map((m) => {
           const f = ctx.filaments.find((x) => x.id === m.filamentId)
@@ -180,3 +181,11 @@ export function progress(p: Project): { printed: number; total: number } {
 }
 
 export const partGrams = (part: Part): number => part.materials.reduce((sum, m) => sum + m.grams, 0)
+
+export const partWasteCents = (part: Part): number => (part.waste ?? []).reduce((sum, w) => sum + w.cents, 0)
+export const partWasteGrams = (part: Part): number => (part.waste ?? []).reduce((sum, w) => sum + w.grams, 0)
+
+/** Registra (ou regrava) a perda de uma impressão na peça; mesmo `historyId` substitui, nunca soma duas vezes. */
+export function withWaste(part: Part, waste: PartWaste): Part {
+  return { ...part, waste: [...(part.waste ?? []).filter((w) => w.historyId !== waste.historyId), waste] }
+}

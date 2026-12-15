@@ -3,7 +3,7 @@ import { CalcError } from './calculateQuote'
 import { machineCost, type MachineInput } from './machineCost'
 
 export interface ProjectCalcInput {
-  parts: { id: string; copies: number; machine: MachineInput }[] // copies = quantity + reprints
+  parts: { id: string; copies: number; machine: MachineInput; wasteCents?: number }[] // copies = quantity + reprints; wasteCents = perda das canceladas (sem taxa de falha, já é perda real)
   laborHours: number
   laborCentsPerHour: number
   packagingCents: number
@@ -21,7 +21,7 @@ export function calculateProject(i: ProjectCalcInput): ProjectBreakdown {
   let partsCost = 0
   const parts: PartBreakdown[] = i.parts.map((p) => {
     const c = machineCost(p.machine)
-    const cost = (c.filament + c.energy + c.wear) * failure * p.copies
+    const cost = (c.filament + c.energy + c.wear) * failure * p.copies + (p.wasteCents ?? 0)
     partsCost += cost
     return {
       partId: p.id,
