@@ -296,3 +296,30 @@ test('QA: os casos que já davam certo continuam certos', () => {
   expect(one('3x PETG preto 1kg 89').uncertain).toBeUndefined()
   expect(one('PETG azul 1kg x4 R$ 95 cada')).toMatchObject({ quantity: 4, priceCents: 9500 })
 })
+
+// ---------- IA8: parênteses e listas com vírgula ----------
+
+test('quantidade entre parênteses: "(3)" é quantidade em dúvida, não preço', () => {
+  const [l] = oks(parseStockList('PLA preto 1 kg Voolt 79 (3)').lines)
+  expect(l).toMatchObject({ quantity: 3, brand: 'Voolt', netG: 1000, priceCents: 7900, uncertain: ['quantity'] })
+})
+
+test('quantidade entre parênteses com unidade sai certa', () => {
+  const [l] = oks(parseStockList('PETG branco 1kg Voolt 89 (2 rolos)').lines)
+  expect(l).toMatchObject({ quantity: 2, priceCents: 8900 })
+  expect(l.uncertain).toBeUndefined()
+})
+
+test('marca e preço no fim valem para as outras compras da linha, com o preço em dúvida', () => {
+  const ls = oks(parseStockList('2x PLA preto, 1x PLA branco, Voolt, 79').lines)
+  expect(ls).toHaveLength(2)
+  expect(ls[0]).toMatchObject({ quantity: 2, colorName: 'Preto', brand: 'Voolt', priceCents: 7900, uncertain: ['priceCents'] })
+  expect(ls[1]).toMatchObject({ quantity: 1, colorName: 'Branco', brand: 'Voolt', priceCents: 7900, uncertain: ['priceCents'] })
+})
+
+test('compras com marca e preço próprios não herdam nada', () => {
+  const ls = oks(parseStockList('PLA preto Voolt 79 e PETG branco 3D Fila 99').lines)
+  expect(ls[0]).toMatchObject({ brand: 'Voolt', priceCents: 7900 })
+  expect(ls[0].uncertain).toBeUndefined()
+  expect(ls[1]).toMatchObject({ brand: '3D Fila', priceCents: 9900 })
+})
