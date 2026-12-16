@@ -20,3 +20,12 @@ test('3mf sem fatiamento é tratado como modelo cru', async () => {
   // 1000 cm³ × 1,24 × 40% = 496 g
   expect(row.materials[0].grams).toBe(496)
 })
+
+test('3mf fatiado multicor traz as trocas e usa o peso do arquivo como está (purga já inclusa)', async () => {
+  const info = '<config><plate><metadata key="prediction" value="3600"/><filament id="1" type="PLA" color="#FFFFFF" used_g="10"/><filament id="2" type="PLA" color="#000000" used_g="4"/></plate></config>'
+  const zip = zipSync({ 'Metadata/slice_info.config': strToU8(info), 'Metadata/plate_1.gcode': strToU8('T0\nT1\nT0\nT1\n') })
+  const row = await readImportFile(new File([zip as BlobPart], 'multi.gcode.3mf'), ctx)
+  expect(row).toMatchObject({ kind: 'sliced', estimated: false, hours: 1 })
+  expect(row.parsed?.toolChanges).toBe(3)
+  expect(row.materials.map((m) => m.grams)).toEqual([10, 4])
+})

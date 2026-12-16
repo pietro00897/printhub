@@ -19,7 +19,48 @@ function splitList(value: string | undefined, sep: string): string[] {
   return value ? value.split(sep).map((s) => s.trim()) : []
 }
 
-export function parseGcodeText(text: string): ParsedSlice {
+/**
+ * Conta trocas de filamento em G-code de Orca/Bambu/Flash Studio: cada `T0`..`T15` que muda a
+ * ferramenta ativa (o primeiro T só carrega o filamento inicial). Aceita o texto em pedaços.
+ */
+export class ToolChangeCounter {
+  count = 0
+  private current = -1
+  private carry = ''
+  feed(chunk: string): void {
+    const text = this.carry + chunk
+    const lines = text.split(/\r?\n/)
+    this.carry = lines.pop() ?? ''
+    for (const line of lines) this.line(line)
+  }
+  finish(): number {
+    if (this.carry) this.line(this.carry)
+    this.carry = ''
+    return this.count
+  }
+  private line(line: string): void {
+    const m = /^T(\d{1,2})\b/.exec(line)
+    if (!m) return
+    const tool = Number(m[1])
+    if (tool > 15) return // T255, T1000 etc. são marcadores internos da Bambu, não ferramentas
+    if (this.current !== -1 && tool !== this.current) this.count++
+    this.current = tool
+  }
+}
+
+export function countToolChanges(text: string): number {
+  const c = new ToolChangeCounter()
+  c.feed(text)
+  return c.finish()
+}
+
+/** Contagem declarada no cabeçalho (Orca/Prusa), quando existe. */
+function declaredToolChanges(text: string): number | undefined {
+  const v = lastMatch(text, /;\s*total (?:filament change|toolchanges)\s*[=:][ \t]*(\d+)/gi)
+  return v === undefined ? undefined : Number(v)
+}
+
+export function parseGcodeText(text: string, opts: { fullText?: boolean } = {}): ParsedSlice {
   const warnings: string[] = []
 
   const orcaTime =
@@ -58,5 +99,7 @@ export function parseGcodeText(text: string): ParsedSlice {
   }
   if (!materials.length) warnings.push('grams-not-found')
 
-  return { hours, materials, printerModel, warnings }
+  const toolChanges = declaredToolChanges(text) ?? (opts.fullText && materials.length > 1 ? countToolChanges(text) : undefined)
+
+  return { hours, materials, printerModel, ...(toolChanges !== undefined && { toolChanges }), warnings }
 }
