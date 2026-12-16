@@ -763,3 +763,19 @@ test('IA5: "Ir para a próxima" leva ao Preço da linha em conflito', async () =
   await userEvent.click(screen.getByRole('button', { name: 'Ir para a próxima' }))
   expect(priceOf(1)).toHaveFocus()
 })
+
+test('IA7: a mesma lista de novo avisa antes do Lançar e o botão diz "mesmo assim"', async () => {
+  renderScreen()
+  const list = '3 PETG preto 1kg Voolt 89\n2 ABS vermelho 1kg Outra 95'
+  await paste(list)
+  expect(screen.queryByTestId('repeat-notice')).toBeNull()
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  await userEvent.click(screen.getByRole('button', { name: 'Lançar outra lista' }))
+  await paste(list)
+  expect(await screen.findByTestId('repeat-notice')).toHaveTextContent(/^Esta lista parece igual à lançada em \d\d\/\d\d \(R-001 a R-005\)\. Lançar de novo cria mais carretéis\.$/)
+  expect(launchBtn()).toHaveTextContent('Lançar 5 carretéis mesmo assim')
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  expect(await counts()).toMatchObject({ spools: 10 })
+})
