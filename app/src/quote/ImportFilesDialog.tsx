@@ -8,6 +8,7 @@ import { buttonCls, inputCls, secondaryButtonCls, TextInput } from '../ui/fields
 import { captionCls, QuantityInput, removeCls } from '../ui/rowParts'
 import { AlertIcon, CloseIcon, SlicedIcon, UploadIcon } from '../ui/icons'
 import { PICKER_SUBTITLE } from '../sliced/pickerText'
+import { PURGE_INCLUDED_NOTE, toolChangesLabel } from '../parser/types'
 import { SlicedPicker } from '../sliced/SlicedPicker'
 import { Chip, EmptyState, errorCls, h2Cls, Swatch } from '../ui/layout'
 import type { QuoteContext } from './form'
@@ -314,6 +315,8 @@ export function ImportFilesDialog({
                         <>
                           <span>{formatG(grams)} · {formatHours(row.hours)}</span>{' '}
                           {row.estimated && <Chip tone="warn">estimado</Chip>}
+                          {row.parsed?.toolChanges !== undefined && row.parsed.toolChanges > 0 && <Chip>{toolChangesLabel(row.parsed.toolChanges)}</Chip>}
+                          {row.parsed?.toolChanges !== undefined && row.parsed.toolChanges > 0 && <p className="m-0 mt-1 text-[12.5px] leading-snug text-zinc-500">{PURGE_INCLUDED_NOTE}</p>}
                           {row.message && <p className="m-0 mt-1 text-[12.5px] leading-snug text-amber-900 dark:text-amber-200">{row.message}</p>}
                         </>
                       ) : (
