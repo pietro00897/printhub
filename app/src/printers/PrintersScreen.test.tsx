@@ -8,6 +8,8 @@ import type { Agent, PrinterProfile, PrinterStatus } from '../domain/types'
 const m = vi.hoisted(() => ({ agents: [] as unknown[], statuses: new Map<string, unknown>(), snapshotUrl: vi.fn(), open: [] as unknown[] }))
 vi.mock('./useAiAlerts', () => ({ useAiAlerts: () => ({ alerts: m.open, open: m.open }) }))
 vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: vi.fn() }) }))
+// sem rede no teste: o banner de baixas abriria um websocket real do Supabase
+vi.mock('./usePendingDeductions', () => ({ usePendingDeductions: () => [], notifyPendingChanged: vi.fn() }))
 vi.mock('./usePrinterStatus', () => ({ usePrinterStatus: () => ({ statuses: m.statuses, loading: false, error: null }) }))
 vi.mock('./printersClient', async (orig) => ({ ...(await orig<typeof import('./printersClient')>()), snapshotUrl: m.snapshotUrl }))
 

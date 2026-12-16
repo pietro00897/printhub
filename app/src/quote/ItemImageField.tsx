@@ -117,7 +117,8 @@ export function ItemImageField({
   const off = disabled || busy
   const pickers = (
     <div className="flex flex-wrap items-center gap-2">
-      <FilePick label="Enviar foto" accept="image/*" capture={phone ? 'environment' : undefined} disabled={off} className={FILE_BTN_CLS} describedBy={describedBy} onFile={upload} />
+      {phone && <FilePick label="Tirar foto" accept="image/*" capture="environment" disabled={off} className={FILE_BTN_CLS} describedBy={describedBy} onFile={upload} />}
+      <FilePick label={phone ? 'Escolher da galeria' : 'Enviar foto'} accept="image/*" disabled={off} className={FILE_BTN_CLS} describedBy={describedBy} onFile={upload} />
       <FilePick label="Gerar do modelo" accept=".stl,.3mf,.obj" disabled={off} className={FILE_BTN_CLS} describedBy={describedBy} onFile={(f) => void fromModel(f)} />
     </div>
   )

@@ -206,3 +206,21 @@ describe('ItemImageField no QuickQuoteEditor', () => {
     expect(emptyForm(ctx).items[0].image).toBeNull()
   })
 })
+
+describe('ItemImageField no celular', () => {
+  it('separa Tirar foto (câmera) de Escolher da galeria', async () => {
+    const width = window.innerWidth
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 375 })
+    try {
+      const onChange = vi.fn()
+      render(<ItemImageField image={null} colorHex="#B8862B" disabled={false} onChange={onChange} />)
+      expect(screen.getByLabelText('Tirar foto')).toHaveAttribute('capture', 'environment')
+      const gallery = screen.getByLabelText('Escolher da galeria')
+      expect(gallery).not.toHaveAttribute('capture')
+      await userEvent.upload(gallery, new File(['x'], 'f.jpg', { type: 'image/jpeg' }))
+      expect(onChange).toHaveBeenCalledWith(upload)
+    } finally {
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: width })
+    }
+  })
+})

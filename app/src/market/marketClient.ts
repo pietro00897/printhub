@@ -37,6 +37,13 @@ export function referenceMedian(results: MarketSourceResult[]): number | null {
   return medians.length % 2 ? medians[mid] : Math.round((medians[mid - 1] + medians[mid]) / 2)
 }
 
+/** Busca de peça impressa: "3d" na frente do termo, sem repetir se já começa com 3d (ML3). */
+export function with3d(keywords: string): string {
+  const k = keywords.trim()
+  if (!k) return k
+  return /^3d(\s|$)/i.test(k) ? k : `3d ${k}`
+}
+
 export const amazonSearchUrl = (keywords: string) => `https://www.amazon.com.br/s?k=${encodeURIComponent(keywords)}`
 
 /** Agente (não pausado) visto agora com a capacidade de mercado da fonte? */
