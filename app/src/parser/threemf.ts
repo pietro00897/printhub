@@ -1,5 +1,5 @@
 import { strFromU8, unzipSync } from 'fflate'
-import { parseGcodeText } from './gcode'
+import { countToolChanges, parseGcodeText } from './gcode'
 import type { ParsedMaterial, ParsedSlice } from './types'
 
 function readPrinterModel(files: Record<string, Uint8Array>): string | undefined {
@@ -50,11 +50,14 @@ export function parse3mf(bytes: Uint8Array): ParsedSlice {
     const warnings: string[] = []
     if (!hasTime) warnings.push('hours-not-found')
     if (!materials.length) warnings.push('grams-not-found')
-    return { hours: hasTime ? seconds / 3600 : undefined, materials, printerModel: readPrinterModel(files), warnings }
+    // O G-code embutido (gcode.3mf) traz as trocas; o slice_info.config não.
+    const plates = Object.keys(files).filter((n) => /^Metadata\/plate_\d+\.gcode$/.test(n))
+    const toolChanges = materials.length > 1 && plates.length ? plates.reduce((sum, n) => sum + countToolChanges(strFromU8(files[n])), 0) : undefined
+    return { hours: hasTime ? seconds / 3600 : undefined, materials, printerModel: readPrinterModel(files), ...(toolChanges !== undefined && { toolChanges }), warnings }
   }
 
   const gcodeName = Object.keys(files).find((n) => /^Metadata\/plate_\d+\.gcode$/.test(n))
-  if (gcodeName) return parseGcodeText(strFromU8(files[gcodeName]))
+  if (gcodeName) return parseGcodeText(strFromU8(files[gcodeName]), { fullText: true })
 
   return { materials: [], warnings: ['not-sliced'] }
 }
