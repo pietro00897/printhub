@@ -253,7 +253,7 @@ export function QuickQuoteEditor({
       const lower = file.name.toLowerCase()
       if (SLICED_EXT.test(lower) || lower.endsWith('.3mf')) {
         const parsed = await parseSlicedFile(file)
-        if (!parsed.warnings.includes('not-sliced')) {
+        if (!parsed.warnings.includes('not-sliced') && !parsed.toolChanges) {
           applyParsed(parsed, itemId)
           return
         }
