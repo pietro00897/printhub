@@ -14,6 +14,7 @@ import {
   type PreviewContext, type PreviewRow, type PriceGroup, type StockImportLine,
 } from './importPreview'
 import { launchStockImport, newBatchId, type StockImportResult } from './importService'
+import { findRepeatedBatch, repeatNotice } from './importRepeat'
 import { ImportPreviewRow } from './ImportPreviewRow'
 import { usableLocationId } from './stock'
 import { useStock } from './useStock'
@@ -87,6 +88,7 @@ export function StockImportScreen() {
 
   const filaments = stock?.filaments ?? []
   const places = (stock?.locations ?? []).filter((l) => !l.archived)
+  const repeated = stock ? findRepeatedBatch(rows, stock.views.map((v) => v.spool), filaments, batchId) : null
   const defaultLocationId = (stock ? usableLocationId(stock.locations, deviceLocationId) : null) ?? places[0]?.id ?? ''
   const ctx: PreviewContext = { filaments, defaultLocationId, preselectConferir: true }
 
@@ -460,10 +462,11 @@ export function StockImportScreen() {
                 )}
                 {summary.autoPicked > 0 && <p className="m-0 mt-0.5 text-amber-900 dark:text-amber-200">{autoPickedNotice(summary.autoPicked)}</p>}
                 {index.conflicts.length > 0 && <p className="m-0 mt-0.5 text-amber-900 dark:text-amber-200">{priceConflictNotice(index.conflicts.length)}</p>}
+                {repeated && <p data-testid="repeat-notice" className="m-0 mt-0.5 font-medium text-amber-900 dark:text-amber-200">{repeatNotice(repeated)}</p>}
               </div>
               {launchError && <p ref={errorRef} tabIndex={-1} className={`m-0 w-full outline-none ${errorCls}`}>{launchError}</p>}
               <button type="button" className={`${buttonCls} max-sm:w-full`} disabled={blockers.length > 0 || launching} onClick={() => void launch()}>
-                {launching ? 'Lançando…' : launchError ? 'Tentar de novo' : `Lançar ${spoolsLabel}`}
+                {launching ? 'Lançando…' : launchError ? 'Tentar de novo' : repeated ? `Lançar ${spoolsLabel} mesmo assim` : `Lançar ${spoolsLabel}`}
               </button>
             </div>
           </div>
@@ -472,3 +475,4 @@ export function StockImportScreen() {
     </div>
   )
 }
+
