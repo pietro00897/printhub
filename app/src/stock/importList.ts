@@ -174,6 +174,8 @@ const X_AFTER_RE = /(?<![\w.,])(\d{1,3})\s*[x×](?![a-z0-9])/
 const X_PAIR_RE = /(?<![\w.,])(\d+(?:[.,]\d+)?)\s*[x×]\s*(\d+(?:[.,]\d+)?)(?![\w.,])/
 const X_BEFORE_RE = /(?<![\w.,])[x×]\s*(\d{1,3})(?![\d.,a-z])/
 const LEAD_QTY_RE = new RegExp(`^\\s*(${COUNT})(?![\\d.,])(?!\\s*(?:kg|g|gr|gramas?)\\b)(?=\\s|$)`)
+/** "(3)" ou "(3 un)": quantidade entre parênteses no fim da compra. */
+const PAREN_QTY_RE = new RegExp(`\\(\\s*(\\d{1,3})\\s*(${UNIT_WORDS}|x)?\\s*\\)`)
 const CADA_RE = /(\d+(?:[.,]\d+)*)\s*cada\b/
 const POR_RE = /\b(?:por|a|custou|custa|saiu|valor|preco)\s+(\d+(?:[.,]\d+)*)(?![\w.,])(?!\s*(?:kg|g|gr|gramas?|x|×|un\b|unidades?|rolos?|carret|bobina))/
 
@@ -234,6 +236,14 @@ function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): P
     netG = weightFrom(w[1], w[2])
     weightLeads = f().slice(0, w.index).replace(LEADING_VERB_RE, '').trim() === ''
     s = take(s, w)
+  }
+
+  // "(3)": sem unidade é palpite de quantidade (não preço); com unidade é a quantidade
+  const paren = run(PAREN_QTY_RE)
+  if (paren) {
+    qtys.push(Number(paren[1]))
+    if (!paren[2]) uncertain.add('quantity')
+    s = take(s, paren)
   }
 
   // "4x 89" / "89 x 3": o inteiro até 50 é a quantidade e o outro o preço; se não der para saber, os dois em dúvida
@@ -479,6 +489,29 @@ function parseTableRow(cells: string[], columns: StockColumn[], raw: string, lin
 
 // ---------- entrada ----------
 
+/**
+ * "2x PLA preto, 1x PLA branco, Voolt, 79": marca e preço no fim valem para as compras da mesma linha que
+ * não têm os seus. A marca passa direto; o preço passa em dúvida (pode ser por carretel ou o total).
+ */
+function shareTail(parts: ParsedStockLine[]): ParsedStockLine[] {
+  const last = parts[parts.length - 1]
+  if (parts.length < 2 || !last.ok) return parts
+  let sharedPrice = false
+  const out = parts.map((p, i) => {
+    if (i === parts.length - 1 || !p.ok) return p
+    const q = { ...p }
+    if (!q.brand && last.brand) q.brand = last.brand
+    if (q.priceCents === undefined && last.priceCents !== undefined) {
+      q.priceCents = last.priceCents
+      q.uncertain = [...new Set([...(q.uncertain ?? []), 'priceCents' as const])]
+      sharedPrice = true
+    }
+    return q
+  })
+  if (sharedPrice) out[out.length - 1] = { ...last, uncertain: [...new Set([...(last.uncertain ?? []), 'priceCents' as const])] }
+  return out
+}
+
 export function parseStockList(text: string, hints?: ParsedStockHints): ParsedStockList {
   const all = text.split(/\r\n|\r|\n/).map((raw, i) => ({ raw: raw.trim(), lineNo: i + 1 })).filter((l) => l.raw !== '')
   if (!all.length) return { format: 'empty', header: null, columns: [], lines: [] }
@@ -487,7 +520,12 @@ export function parseStockList(text: string, hints?: ParsedStockHints): ParsedSt
   const sep = withSep('\t') * 2 > all.length ? '\t' : withSep(';') * 2 > all.length ? ';' : null
 
   if (!sep) {
-    return { format: 'list', header: null, columns: [], lines: all.flatMap((l) => splitPurchases(l.raw, hints).map((part) => parseFreeLine(part, l.lineNo, hints))) }
+    return {
+      format: 'list',
+      header: null,
+      columns: [],
+      lines: all.flatMap((l) => shareTail(splitPurchases(l.raw, hints).map((part) => parseFreeLine(part, l.lineNo, hints)))),
+    }
   }
 
   const rows = all.map((l) => ({ ...l, cells: l.raw.split(sep).map((c) => c.trim()) }))
