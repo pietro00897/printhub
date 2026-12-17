@@ -5,14 +5,14 @@ import { useAiAlerts } from '../printers/useAiAlerts'
 import { usePendingDeductions } from '../printers/usePendingDeductions'
 import type { SyncStatus } from './syncContext'
 
-const LINKS: { to: string; label: string; short?: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
+const LINKS: { to: string; label: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
   { to: '/', label: 'Orçamento', end: true, Icon: CalculatorIcon },
-  { to: '/orcamentos', label: 'Orçamentos', short: 'Orçam.', end: false, Icon: DocumentIcon },
+  { to: '/orcamentos', label: 'Orçamentos', end: false, Icon: DocumentIcon },
   { to: '/fatiados', label: 'Fatiados', railOnly: true, end: false, Icon: SlicedIcon },
   { to: '/projetos', label: 'Projetos', end: false, Icon: FolderIcon },
   { to: '/clientes', label: 'Clientes', end: false, Icon: UsersIcon },
   { to: '/estoque', label: 'Estoque', end: false, Icon: SpoolIcon },
-  { to: '/impressoras', label: 'Impressoras', short: 'Impress.', end: false, Icon: PrinterIcon },
+  { to: '/impressoras', label: 'Impressoras', end: false, Icon: PrinterIcon },
   { to: '/config', label: 'Config', end: false, Icon: SlidersIcon },
 ]
 
@@ -89,20 +89,15 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
               <NavLink
                 to={l.to}
                 end={l.end}
-                aria-label={l.short ? l.label : undefined}
+                aria-label={l.label}
+                title={l.label}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-[3px] px-0 pt-[9px] pb-2 text-[10.5px] whitespace-nowrap transition-colors hover:text-rail-ink md:flex-row md:justify-start md:gap-3 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-rail-ink md:bg-white/6' : 'text-graphite-muted'}`
+                  `flex flex-col items-center justify-center gap-[3px] min-h-11 px-0.5 py-3 text-[11px] whitespace-nowrap transition-colors hover:text-rail-ink md:flex-row md:justify-start md:gap-3 md:min-h-0 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-rail-ink md:bg-white/6' : 'text-graphite-muted'}`
                 }
               >
                 <l.Icon />
-                {l.short ? (
-                  <>
-                    <span className="md:hidden">{l.short}</span>
-                    <span className="hidden md:inline">{l.label}</span>
-                  </>
-                ) : (
-                  l.label
-                )}
+                {/* No celular a barra mostra só o ícone; o nome vai no aria-label e no title (segurar). */}
+                <span className="max-md:hidden">{l.label}</span>
                 {l.to === '/impressoras' && pending > 0 && (
                   <span
                     aria-label={alerts > 0 ? `${pending} item(ns) pendente(s) nas impressoras` : `${pending} impressão(ões) para dar baixa`}

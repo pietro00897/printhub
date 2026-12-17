@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { formatBRL } from '../domain/money'
 import { CLIENT_STAGES, type Client, type ClientStage } from '../domain/types'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon } from '../ui/icons'
 import { EmptyState, PageHeader, errorCls, listCls, noticeCls } from '../ui/layout'
 import { ClientDialog } from './ClientDialog'
 import { PasteDialog } from './PasteDialog'
-import { STAGE_LABEL, addClients, deliveredSummary, moveClient, moveClientTo, setStage, useClients } from './clients'
+import { STAGE_LABEL, addClients, deliveredSummary, moveClient, moveClientTo, setStage, toCollectCents, useClients } from './clients'
 
 const STAGE_CLS: Record<ClientStage, string> = {
-  orcamento: 'border border-zinc-400 bg-transparent text-zinc-700 dark:border-zinc-600 dark:text-zinc-300',
+  orcamento: 'border border-zinc-500 bg-transparent text-zinc-700 dark:border-zinc-500 dark:text-zinc-300',
   fazer: 'border border-transparent bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200',
   pronto: 'border border-transparent bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300',
   entregue: 'border border-transparent bg-orange-300 text-zinc-950', // cheia: salta à vista na rolagem (quem falta cobrar)
@@ -49,6 +50,7 @@ function ClientRow({
   onDragEnd: (commit: boolean) => void
 }) {
   const summary = deliveredSummary(client)
+  const collect = client.stage === 'entregue' ? toCollectCents(client) : 0
   const handleMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (!dragging) return
     const el = document.elementFromPoint(e.clientX, e.clientY)?.closest<HTMLElement>('[data-client-id]')
@@ -87,15 +89,16 @@ function ClientRow({
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className={ordering ? 'max-md:hidden' : ''}><StageSelect client={client} onChange={onStage} /></span>
           {summary && <span className="text-[13px] text-zinc-500 tabular-nums">{summary}</span>}
+          {collect > 0 && <span className="text-[13px] font-semibold tabular-nums">A cobrar {formatBRL(collect)}</span>}
         </div>
       </div>
       <div className={`${ordering ? 'flex' : 'hidden md:flex'} shrink-0 gap-1`}>
         <button type="button" className={arrowBtn} aria-label={`Subir ${client.name}`} disabled={index === 0} onClick={() => onMove(-1)}><ArrowUpIcon size={16} /></button>
         <button type="button" className={arrowBtn} aria-label={`Descer ${client.name}`} disabled={index === count - 1} onClick={() => onMove(1)}><ArrowDownIcon size={16} /></button>
       </div>
-      <button type="button" aria-label={`Abrir ${client.name}`} tabIndex={-1} onClick={onOpen} className={`${ordering ? 'max-md:hidden' : ''} flex size-9 shrink-0 items-center justify-center text-zinc-500`}>
+      <span aria-hidden="true" className={`${ordering ? 'max-md:hidden' : ''} flex size-9 shrink-0 items-center justify-center text-zinc-500`}>
         <ChevronRightIcon />
-      </button>
+      </span>
     </li>
   )
 }

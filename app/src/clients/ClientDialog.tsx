@@ -1,11 +1,12 @@
 import { useId, useState } from 'react'
 import type { Client, ClientOrder, ClientStage } from '../domain/types'
 import { CLIENT_STAGES } from '../domain/types'
-import { NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { formatBRL } from '../domain/money'
+import { MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { CloseIcon } from '../ui/icons'
 import { SectionTitle, errorCls, surfaceCls } from '../ui/layout'
 import { Modal } from '../ui/Modal'
-import { STAGE_LABEL, deliveredText, newOrder, removeClient, setStage, updateClient } from './clients'
+import { STAGE_LABEL, deliveredText, newOrder, removeClient, setStage, toCollectCents, updateClient } from './clients'
 
 function OrderCard({ order, onChange, onRemove }: { order: ClientOrder; onChange: (o: ClientOrder) => void; onRemove: () => void }) {
   const over = order.delivered > order.total
@@ -17,6 +18,7 @@ function OrderCard({ order, onChange, onRemove }: { order: ClientOrder; onChange
         <NumberInput label="Entregues" value={order.delivered} error={over ? 'Passa do total' : undefined} onChange={(n) => onChange({ ...order, delivered: Math.max(0, Math.round(n)) })} />
         <NumberInput label="Total" value={order.total} onChange={(n) => onChange({ ...order, total: Math.max(0, Math.round(n)) })} />
       </div>
+      <MoneyInput label="Valor (R$, opcional)" cents={order.valueCents ?? 0} onChange={(valueCents) => onChange({ ...order, valueCents: Math.max(0, valueCents) })} />
       <div className="flex items-center gap-3">
         <div
           role="progressbar"
@@ -104,6 +106,7 @@ export function ClientDialog({ client, onClose, onTop }: { client: Client; onClo
             ))}
           </ul>
           <button type="button" className={secondaryButtonCls} onClick={() => saveOrders([...orders, newOrder()])}>+ Adicionar pedido</button>
+          {toCollectCents({ orders }) > 0 && <p className="m-0 font-semibold">Total dos pedidos: {formatBRL(toCollectCents({ orders }))}</p>}
         </section>
 
         <label className="block space-y-1">
