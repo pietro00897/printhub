@@ -7,6 +7,7 @@ import { SyncProvider } from './app/SyncProvider'
 import { SYNC_LABELS, useSync } from './app/syncContext'
 import { useSession } from './app/useSession'
 import { supabase } from './cloud/supabase'
+import { ClientsScreen } from './clients/ClientsScreen'
 import { db } from './db/db'
 import { claimDrafts, clearAllDrafts } from './draft/drafts'
 import { ensureSeeds } from './db/seeds'
@@ -67,6 +68,7 @@ export default function App() {
               <Route path="fatiados" element={<SlicedScreen />} />
               <Route path="projetos" element={<ProjectsScreen />} />
               <Route path="projeto/:id" element={<ProjectScreen />} />
+              <Route path="clientes" element={<ClientsScreen />} />
               <Route path="impressoras" element={<PrintersScreen />} />
               <Route path="impressora/:id" element={<PrinterDetail />} />
               <Route path="estoque" element={<StockScreen />} />
