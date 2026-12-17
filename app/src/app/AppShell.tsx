@@ -1,15 +1,16 @@
 import { useLayoutEffect, useRef, type ComponentType } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CalculatorIcon, DocumentIcon, FolderIcon, LayersMark, PrinterIcon, SlicedIcon, SlidersIcon, SpoolIcon } from '../ui/icons'
+import { CalculatorIcon, DocumentIcon, FolderIcon, LayersMark, UsersIcon, PrinterIcon, SlicedIcon, SlidersIcon, SpoolIcon } from '../ui/icons'
 import { useAiAlerts } from '../printers/useAiAlerts'
 import { usePendingDeductions } from '../printers/usePendingDeductions'
 import type { SyncStatus } from './syncContext'
 
 const LINKS: { to: string; label: string; short?: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
   { to: '/', label: 'Orçamento', end: true, Icon: CalculatorIcon },
-  { to: '/orcamentos', label: 'Orçamentos', end: false, Icon: DocumentIcon },
+  { to: '/orcamentos', label: 'Orçamentos', short: 'Orçam.', end: false, Icon: DocumentIcon },
   { to: '/fatiados', label: 'Fatiados', railOnly: true, end: false, Icon: SlicedIcon },
   { to: '/projetos', label: 'Projetos', end: false, Icon: FolderIcon },
+  { to: '/clientes', label: 'Clientes', end: false, Icon: UsersIcon },
   { to: '/estoque', label: 'Estoque', end: false, Icon: SpoolIcon },
   { to: '/impressoras', label: 'Impressoras', short: 'Impress.', end: false, Icon: PrinterIcon },
   { to: '/config', label: 'Config', end: false, Icon: SlidersIcon },
@@ -90,7 +91,7 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
                 end={l.end}
                 aria-label={l.short ? l.label : undefined}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-[3px] px-0.5 pt-[9px] pb-2 text-[11px] whitespace-nowrap transition-colors hover:text-rail-ink md:flex-row md:justify-start md:gap-3 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-rail-ink md:bg-white/6' : 'text-graphite-muted'}`
+                  `flex flex-col items-center justify-center gap-[3px] px-0 pt-[9px] pb-2 text-[10.5px] whitespace-nowrap transition-colors hover:text-rail-ink md:flex-row md:justify-start md:gap-3 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-rail-ink md:bg-white/6' : 'text-graphite-muted'}`
                 }
               >
                 <l.Icon />

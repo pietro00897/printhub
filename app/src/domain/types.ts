@@ -354,6 +354,26 @@ export interface PrinterLoad extends Syncable {
   spoolId: string
 }
 
+export const CLIENT_STAGES = ['orcamento', 'fazer', 'pronto', 'entregue', 'pago'] as const
+export type ClientStage = (typeof CLIENT_STAGES)[number]
+
+/** Um pedido do cliente: `total` peças pedidas e `delivered` já entregues (ex.: 45 de 100). */
+export interface ClientOrder {
+  id: string
+  title: string
+  total: number
+  delivered: number
+}
+
+/** Cliente da lista de pedidos. `position` é a prioridade manual (menor = primeiro). */
+export interface Client extends Syncable {
+  name: string
+  stage: ClientStage
+  position: number
+  orders: ClientOrder[]
+  notes: string
+}
+
 export type SpoolEventKind = 'create' | 'weigh' | 'consume' | 'move' | 'adjust'
 
 export interface SpoolEvent extends Syncable {
