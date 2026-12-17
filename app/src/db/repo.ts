@@ -65,6 +65,7 @@ export function repos(db: PrintHubDB) {
     spools: createRepo(db.spools),
     spoolEvents: createRepo(db.spoolEvents),
     printerLoads: createRepo(db.printerLoads),
+    clients: createRepo(db.clients),
   }
 }
 

@@ -12,7 +12,7 @@ import { AppShell } from './AppShell'
 test('mostra a navegação principal e o status de sync', () => {
   render(<MemoryRouter><AppShell syncLabel="Sincronizado" /></MemoryRouter>)
   const nav = screen.getByRole('navigation', { name: 'Principal' })
-  for (const name of ['Orçamento', 'Orçamentos', 'Projetos', 'Estoque', 'Impressoras', 'Config']) {
+  for (const name of ['Orçamento', 'Orçamentos', 'Projetos', 'Clientes', 'Estoque', 'Impressoras', 'Config']) {
     expect(nav).toContainElement(screen.getByRole('link', { name }))
   }
   expect(screen.getAllByRole('status').map((e) => e.textContent)).toContain('Sincronizado')
@@ -25,8 +25,17 @@ test('"Fatiados" fica depois de "Orçamentos" no trilho e não aparece na barra 
   expect(link.closest('li')).toHaveClass('max-md:hidden')
   const items = screen.getAllByRole('link').map((l) => l.textContent)
   expect(items.indexOf('Fatiados')).toBe(items.indexOf('Orçamentos') + 1)
-  // os outros 6 continuam visíveis na barra de baixo
-  expect(screen.getAllByRole('link').filter((l) => !l.closest('li')?.classList.contains('max-md:hidden'))).toHaveLength(6)
+  // os outros 7 continuam visíveis na barra de baixo
+  expect(screen.getAllByRole('link').filter((l) => !l.closest('li')?.classList.contains('max-md:hidden'))).toHaveLength(7)
+})
+
+test('na barra do celular cada item é só ícone: o nome fica no aria-label e no title', () => {
+  render(<MemoryRouter><AppShell /></MemoryRouter>)
+  for (const name of ['Orçamento', 'Orçamentos', 'Projetos', 'Clientes', 'Estoque', 'Impressoras', 'Config']) {
+    const link = screen.getByRole('link', { name })
+    expect(link).toHaveAttribute('title', name)
+    expect(link.querySelector('span')).toHaveClass('max-md:hidden')
+  }
 })
 
 test('badge na aba Impressoras conta as baixas pendentes', () => {
