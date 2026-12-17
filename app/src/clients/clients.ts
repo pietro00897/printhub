@@ -101,6 +101,11 @@ export function deliveredText(o: Pick<ClientOrder, 'total' | 'delivered'>): stri
   return `${o.delivered} de ${o.total}`
 }
 
+/** Soma dos valores dos pedidos (centavos): o que falta cobrar de quem está em Entregue. */
+export function toCollectCents(c: Pick<Client, 'orders'>): number {
+  return c.orders.reduce((s, o) => s + (o.valueCents ?? 0), 0)
+}
+
 /** Resumo para a linha: soma dos pedidos, ou '' sem pedidos. */
 export function deliveredSummary(c: Pick<Client, 'orders'>): string {
   const total = c.orders.reduce((s, o) => s + o.total, 0)

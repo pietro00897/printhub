@@ -363,6 +363,8 @@ export interface ClientOrder {
   title: string
   total: number
   delivered: number
+  /** valor do pedido em centavos; opcional (ausente ou 0 = sem valor) */
+  valueCents?: number
 }
 
 /** Cliente da lista de pedidos. `position` é a prioridade manual (menor = primeiro). */

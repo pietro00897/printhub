@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest'
 import { PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
-import { addClients, deliveredSummary, moveClient, moveClientTo, nextStage, parseNames, setStage, sortClients, updateClient } from './clients'
+import { addClients, deliveredSummary, toCollectCents, moveClient, moveClientTo, nextStage, parseNames, setStage, sortClients, updateClient } from './clients'
 
 let db: PrintHubDB
 beforeEach(() => {
@@ -72,4 +72,8 @@ test('posições empatadas não travam a ordem', async () => {
   for (const n of ['Ana', 'Bruno']) await r.save({ id: n, name: n, stage: 'fazer', position: 5, orders: [], notes: '', updatedAt: '', deleted: false })
   await moveClient('Bruno', -1, ['Ana', 'Bruno'], db)
   expect(await names()).toEqual(['Bruno', 'Ana'])
+})
+
+test('toCollectCents soma os valores dos pedidos; sem valor conta zero', () => {
+  expect(toCollectCents({ orders: [{ id: 'a', title: '', total: 1, delivered: 1, valueCents: 12050 }, { id: 'b', title: '', total: 1, delivered: 0 }, { id: 'c', title: '', total: 1, delivered: 0, valueCents: 500 }] })).toBe(12550)
 })
