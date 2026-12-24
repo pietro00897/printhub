@@ -39,6 +39,8 @@ export interface EditorState {
   /** Cálculo por item; nulo em orçamento congelado (o snapshot manda). */
   calc: QuoteItemsBreakdown | null
   frozen: boolean
+  /** Nada de produção preenchido (nenhum item com tempo ou gramas, nem preço digitado): não há o que salvar ou enviar. */
+  empty: boolean
   /** Chame depois de salvar: apaga o rascunho guardado do formulário. */
   clearDraft: () => void
 }
@@ -95,6 +97,8 @@ export function QuickQuoteEditor({
   const descRef = useRef<HTMLDivElement>(null)
   const focusItemId = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
+  const adjustRef = useRef<HTMLDetailsElement>(null)
+  const laborRef = useRef<HTMLDivElement>(null)
   const [duplicating, setDuplicating] = useState(false)
 
   const input = useMemo(() => buildItemsCalcInput(form, ctx), [form, ctx])
@@ -109,10 +113,16 @@ export function QuickQuoteEditor({
     }
   }, [input, frozen, initial])
   const multi = form.items.length > 1
+  // Orçamento em branco daria só embalagem + margem (R$ 3,20): a placa pede tempo e gramas em vez de mostrar esse valor.
+  const empty =
+    !frozen &&
+    !!input &&
+    input.items.every((it, i) => it.machine.printHours <= 0 && it.machine.materials.every((m) => m.grams <= 0) && form.items[i].unitPriceCents === null)
+  const noLabor = !frozen && !empty && !!breakdown && form.items.every((it) => !(it.laborHours > 0))
 
   // Avisos por item; com 2 ou mais itens, cada aviso diz de qual item é. O prejuízo é do pedido todo.
   const warnings: string[] = []
-  if (input && breakdown && !frozen) {
+  if (input && breakdown && !frozen && !empty) {
     input.items.forEach((it, i) => {
       const prefix = multi ? `${itemDisplayName(form.items[i], i)}: ` : ''
       for (const w of findWarnings({ materials: it.machine.materials, printHours: it.machine.printHours }, { ...breakdown, profitCents: 0 })) {
@@ -370,7 +380,19 @@ export function QuickQuoteEditor({
     },
   }
 
-  const state: EditorState = { form, breakdown, calc, frozen, clearDraft }
+  /** "Incluir horas" da placa: abre o campo de mão de obra (nos Ajustes, ou no 1º item com vários itens). */
+  const focusLabor = () => {
+    let field: HTMLInputElement | null | undefined
+    if (multi) field = listRef.current?.querySelector<HTMLInputElement>('input[aria-label="Mão de obra, em horas por unidade"]')
+    else {
+      if (adjustRef.current) adjustRef.current.open = true
+      field = laborRef.current?.querySelector<HTMLInputElement>('input')
+    }
+    field?.scrollIntoView?.({ block: 'center' })
+    field?.focus()
+  }
+
+  const state: EditorState = { form, breakdown, calc, frozen, empty, clearDraft }
   const footerNode = footer?.(state)
   const filamentColor = ctx.filaments.find((f) => f.id === item.materials[0]?.filamentId)?.colorHex
 
@@ -408,7 +430,7 @@ export function QuickQuoteEditor({
             role="status"
             className="mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg bg-notice px-3 py-2.5 text-sm text-notice-ink"
           >
-            <span>Orçamento {STATUS_LABELS[initial.status].toLowerCase()}: valores congelados. Duplique para editar.</span>
+            <span>Orçamento {STATUS_LABELS[initial.status].toLowerCase()}: valores congelados. Errou algo? Use Duplicar para editar e mandar de novo.</span>
             {onDuplicate && (
               <button
                 type="button"
@@ -575,7 +597,7 @@ export function QuickQuoteEditor({
         )}
 
         {breakdown && (
-          <details className="group mt-7 border-t border-zinc-300 pt-3.5 dark:border-zinc-700">
+          <details ref={adjustRef} className="group mt-7 border-t border-zinc-300 pt-3.5 dark:border-zinc-700">
             <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden">
               <span className="inline-flex transition-transform duration-200 ease-[cubic-bezier(.16,1,.3,1)] group-open:rotate-90">
                 <ChevronRightIcon size={14} stroke={2.2} />
@@ -596,7 +618,11 @@ export function QuickQuoteEditor({
                 value={form.overrides.marginPct ?? ctx.settings.marginPct}
                 onChange={(marginPct) => update({ overrides: { ...form.overrides, marginPct } })}
               />
-              {!multi && <NumberInput label="Horas de mão de obra" min={0} value={item.laborHours} onChange={(laborHours) => updateItem(item.id, { laborHours })} />}
+              {!multi && (
+                <div ref={laborRef}>
+                  <NumberInput label="Horas de mão de obra" min={0} value={item.laborHours} onChange={(laborHours) => updateItem(item.id, { laborHours })} />
+                </div>
+              )}
               <MoneyInput label="Embalagem" min={0} cents={form.packagingCents} onChange={(packagingCents) => update({ packagingCents })} />
               <MoneyInput label="Frete" min={0} cents={form.shippingCents} onChange={(shippingCents) => update({ shippingCents })} />
               {anyImage && (
@@ -638,9 +664,11 @@ export function QuickQuoteEditor({
             items={plateItems}
             extrasCents={form.packagingCents + form.shippingCents}
             filamentColor={filamentColor}
-            onFinalPrice={multi ? noop : (cents) => updateItem(item.id, { unitPriceCents: Math.round(cents / item.quantity) })}
+            onFinalPrice={multi ? noop : (cents) => updateItem(item.id, { unitPriceCents: cents / Math.max(1, item.quantity) })}
             onResetFinal={multi ? noop : () => updateItem(item.id, { unitPriceCents: null })}
             actions={actions?.(state)}
+            pending={empty}
+            onAddLabor={noLabor ? focusLabor : undefined}
           />
         </div>
       )}

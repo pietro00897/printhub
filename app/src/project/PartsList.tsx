@@ -101,7 +101,12 @@ export function PartsList(props: {
                 {partWasteGrams(part) > 0 && (
                   <span className="num text-sm text-zinc-500">perda {formatG(partWasteGrams(part))} · {formatBRL(partWasteCents(part))}</span>
                 )}
-                {cost !== undefined && <span className="num ml-auto text-lg font-semibold">{formatBRL(cost)}</span>}
+                {cost !== undefined && (
+                  <span className="ml-auto flex items-baseline gap-1.5">
+                    <span className="text-[13px] text-zinc-500">Custo</span>
+                    <span className="num text-lg font-semibold">{formatBRL(cost)}</span>
+                  </span>
+                )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <select

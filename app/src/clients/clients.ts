@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db as defaultDb, type PrintHubDB } from '../db/db'
 import { repo, repos } from '../db/repo'
 import { newId } from '../domain/ids'
+import { normalizeText } from '../filaments/match'
 import { CLIENT_STAGES, type Client, type ClientOrder, type ClientStage } from '../domain/types'
 
 export const STAGE_LABEL: Record<ClientStage, string> = {
@@ -20,28 +21,39 @@ export function nextStage(stage: ClientStage): ClientStage | null {
   return CLIENT_STAGES[CLIENT_STAGES.indexOf(stage) + 1] ?? null
 }
 
+/** Chave do nome para achar repetidos: sem acento, sem caixa e com espaços normalizados ("  joão  SILVA" = "Joao Silva"). */
+export const clientNameKey = (name: string): string => normalizeText(name)
+
+/** Cliente já cadastrado com esse nome (pela chave), ou undefined. */
+export const findClientByName = (clients: Client[], name: string): Client | undefined => {
+  const key = clientNameKey(name)
+  return key ? clients.find((c) => clientNameKey(c.name) === key) : undefined
+}
+
 /** Uma linha por cliente; ignora linhas vazias e marcadores de lista ("-", "•", "1."), e nomes repetidos. */
 export function parseNames(text: string, existing: string[] = []): string[] {
-  const seen = new Set(existing.map((n) => n.trim().toLowerCase()))
+  const seen = new Set(existing.map(clientNameKey))
   const out: string[] = []
   for (const raw of text.split(/\r?\n/)) {
     const name = raw.replace(/^\s*(?:[-*•–]|\d+[.)])\s*/, '').trim()
-    if (!name || seen.has(name.toLowerCase())) continue
-    seen.add(name.toLowerCase())
+    if (!name || seen.has(clientNameKey(name))) continue
+    seen.add(clientNameKey(name))
     out.push(name)
   }
   return out
 }
 
-/** Cria clientes no fim da lista (etapa Orçamento). Devolve quantos entraram. */
+/** Cria clientes no fim da lista (etapa Orçamento). Nome já cadastrado (ou repetido na lista) não entra de novo. Devolve quantos entraram. */
 export async function addClients(names: string[], db: PrintHubDB = defaultDb): Promise<number> {
   const r = repos(db).clients
   const all = await r.list()
+  const seen = new Set(all.map((c) => clientNameKey(c.name)))
   let position = all.reduce((m, c) => Math.max(m, c.position), -1) + 1
   let n = 0
   for (const raw of names) {
-    const name = raw.trim()
-    if (!name) continue
+    const name = raw.trim().replace(/\s+/g, ' ')
+    if (!name || seen.has(clientNameKey(name))) continue
+    seen.add(clientNameKey(name))
     await r.save({ id: newId(), name, stage: 'orcamento', position: position++, orders: [], notes: '', updatedAt: '', deleted: false })
     n++
   }

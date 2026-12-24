@@ -56,3 +56,8 @@ test('abaixo de 768 px o filamento ocupa a linha inteira e Gramas + X vão embai
   expect(select.closest('[class~="max-md:col-span-2"]')).not.toBeNull()
   expect(screen.getByRole('button', { name: 'Remover filamento 1' })).toHaveClass('max-md:size-11')
 })
+
+test('gramas com fração aparecem com vírgula (43,31), não com ponto', async () => {
+  render(<MaterialsEditor materials={[{ filamentId: fil, grams: 43.31 }]} filaments={SEED_FILAMENTS} onChange={noop} />)
+  expect(await screen.findByLabelText('Gramas 1')).toHaveValue('43,31')
+})

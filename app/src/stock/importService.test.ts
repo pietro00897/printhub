@@ -134,7 +134,7 @@ test('newBatchId gera ids diferentes', () => {
 test('D3: linha conferir com filamento escolhido automaticamente lança sem bloquear', async () => {
   const fs = [fil('f1', { colorName: 'Branco', colorHex: '#ffffff' }), fil('f2', { colorName: 'Branco gelo', colorHex: '#f2f2f2' })]
   await Promise.all(fs.map((f) => repos(db).filaments.save(f)))
-  const rows = buildPreviewRows([line({ brand: 'Voolt', type: 'PETG', colorName: 'Branco neve', colorHex: '#fafafa', quantity: 2 })], { ...ctxOf(fs), preselectConferir: true })
+  const rows = buildPreviewRows([line({ type: 'PETG', colorName: 'Branco', colorHex: '#fafafa', quantity: 2 })], { ...ctxOf(fs), preselectConferir: true })
   expect(rows[0]).toMatchObject({ status: 'conferir', autoPicked: true })
   const res = await launchStockImport('b-auto', rows, fs, T, db)
   expect(res.spoolsCreated).toBe(2)

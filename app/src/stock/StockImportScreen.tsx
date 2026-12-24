@@ -16,6 +16,7 @@ import {
 import { launchStockImport, newBatchId, type StockImportResult } from './importService'
 import { findRepeatedBatch, repeatNotice } from './importRepeat'
 import { ImportPreviewRow } from './ImportPreviewRow'
+import { firstFieldOf } from './rowFocus'
 import { usableLocationId } from './stock'
 import { useStock } from './useStock'
 
@@ -139,7 +140,7 @@ export function StockImportScreen() {
     const key = focusRowKey.current
     if (!key) return
     focusRowKey.current = null
-    listRef.current?.querySelector<HTMLElement>(`[data-row-key="${key}"] input, [data-row-key="${key}"] select`)?.focus()
+    firstFieldOf(listRef.current?.querySelector(`[data-row-key="${key}"]`))?.focus()
   }, [rows])
   useEffect(() => {
     const index = focusAfterRemove.current

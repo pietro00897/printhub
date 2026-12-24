@@ -6,7 +6,7 @@ import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import type { Agent } from '../domain/types'
 import { NotificationsSection } from './NotificationsSection'
-import { generateTopic } from './ntfyTopic'
+import { generateTopic, ntfyServerError } from './ntfyTopic'
 import { seedTestData } from '../test/fixtures'
 
 const m = vi.hoisted(() => ({
@@ -112,4 +112,25 @@ test('servidor editável é salvo', async () => {
   await userEvent.type(input, 'https://ntfy.example.com')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar servidor' }))
   await waitFor(async () => expect((await repo.settings.get(SETTINGS_ID))?.ntfyServer).toBe('https://ntfy.example.com'))
+})
+
+test('ntfyServerError: só aceita endereço http(s) completo; vazio volta ao padrão', () => {
+  expect(ntfyServerError('')).toBeUndefined()
+  expect(ntfyServerError('https://ntfy.sh')).toBeUndefined()
+  expect(ntfyServerError(' http://192.168.0.10:8080 ')).toBeUndefined()
+  for (const bad of ['ntfy.sh', 'qualquer coisa', 'ftp://ntfy.sh', 'https://', 'javascript:alert(1)', 'https://ntfy .sh']) {
+    expect(ntfyServerError(bad)).toBe('Use um endereço completo, como https://ntfy.sh.')
+  }
+})
+
+test('servidor inválido mostra o erro e não deixa salvar', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  render(<NotificationsSection />)
+  const input = await screen.findByLabelText('Servidor ntfy')
+  await userEvent.clear(input)
+  await userEvent.type(input, 'meu servidor')
+  expect(input).toHaveAttribute('aria-invalid', 'true')
+  expect(input).toHaveAccessibleDescription('Use um endereço completo, como https://ntfy.sh.')
+  expect(screen.getByRole('button', { name: 'Salvar servidor' })).toBeDisabled()
+  expect((await repo.settings.get(SETTINGS_ID))?.ntfyServer).toBe('https://ntfy.sh')
 })

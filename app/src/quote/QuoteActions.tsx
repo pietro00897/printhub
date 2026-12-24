@@ -1,5 +1,5 @@
 import { friendlyError } from './friendlyError'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ChunkLoadError } from '../platform/loadChunk'
 import { FileIcon, WhatsAppIcon } from '../ui/icons'
 import { buttonCls } from '../ui/fields'
@@ -29,9 +29,13 @@ function SavedCheck() {
   )
 }
 
-export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: Handler; onWhatsApp: Handler; onPdf: Handler; onDuplicate: Handler; project?: { label: string; onClick: Handler } }) {
+export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: Handler; onWhatsApp: Handler; onPdf: Handler; onDuplicate: Handler; project?: { label: string; onClick: Handler }; blocked?: string | null }) {
   const [running, setRunning] = useState<Action | null>(null)
   const busy = running !== null
+  // Sem nada para cobrar ainda: salvar, enviar e gerar PDF ficam desligados, com o motivo embaixo.
+  const blocked = props.blocked ?? null
+  const blockedId = useId()
+  const blockedProps = blocked ? { 'aria-describedby': blockedId } : {}
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(() => Date.now() < flashUntil())
 
@@ -60,14 +64,15 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
   return (
     <div className="space-y-2">
       <div className="grid grid-cols-2 gap-2.5">
-        <button type="button" className={`${buttonCls} col-span-2`} disabled={busy} aria-busy={running === 'whatsapp' || undefined} onClick={run('whatsapp', props.onWhatsApp)}>
+        <button type="button" className={`${buttonCls} col-span-2`} disabled={busy || !!blocked} {...blockedProps} aria-busy={running === 'whatsapp' || undefined} onClick={run('whatsapp', props.onWhatsApp)}>
           <WhatsAppIcon />
           {running === 'whatsapp' ? 'Preparando envio…' : 'Enviar WhatsApp'}
         </button>
         <button
           type="button"
           className={`${secondaryCls} whitespace-nowrap`}
-          disabled={busy || !props.online}
+          disabled={busy || !props.online || !!blocked}
+          {...blockedProps}
           aria-busy={running === 'pdf' || undefined}
           aria-label={running === 'pdf' ? 'Gerando PDF…' : undefined}
           onClick={run('pdf', props.onPdf)}
@@ -82,7 +87,8 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
           <button
             type="button"
             className={`${secondaryCls} ${saved ? 'border-success-strong text-graphite-ok' : ''}`}
-            disabled={busy}
+            disabled={busy || !!blocked}
+            {...blockedProps}
             onClick={run('save', props.onSave, () => setSaved(true))}
           >
             {saved ? (
@@ -99,6 +105,7 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
           <button type="button" className={`${secondaryCls} col-span-2`} disabled={busy} onClick={run('project', props.project.onClick)}>{props.project.label}</button>
         )}
       </div>
+      {blocked && <p id={blockedId} className="text-xs text-graphite-muted">{blocked}</p>}
       {!props.online && (
         <p className="text-xs text-graphite-muted">Offline: o WhatsApp vai só com o texto. PDF e link ficam para quando houver internet.</p>
       )}

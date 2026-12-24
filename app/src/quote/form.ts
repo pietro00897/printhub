@@ -7,6 +7,7 @@ import type { ParsedMaterial, ParsedSlice } from '../parser/types'
 import { colorDistance, normalizeType } from '../filaments/match'
 import { densityFor, gramsPerHourOf } from './estimate'
 import { normalizeQuote } from './items'
+import { defaultChannelId, defaultPrinterId } from './lastDefaults'
 
 export interface QuoteContext {
   printers: PrinterProfile[]
@@ -53,7 +54,7 @@ export function emptyItem(ctx: QuoteContext): ItemForm {
   return {
     id: newId(),
     name: '',
-    printerId: ctx.printers[0]?.id ?? '',
+    printerId: defaultPrinterId(ctx.printers),
     hoursText: '',
     laborHours: 0,
     quantity: 1,
@@ -69,7 +70,7 @@ export function emptyForm(ctx: QuoteContext): QuoteForm {
     id: null,
     customer: '',
     description: '',
-    channelId: ctx.channels[0]?.id ?? '',
+    channelId: defaultChannelId(ctx.channels),
     packagingCents: ctx.settings.packagingCents,
     shippingCents: 0,
     overrides: {},

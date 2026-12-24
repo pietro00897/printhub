@@ -88,3 +88,22 @@ test('"Não" dispensa o aviso sem mudar o status', async () => {
   expect(screen.queryByText('Rolo acabou?')).toBeNull()
   expect((await repo.spools.get(spoolId))?.status).toBe('active')
 })
+
+test('pesar abaixo da tara avisa e só grava 0 g com confirmação', async () => {
+  await renderActions()
+  await userEvent.click(screen.getByRole('button', { name: 'Pesar' }))
+  await userEvent.type(screen.getByLabelText('Peso na balança (g)'), '150{Enter}')
+  expect(screen.getByRole('alert')).toHaveTextContent('O peso é menor que o carretel vazio (tara 200 g). Confira a balança ou a tara.')
+  expect(screen.queryByRole('button', { name: 'Confirmar' })).toBeNull()
+  // o Enter não gravou
+  expect(await remaining()).toBe(1000)
+  // corrigindo a tara, o aviso some e volta o Confirmar
+  await userEvent.clear(screen.getByLabelText('Tara (g)'))
+  await userEvent.type(screen.getByLabelText('Tara (g)'), '100')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Confirmar' })).toBeEnabled()
+  await userEvent.clear(screen.getByLabelText('Tara (g)'))
+  await userEvent.type(screen.getByLabelText('Tara (g)'), '200')
+  await userEvent.click(screen.getByRole('button', { name: 'Gravar 0 g mesmo assim' }))
+  await waitFor(async () => expect(await remaining()).toBe(0))
+})
