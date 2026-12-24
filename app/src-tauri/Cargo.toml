@@ -2,7 +2,7 @@
 name = "app"
 version = "0.4.4"
 description = "PrintHub — orçamentos de impressão 3D"
-authors = ["Pedro"]
+authors = ["PrintHub"]
 publish = false
 repository = "https://github.com/pietro00897/printhub"
 edition = "2024"
@@ -24,3 +24,7 @@ log = "0.4"
 tauri = { version = "2.12.3" }
 tauri-plugin-log = "2"
 tauri-plugin-opener = "2"
+tauri-plugin-deep-link = "2"
+
+[target.'cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))'.dependencies]
+tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
