@@ -16,7 +16,8 @@ pagamento ou aceite de termos.
 | Classificação de conteúdo (IARC) | Questionário no Play Console **(você)**; app de produtividade, sem conteúdo sensível → Livre |
 | Conta de desenvolvedor (taxa única de US$ 25) | **(você)** |
 | Teste fechado com 12 testadores por 14 dias seguidos | Obrigatório para conta pessoal nova antes de liberar a produção **(você)** |
-| Ícone 512×512, imagem de destaque 1024×500, 2+ prints de celular | A preparar |
+| Ícone 512×512 e imagem de destaque 1024×500 | Prontos em `docs/loja/` |
+| 2+ prints de celular | **(você)**, tirados do app no celular |
 
 ### Chave de upload (você)
 
@@ -43,13 +44,26 @@ pagamento ou aceite de termos.
 
 | Exigência | Situação |
 | --- | --- |
-| Projeto iOS do Capacitor (`app/ios`) | Falta criar (`npx cap add ios`) |
-| Build sem Mac | Runner `macos-latest` do GitHub Actions com certificado e perfil nos secrets |
-| Entrar com a Apple (diretriz 4.8: obrigatório quando há login do Google) | Falta: botão no app + provedor Apple no Supabase |
+| Projeto iOS do Capacitor (`app/ios`) | Pronto, com o link de volta do login e os textos de permissão em português |
+| Build sem Mac | Pronto: o CI compila o iPhone em cada PR; o release arquiva, assina na nuvem e envia para o TestFlight quando os secrets da Apple existem |
+| Entrar com a Apple (diretriz 4.8: obrigatório quando há login do Google) | Pronto no app; falta ligar o provedor Apple no Supabase **(você)** |
 | Exclusão de conta dentro do app (diretriz 5.1.1(v)) | Pronto (mesma tela do Android) |
+| Ícone | Pronto (logo do PrintHub em `ios/App/App/Assets.xcassets`) |
 | Política de privacidade e "rótulos de privacidade" no App Store Connect | Política pronta; rótulos com as mesmas respostas da Play **(você)** |
 | Apple Developer Program (US$ 99 por ano) | **(você)** |
-| Deep link do login (`com.pietro.printhub://login-callback`) no `Info.plist` | Falta, junto com o projeto iOS |
+
+### Chave da App Store Connect (você)
+
+1. Em App Store Connect → Usuários e acesso → Integrações → Chaves da API, crie uma chave com acesso **Admin** e baixe o `.p8` (só dá pra baixar uma vez).
+2. No GitHub → Settings → Secrets → Actions, crie: `ASC_KEY_P8_BASE64` (o `.p8` em base64), `ASC_KEY_ID`, `ASC_ISSUER_ID` e `APPLE_TEAM_ID` (o Team ID da sua conta de desenvolvedor).
+3. Crie o app no App Store Connect com o Bundle ID `com.pietro.printhub`.
+4. Rode o workflow **Release**: o build vai para o TestFlight e de lá você envia para revisão.
+
+### Entrar com a Apple no Supabase (você)
+
+1. No Apple Developer: crie um **Services ID** (ex.: `com.pietro.printhub.login`) com "Sign in with Apple" e o endereço de retorno `https://SEU-PROJETO.supabase.co/auth/v1/callback`.
+2. Crie uma **chave** com "Sign in with Apple" e baixe o `.p8`.
+3. No Supabase → Authentication → Providers → Apple: ligue, cole o Services ID, o Team ID, o Key ID e o conteúdo da chave.
 
 ## Supabase em produção (você, no painel)
 
