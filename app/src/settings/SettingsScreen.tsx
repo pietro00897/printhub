@@ -17,6 +17,7 @@ import { PdfStylePicker } from './PdfStylePicker'
 import { LocationsSection } from './LocationsSection'
 import { PasswordSection } from './PasswordSection'
 import { DeleteAccountSection } from './DeleteAccountSection'
+import { LogoutSection } from './LogoutSection'
 import { NotificationsSection } from './NotificationsSection'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
@@ -344,15 +345,11 @@ export function SettingsScreen({ onLogout, changePassword, deleteAccount }: { on
         </button>
       </section>
 
-      {changePassword && <PasswordSection changePassword={changePassword} />}
+      {changePassword && <PasswordSection changePassword={changePassword} recovering={window.location.hash.includes('senha=nova')} />}
 
       {deleteAccount && <DeleteAccountSection deleteAccount={deleteAccount} />}
 
-      {onLogout && (
-        <div className="border-t border-zinc-300 pt-8 dark:border-zinc-700">
-          <button type="button" className={secondaryButtonCls} onClick={onLogout}>Sair</button>
-        </div>
-      )}
+      {onLogout && <LogoutSection onLogout={onLogout} />}
     </div>
   )
 }
