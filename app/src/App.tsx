@@ -89,6 +89,13 @@ export default function App() {
   useEffect(() => {
     void ensureSeeds(db).catch((e) => console.error('Falha ao criar dados de exemplo', e))
   }, [])
+  // Link de "Esqueci a senha": a pessoa entra pela recuperação e vai direto criar a senha nova.
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') window.location.hash = '#/config?senha=nova'
+    })
+    return () => data.subscription.unsubscribe()
+  }, [])
   // Volta do login com Google (ou do link de confirmação de e-mail) no app instalado.
   useEffect(() => {
     let stop: (() => void) | undefined
@@ -116,6 +123,14 @@ export default function App() {
           const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: authRedirectUrl() } })
           if (error) throw error
           return data.session ? 'signed-in' : 'confirm-email'
+        }}
+        resetPassword={async (email) => {
+          const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: authRedirectUrl() })
+          if (error) throw error
+        }}
+        resendConfirmation={async (email) => {
+          const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: authRedirectUrl() } })
+          if (error) throw error
         }}
         signInWithGoogle={async () => {
           setAuthError(null)

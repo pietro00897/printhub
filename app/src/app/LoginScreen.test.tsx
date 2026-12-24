@@ -63,3 +63,34 @@ test('mostra o erro que voltou do navegador', () => {
   render(<LoginScreen signIn={vi.fn()} initialError="O login com Google ainda não está ligado neste servidor." />)
   expect(screen.getByRole('alert')).toHaveTextContent('Google ainda não está ligado')
 })
+
+test('esqueci a senha pede o e-mail e manda o link', async () => {
+  const resetPassword = vi.fn().mockResolvedValue(undefined)
+  render(<LoginScreen signIn={vi.fn()} resetPassword={resetPassword} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Esqueci a senha' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Digite seu e-mail')
+  expect(resetPassword).not.toHaveBeenCalled()
+  await userEvent.type(screen.getByLabelText('E-mail'), 'ana@exemplo.com')
+  await userEvent.click(screen.getByRole('button', { name: 'Esqueci a senha' }))
+  expect(resetPassword).toHaveBeenCalledWith('ana@exemplo.com')
+  expect(await screen.findByRole('status')).toHaveTextContent('mandamos um link')
+})
+
+test('depois de criar conta dá para reenviar a confirmação', async () => {
+  const resendConfirmation = vi.fn().mockResolvedValue(undefined)
+  render(<LoginScreen signIn={vi.fn()} signUp={vi.fn().mockResolvedValue('confirm-email')} resendConfirmation={resendConfirmation} />)
+  expect(screen.queryByRole('button', { name: 'Reenviar e-mail de confirmação' })).not.toBeInTheDocument()
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  await userEvent.type(screen.getByLabelText('E-mail'), 'bia@exemplo.com')
+  await userEvent.type(screen.getByLabelText('Senha (mínimo 8 caracteres)'), 'senhaforte1')
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  await userEvent.click(await screen.findByRole('button', { name: 'Reenviar e-mail de confirmação' }))
+  expect(resendConfirmation).toHaveBeenCalledWith('bia@exemplo.com')
+})
+
+test('erro antigo do Google some ao trocar para criar conta', async () => {
+  render(<LoginScreen signIn={vi.fn()} signUp={vi.fn()} initialError="Falhou o Google" />)
+  expect(screen.getByRole('alert')).toHaveTextContent('Falhou o Google')
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
