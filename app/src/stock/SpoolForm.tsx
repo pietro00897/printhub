@@ -2,12 +2,14 @@ import { useState } from 'react'
 import type { Filament, Location, Spool } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { focusFirstInvalid } from '../ui/formValidity'
 import { surfaceCls } from '../ui/layout'
 import { createSpools } from './stockService'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
 
 const DEFAULT_TARE_G = 200
+const QUANTITY_ERROR = 'Use um número inteiro de 1 a 50.'
 
 export function SpoolForm({
   filaments, locations, spools, defaultLocationId, onDone,
@@ -44,7 +46,9 @@ export function SpoolForm({
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.tareG
   const net = initialNetG ?? filament?.spoolWeightG ?? 1000
   const tare = tareG ?? lastTare ?? DEFAULT_TARE_G
-  const valid = !!filament && !!locationId && net > 0 && tare >= 0 && quantity >= 1 && quantity <= 50
+  // Quantidade de rolos: inteiro de 1 a 50 ("2,5" não passa; antes virava 2 sem aviso).
+  const quantityOk = Number.isInteger(quantity) && quantity >= 1 && quantity <= 50
+  const valid = !!filament && !!locationId && net > 0 && tare >= 0 && quantityOk
 
   return (
     <form
@@ -52,7 +56,7 @@ export function SpoolForm({
       className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
-        if (!valid || busy) return
+        if (!valid || busy || focusFirstInvalid(e.currentTarget)) return
         setBusy(true)
         void (async () => {
           await createSpools({ filamentId, locationId, initialNetG: net, tareG: tare, notes, quantity })
@@ -80,9 +84,9 @@ export function SpoolForm({
           {places.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       </Field>
-      <NumberInput key={`net-${filamentId}`} label="Peso líquido inicial (g)" value={net} onChange={setInitialNetG} />
-      <NumberInput key={`tare-${filamentId}`} label="Tara (g)" value={tare} onChange={setTareG} />
-      <NumberInput label="Quantidade" value={quantity} onChange={setQuantity} />
+      <NumberInput key={`net-${filamentId}`} label="Peso líquido inicial (g)" min={1} value={net} onChange={setInitialNetG} />
+      <NumberInput key={`tare-${filamentId}`} label="Tara (g)" min={0} value={tare} onChange={setTareG} />
+      <NumberInput label="Quantidade" value={quantity} onChange={setQuantity} error={quantityOk ? undefined : QUANTITY_ERROR} />
       <TextInput label="Notas" value={notes} onChange={setNotes} />
       <div className="flex flex-wrap items-center gap-2 md:col-span-2">
         <button className={buttonCls} disabled={!valid || busy} aria-describedby={valid ? undefined : 'spool-save-hint'}>Salvar</button>

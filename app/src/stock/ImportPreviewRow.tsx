@@ -221,7 +221,7 @@ export function ImportPreviewRow({ row, filaments, places, index, compact, onCha
       </p>
 
       <div className="col-span-3 min-w-0 @2xl:col-span-5 @4xl:col-span-1 @4xl:col-start-2 @4xl:row-start-1">
-        {row.status === 'conferir' ? (
+        {row.status === 'conferir' || (row.status === 'novo' && row.candidates.length > 0) ? (
           <FilamentPicker row={row} filaments={filaments} onChange={onChange} describedBy={errIds} invalid={has(MSG_PICK)} />
         ) : row.choice === 'existing' ? (
           <p className="m-0 flex min-h-[42px] min-w-0 items-center gap-2" title={label}>
@@ -229,6 +229,9 @@ export function ImportPreviewRow({ row, filaments, places, index, compact, onCha
             <span className="truncate font-medium">{label}</span>
           </p>
         ) : null}
+        {row.status === 'novo' && row.choice === 'new' && row.candidates.length > 0 && (
+          <p className="m-0 mt-1 text-[12.5px] text-zinc-500">Marca diferente da do filamento parecido: vai criar um filamento novo. Se for o mesmo, escolha-o acima.</p>
+        )}
         {row.choice === 'new' && (
           <div className="mt-2 grid grid-cols-2 gap-2 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
             <label className="block min-w-0">

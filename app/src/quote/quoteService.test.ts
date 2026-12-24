@@ -2,17 +2,18 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import { openExternal } from '../platform/openExternal'
 import { uploadQuotePdf } from '../share/upload'
 import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext } from './form'
 import { saveQuote, shareOnWhatsApp } from './quoteService'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 vi.mock('../platform/openExternal', () => ({ openExternal: vi.fn().mockResolvedValue(undefined) }))
 vi.mock('../share/upload', () => ({ uploadQuotePdf: vi.fn().mockResolvedValue('https://cdn/u1/t.pdf') }))
 vi.mock('../cloud/supabase', () => ({ supabase: {} }))
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [{ ...emptyItem(ctx), hoursText: '1h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 20 }] }] }
 
 beforeEach(async () => {

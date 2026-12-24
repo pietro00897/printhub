@@ -4,9 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import { StockScreen } from './StockScreen'
 import { consumeSpool, createSpools, setSpoolStatus } from './stockService'
+import { seedTestData } from '../test/fixtures'
 
 async function renderScreen(path = '/estoque') {
   render(
@@ -25,7 +25,7 @@ let locations: Awaited<ReturnType<typeof repo.locations.list>>
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   filaments = await repo.filaments.list()
   locations = (await repo.locations.list()).sort((a, b) => a.order - b.order)
 })
@@ -151,4 +151,13 @@ test('filtro Arquivados mostra rolos de locais arquivados', async () => {
   await userEvent.selectOptions(screen.getByLabelText('Local'), 'Arquivados')
   expect(await screen.findByRole('region', { name: locations[0].name })).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: locations[1].name })).toBeNull()
+})
+
+test('rolos de um local vêm ordenados pelo código', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200, quantity: 3 })
+  await repo.spools.save({ ...a, code: 'R-010' })
+  await renderScreen()
+  const casaA = await screen.findByRole('region', { name: 'Casa A' })
+  const codes = within(casaA).getAllByText(/^R-\d+$/).map((el) => el.textContent)
+  expect(codes).toEqual(['R-002', 'R-003', 'R-010'])
 })

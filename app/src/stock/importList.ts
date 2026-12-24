@@ -207,7 +207,8 @@ function splitPurchases(raw: string, hints?: ParsedStockHints): string[] {
 }
 
 function parseFreeLine(raw: string, lineNo: number, hints?: ParsedStockHints): ParsedStockLine {
-  let s = raw
+  // diâmetro ("1,75mm", "1.75 mm", "2,85mm") não é marca nem preço: sai antes de ler o resto
+  let s = raw.replace(/(?<![\d.,])(?:1[.,]75|2[.,]85|3[.,]00?)\s*mm\b/gi, ' ')
   const f = () => fold(s)
   const run = (re: RegExp) => re.exec(f())
   const uncertain = new Set<UncertainField>()

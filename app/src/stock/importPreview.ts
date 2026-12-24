@@ -98,9 +98,14 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
   row.uncertain = sortDoubts(line.uncertain ?? [])
   row.priceCents = line.priceCents ?? null
 
-  const suggested = line.filamentId ? ctx.filaments.find((f) => f.id === line.filamentId && isActive(f)) : undefined
+  const typedBrand = line.brand?.trim() ? normalizeBrand(line.brand) : ''
+  /** A linha traz marca e ela não é a do filamento: nunca escolher esse filamento sozinho (o preço dele mudaria). */
+  const otherBrand = (f: Filament) => !!typedBrand && normalizeBrand(f.brand) !== typedBrand
+  const suggestedRaw = line.filamentId ? ctx.filaments.find((f) => f.id === line.filamentId && isActive(f)) : undefined
+  const suggested = suggestedRaw && !otherBrand(suggestedRaw) ? suggestedRaw : undefined
   const match = findFilamentMatch({ brand: line.brand, type: line.type, colorName: line.colorName, colorHex: line.colorHex }, ctx.filaments)
   row.candidates = match.candidates.map((f) => f.id)
+  if (suggestedRaw && !suggested && !row.candidates.includes(suggestedRaw.id)) row.candidates.push(suggestedRaw.id)
 
   let existing: Filament | undefined
   if (suggested) {
@@ -110,6 +115,11 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
   } else if (match.kind === 'igual') {
     row.status = 'existe'
     existing = match.filament
+  } else if (match.kind === 'parecidos' && match.candidates.every(otherBrand)) {
+    // Marca digitada diferente de todos os parecidos (ex.: "Voolt" x "Genérico"): o padrão é criar o filamento da linha.
+    // Os parecidos seguem no select para a pessoa escolher, se quiser.
+    row.status = 'novo'
+    row.choice = 'new'
   } else if (match.kind === 'parecidos') {
     row.status = 'conferir'
     if (ctx.preselectConferir) {
@@ -143,7 +153,7 @@ export const renumberRows = (rows: PreviewRow[]): PreviewRow[] => rows.map((r, i
 
 // ---------- dúvida do leitor (IA4) ----------
 
-/** D5 (decisão do Pedro, pode virar B): com `true`, linha com dúvida aberta bloqueia o "Lançar". Único ponto de troca. */
+/** D5 (decisão de produto, pode virar B): com `true`, linha com dúvida aberta bloqueia o "Lançar". Único ponto de troca. */
 export const DOUBT_BLOCKS_LAUNCH = true
 
 const DOUBT_ORDER: UncertainField[] = ['quantity', 'netG', 'priceCents']

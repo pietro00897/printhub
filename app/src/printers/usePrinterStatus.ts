@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useOnline } from '../app/useOnline'
+import { friendlyError } from '../cloud/friendlyError'
 import type { PrinterStatus } from '../domain/types'
 import { listStatus, watchStatus } from './printersClient'
 
@@ -22,7 +23,7 @@ export function usePrinterStatus(): { statuses: Map<string, PrinterStatus>; load
           setStatuses(new Map(rows.map((s) => [s.printerId, s])))
           setError(null)
         })
-        .catch((e) => { if (active) setError(e instanceof Error ? e.message : String(e)) })
+        .catch((e) => { if (active) setError(friendlyError(e, { fallback: 'Não consegui atualizar o estado das impressoras. Tente de novo em instantes.' })) })
         .finally(() => { if (active) setLoading(false) })
     }
     const first = setTimeout(load, 0)

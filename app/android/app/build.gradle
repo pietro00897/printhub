@@ -16,8 +16,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Assinatura para a Play Store: só existe quando o workflow de release recebe a chave de upload
+    // (secrets ANDROID_UPLOAD_KEYSTORE_BASE64 etc.). A chave nunca fica no repositório.
+    signingConfigs {
+        if (System.getenv("ANDROID_UPLOAD_KEYSTORE")) {
+            upload {
+                storeFile file(System.getenv("ANDROID_UPLOAD_KEYSTORE"))
+                storePassword System.getenv("ANDROID_UPLOAD_STORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_UPLOAD_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (System.getenv("ANDROID_UPLOAD_KEYSTORE")) {
+                signingConfig signingConfigs.upload
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Agent, Part, PrintHistory, PrinterProfile } from '../domain/types'
 import { newProject } from '../project/record'
 import { spoolRemaining } from '../stock/stock'
@@ -20,6 +20,7 @@ vi.mock('../sliced/slicedClient', async (orig) => ({ ...(await orig<typeof impor
 import { marcar } from './loads'
 import { setSpoolStatus } from '../stock/stockService'
 import { FinishedPrintsBanner } from './FinishedPrintsBanner'
+import { TEST_PRINTERS, seedTestData } from '../test/fixtures'
 
 const fil = SEED_FILAMENTS[0].id
 const hist = (patch: Partial<PrintHistory> = {}): PrintHistory => ({
@@ -32,7 +33,7 @@ const remaining = async (spoolId: string) => spoolRemaining((await repo.spoolEve
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   await db.printers.clear()
   await repo.printers.save({ id: 'p1', name: 'Neptune', powerW: 1, purchaseCents: 1, lifeHours: 1, maintenanceCentsPerHour: 0, updatedAt: '', deleted: false } as unknown as PrinterProfile)
   m.agents = [{ id: 'a1', locationId: 'seed-location-casa-b', printers: [{ printerId: 'p1', driver: 'moonraker', capabilities: [], cameraStreamUrl: null }] } as unknown as Agent]
@@ -96,7 +97,7 @@ test('Voltar fecha o formulário sem gravar deducted', async () => {
 })
 
 async function seedPartProject(status: Part['status'] = 'printing') {
-  const p = newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
+  const p = newProject({ printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
   await repo.projects.save({ ...p, id: 'pr1', status: 'printing', parts: [{ ...part, status }] })
 }
 

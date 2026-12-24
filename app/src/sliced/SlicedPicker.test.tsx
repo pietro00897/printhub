@@ -126,7 +126,7 @@ test('estados: carregando, vazio curto, offline e erro', async () => {
   unmount()
   h.list.mockResolvedValue([])
   const r2 = render(<SlicedPicker actionLabel={chooseLabel} onDone={() => {}} />)
-  expect(await screen.findByText('Nenhum fatiado ainda. Eles aparecem aqui quando o agente novo está rodando no notebook.')).toBeInTheDocument()
+  expect(await screen.findByText('Nenhum fatiado ainda. Eles aparecem aqui quando o agente do PrintHub está rodando no seu computador.')).toBeInTheDocument()
   r2.unmount()
   h.list.mockRejectedValue(new SlicedError('offline', 'Sem internet'))
   const r3 = render(<SlicedPicker actionLabel={chooseLabel} onDone={() => {}} />)

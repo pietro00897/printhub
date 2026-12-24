@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest'
 import { PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { PartStatus } from '../domain/types'
 import { newProject } from '../project/record'
 import { spoolRemaining } from './stock'
@@ -9,6 +9,7 @@ import {
   adjustSpool, consumeSpool, createSpools, deductForPart, deleteSpool, moveSpool, partDeductions, revertPart, setInitialNetG,
   setSpoolStatus, swapLocationOrder, weighSpool,
 } from './stockService'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 let db: PrintHubDB
 beforeEach(() => {
@@ -17,7 +18,7 @@ beforeEach(() => {
 
 const T = (n: number) => new Date(Date.UTC(2026, 0, 1, 0, n))
 const base = { filamentId: 'f1', locationId: 'l1', initialNetG: 1000, tareG: 200 }
-const ctx = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 async function seedProject(status: PartStatus = 'printed', target: PrintHubDB = db) {
   const p = newProject(ctx)
   const project = { ...p, id: 'p1', parts: [{ ...p.parts[0], id: 'part1', status }] }

@@ -1,7 +1,8 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
+import { repo } from '../db/repo'
 import { FilamentsScreen } from './FilamentsScreen'
 
 beforeEach(async () => {
@@ -62,13 +63,18 @@ test('Salvar fica desabilitado sem marca', async () => {
   expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
 })
 
-test('Salvar fica desabilitado com peso do rolo zero', async () => {
+test('peso do rolo zero mostra o erro no campo e não salva', async () => {
   render(<FilamentsScreen />)
   await userEvent.click(screen.getByRole('button', { name: 'Novo filamento' }))
   await userEvent.type(screen.getByLabelText('Marca'), 'Voolt')
-  await userEvent.clear(screen.getByLabelText('Peso do rolo (g)'))
-  await userEvent.type(screen.getByLabelText('Peso do rolo (g)'), '0')
-  expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+  const peso = screen.getByLabelText('Peso do rolo (g)')
+  await userEvent.clear(peso)
+  await userEvent.type(peso, '0')
+  expect(peso).toHaveAttribute('aria-invalid', 'true')
+  expect(peso).toHaveAccessibleDescription('Use um valor a partir de 1.')
+  fireEvent.submit(screen.getByRole('form', { name: 'Filamento' }))
+  expect(peso).toHaveFocus()
+  expect((await repo.filaments.list()).some((f) => f.brand === 'Voolt')).toBe(false)
 })
 
 test('a dica do formulário só aparece quando inválido e não vira nome do botão', async () => {

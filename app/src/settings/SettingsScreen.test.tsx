@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { SETTINGS_ID, ensureSeeds } from '../db/seeds'
+import { SETTINGS_ID } from '../db/seeds'
 import type { Agent } from '../domain/types'
 import { SettingsScreen } from './SettingsScreen'
+import { seedTestData } from '../test/fixtures'
 
 const agentsMock = vi.hoisted(() => ({ agents: [] as Agent[] }))
 vi.mock('../agents/useAgents', () => ({
@@ -16,7 +17,7 @@ beforeEach(async () => {
   agentsMock.agents = []
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 test('salva a tarifa de energia', async () => {
@@ -34,7 +35,8 @@ test('lista impressoras e canais iniciais e chama sair', async () => {
   expect(await screen.findByDisplayValue('Flashforge AD5X')).toBeInTheDocument()
   expect(await screen.findByDisplayValue('Mercado Livre (Clássico)')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
-  expect(onLogout).toHaveBeenCalled()
+  // Sair agora sincroniza e confere o que falta enviar antes de chamar onLogout
+  await waitFor(() => expect(onLogout).toHaveBeenCalled())
 })
 
 test('mostra o título da página', async () => {
@@ -278,4 +280,52 @@ test('o aviso de salvo some ao editar um campo do próprio form', async () => {
 test('o grupo das miniaturas tem o nome Estilo do PDF', async () => {
   render(<SettingsScreen />)
   expect(await screen.findByRole('group', { name: 'Estilo do PDF' })).toBeInTheDocument()
+})
+
+test('campo de custo apagado não salva nem diz "Custos salvos."', async () => {
+  render(<SettingsScreen />)
+  const margem = await screen.findByLabelText('Margem padrão (%)')
+  const before = (await repo.settings.get(SETTINGS_ID))?.marginPct
+  await userEvent.clear(margem)
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  expect(margem).toHaveAttribute('aria-invalid', 'true')
+  expect(margem).toHaveAccessibleDescription('Preencha este campo.')
+  expect(margem).toHaveFocus()
+  expect(screen.queryByText('Custos salvos.')).toBeNull()
+  expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(before)
+})
+
+test('apagar um campo depois de salvar tira o "Custos salvos."', async () => {
+  render(<SettingsScreen />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Salvar custos' }))
+  expect(await screen.findByText('Custos salvos.')).toBeInTheDocument()
+  await userEvent.clear(screen.getByLabelText('Taxa de falha (%)'))
+  expect(screen.queryByText('Custos salvos.')).toBeNull()
+})
+
+test('validade do orçamento não aceita 0 dias e taxa de falha negativa não salva calada', async () => {
+  render(<SettingsScreen />)
+  const validade = await screen.findByLabelText('Validade do orçamento (dias)')
+  await userEvent.clear(validade)
+  await userEvent.type(validade, '0')
+  expect(validade).toHaveAccessibleDescription('Use um valor a partir de 1.')
+  const falha = screen.getByLabelText('Taxa de falha (%)')
+  await userEvent.clear(falha)
+  await userEvent.type(falha, '-5')
+  const before = (await repo.settings.get(SETTINGS_ID))?.failureRatePct
+  // indo direto para Salvar com valor fora da faixa: o erro fica à vista e nada é salvo
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  expect(falha).toHaveValue('-5')
+  expect(falha).toHaveFocus()
+  expect((await repo.settings.get(SETTINGS_ID))?.failureRatePct).toBe(before)
+  // saindo do campo de outro jeito, ele encosta no limite e aí salva
+  await userEvent.tab()
+  expect(falha).toHaveValue('0')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  await waitFor(async () => {
+    const s = await repo.settings.get(SETTINGS_ID)
+    expect(s?.quoteValidityDays).toBe(1)
+    expect(s?.failureRatePct).toBe(0)
+  })
+  expect(validade).toHaveValue('1')
 })

@@ -2,11 +2,15 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState } from 'react'
 import { isOnline, removeAgent, setPaused } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
+import { friendlyError } from '../cloud/friendlyError'
 import { repo } from '../db/repo'
+import { openExternal } from '../platform/openExternal'
 import type { Agent } from '../domain/types'
 import { secondaryButtonCls } from '../ui/fields'
 import { Chip, SectionTitle, errorCls, surfaceCls } from '../ui/layout'
 import { WatchFoldersBlock, type WatchDraft } from './WatchFoldersBlock'
+
+const AGENT_HELP_URL = 'https://github.com/pietro00897/printhub/blob/main/agent/README.md'
 
 function lastSeenText(agent: Agent, now: number): string {
   if (!agent.lastSeen) return 'nunca visto'
@@ -42,7 +46,7 @@ function AgentCard({ agent, locationName, now, onChanged, draft, onDraftChange }
       setError(null)
       onChanged()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(friendlyError(e, { fallback: 'Não consegui alterar o agente. Tente de novo em instantes.' }))
     }
   }
   return (
@@ -103,9 +107,23 @@ export function AgentsSection() {
       ) : loading ? (
         <p className="text-sm text-zinc-500">Carregando agentes…</p>
       ) : error ? (
-        <p role="alert" className={errorCls}>Não consegui carregar os agentes: {error}</p>
+        <p role="alert" className={errorCls}>{error}</p>
       ) : agents.length === 0 ? (
-        <p className="text-sm text-zinc-500">Nenhum agente instalado. Veja agent/README.md.</p>
+        <div className="space-y-1 text-sm text-zinc-500">
+          <p>Nenhum agente instalado.</p>
+          <p>
+            O agente é opcional: é um programa que roda num computador perto das impressoras e só é preciso para
+            acompanhar e mandar imprimir por aqui. Orçamentos, estoque e projetos funcionam sem ele.{' '}
+            <button
+              type="button"
+              className="font-semibold text-orange-700 underline underline-offset-2 dark:text-orange-300"
+              onClick={() => void openExternal(AGENT_HELP_URL).catch(() => {})}
+            >
+              Veja como instalar o agente
+            </button>
+            .
+          </p>
+        </div>
       ) : (
         <ul className="space-y-2">
           {agents.map((a) => <AgentCard key={a.id} agent={a} locationName={locationName(a.locationId)} now={now} onChanged={() => void refresh()} draft={drafts[a.id] ?? null} onDraftChange={(d) => setDraft(a.id, d)} />)}

@@ -5,13 +5,14 @@ import { beforeEach, expect, test } from 'vitest'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext } from '../quote/form'
 import { buildQuoteRecord } from '../quote/record'
 import { ProjectScreen } from './ProjectScreen'
 import { projectFromQuote } from './record'
+import { TEST_PRINTERS, seedTestData } from '../test/fixtures'
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const form = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [{ ...emptyItem(ctx), hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }] }
 const quote = buildQuoteRecord(form, ctx, calculateQuoteItems(buildItemsCalcInput(form, ctx)!))
 const NOW = '2026-10-14T10:00:00.000Z'
@@ -35,7 +36,7 @@ async function renderProject() {
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 test('projeto inexistente mostra o aviso', async () => {

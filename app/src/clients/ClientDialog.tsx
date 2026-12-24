@@ -15,10 +15,10 @@ function OrderCard({ order, onChange, onRemove }: { order: ClientOrder; onChange
     <li className={`${surfaceCls} space-y-3 p-3`}>
       <TextInput label="Pedido" value={order.title} placeholder="Ex.: chaveiros" onChange={(title) => onChange({ ...order, title })} />
       <div className="grid grid-cols-2 gap-3">
-        <NumberInput label="Entregues" value={order.delivered} error={over ? 'Passa do total' : undefined} onChange={(n) => onChange({ ...order, delivered: Math.max(0, Math.round(n)) })} />
-        <NumberInput label="Total" value={order.total} onChange={(n) => onChange({ ...order, total: Math.max(0, Math.round(n)) })} />
+        <NumberInput label="Entregues" min={0} value={order.delivered} error={over ? 'Passa do total' : undefined} onChange={(n) => onChange({ ...order, delivered: Math.max(0, Math.round(n)) })} />
+        <NumberInput label="Total" min={0} value={order.total} onChange={(n) => onChange({ ...order, total: Math.max(0, Math.round(n)) })} />
       </div>
-      <MoneyInput label="Valor (R$, opcional)" cents={order.valueCents ?? 0} onChange={(valueCents) => onChange({ ...order, valueCents: Math.max(0, valueCents) })} />
+      <MoneyInput label="Valor (R$, opcional)" min={0} cents={order.valueCents ?? 0} onChange={(valueCents) => onChange({ ...order, valueCents: Math.max(0, valueCents) })} />
       <div className="flex items-center gap-3">
         <div
           role="progressbar"

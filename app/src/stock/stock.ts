@@ -49,6 +49,10 @@ export function nextSpoolCode(existing: string[]): string {
   return `R-${String(max + 1).padStart(3, '0')}`
 }
 
+const codeCollator = new Intl.Collator('pt-BR', { numeric: true, sensitivity: 'base' })
+/** Ordem natural de códigos de rolo: "R-2" antes de "R-10"; sem diferença de maiúsculas. */
+export const compareCodes = (a: string, b: string): number => codeCollator.compare(a.trim(), b.trim())
+
 export function duplicateCodes(spools: Spool[]): Set<string> {
   const seen = new Set<string>()
   const dup = new Set<string>()

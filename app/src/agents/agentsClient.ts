@@ -1,3 +1,4 @@
+import { cloudError } from '../cloud/friendlyError'
 import { supabase } from '../cloud/supabase'
 import type { ActiveWatchFolder, Agent, PrinterProfile, SlicerKind, WatchFolder, WatchSource } from '../domain/types'
 
@@ -71,25 +72,25 @@ function fromRow(r: AgentRow): Agent {
 
 export async function listAgents(): Promise<Agent[]> {
   const { data, error } = await supabase.from('agents').select('*').order('created_at')
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
   return ((data ?? []) as AgentRow[]).map(fromRow)
 }
 
 export async function setPaused(id: string, paused: boolean): Promise<void> {
   const { error } = await supabase.from('agents').update({ paused }).eq('id', id)
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
 }
 
 /** Grava as pastas desejadas junto com a hora (pendente = updated_at > applied_at). `null` = padrão do agente. */
 export async function saveWatchFolders(id: string, folders: WatchFolder[] | null): Promise<void> {
   const watch_folders = folders === null ? null : folders.map((f) => ({ path: f.path, source: f.source, recursive: f.recursive }))
   const { error } = await supabase.from('agents').update({ watch_folders, watch_folders_updated_at: new Date().toISOString() }).eq('id', id)
-  if (error) throw Object.assign(new Error(error.message), { code: (error as { code?: string }).code })
+  if (error) throw cloudError(error)
 }
 
 export async function removeAgent(id: string): Promise<void> {
   const { error } = await supabase.from('agents').delete().eq('id', id)
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
 }
 
 function age(agent: Agent, now: number): number {
