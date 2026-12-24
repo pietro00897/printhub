@@ -33,8 +33,16 @@ test('offline: lista vazia e nenhuma consulta', async () => {
 })
 
 test('erro vira mensagem', async () => {
-  m.listAgents.mockRejectedValue(new Error('falhou'))
+  m.listAgents.mockRejectedValue(new Error('Erro do servidor'))
   const { result } = renderHook(() => useAgents())
   await act(async () => { await vi.advanceTimersByTimeAsync(0) })
-  expect(result.current.error).toBe('falhou')
+  expect(result.current.error).toBe('Não consegui carregar os agentes. Erro do servidor')
+})
+
+test('falha de rede: mensagem de internet, sem inglês', async () => {
+  m.listAgents.mockRejectedValue(new TypeError('Failed to fetch'))
+  const { result } = renderHook(() => useAgents())
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(result.current.error).toBe('Não consegui carregar os agentes. Confira a internet.')
+  expect(result.current.agents).toEqual([])
 })

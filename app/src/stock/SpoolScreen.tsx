@@ -5,6 +5,7 @@ import { repo } from '../db/repo'
 import type { Filament, Location, Spool, SpoolEvent, SpoolEventKind } from '../domain/types'
 import { filamentLabel } from '../quote/form'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { focusFirstInvalid } from '../ui/formValidity'
 import { Swatch, WeightBar, h1Cls, listCls, rowCls, surfaceCls, SectionTitle } from '../ui/layout'
 import { ChevronLeftIcon } from '../ui/icons'
 import { formatG } from './format'
@@ -46,6 +47,7 @@ function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament
       className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
+        if (focusFirstInvalid(e.currentTarget)) return
         const { initialNetG, ...rest } = dirty
         const fields = 'code' in rest ? { ...rest, code: (rest.code ?? '').trim() } : rest
         void (async () => {
@@ -65,8 +67,8 @@ function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament
         </select>
       </Field>
       <TextInput label="Código" value={form.code} onChange={(code) => patch({ code })} />
-      <NumberInput label="Peso líquido inicial (g)" value={form.initialNetG} onChange={(initialNetG) => patch({ initialNetG })} />
-      <NumberInput label="Tara (g)" value={form.tareG} onChange={(tareG) => patch({ tareG })} />
+      <NumberInput label="Peso líquido inicial (g)" min={1} value={form.initialNetG} onChange={(initialNetG) => patch({ initialNetG })} />
+      <NumberInput label="Tara (g)" min={0} value={form.tareG} onChange={(tareG) => patch({ tareG })} />
       <div className="md:col-span-2">
         <TextInput label="Notas" value={form.notes} onChange={(notes) => patch({ notes })} />
       </div>

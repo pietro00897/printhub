@@ -1,4 +1,5 @@
 import { insertJob } from '../agents/jobsClient'
+import { cloudError } from '../cloud/friendlyError'
 import { supabase } from '../cloud/supabase'
 import type { Agent, AgentPrinter, PrintHistory, PrinterCommand, PrinterStatus } from '../domain/types'
 
@@ -84,7 +85,7 @@ function historyFromRow(r: HistoryRow): PrintHistory {
 
 export async function listStatus(): Promise<PrinterStatus[]> {
   const { data, error } = await supabase.from('printer_status').select('*')
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
   return ((data ?? []) as StatusRow[]).map(statusFromRow)
 }
 
@@ -108,7 +109,7 @@ export async function listHistory(printerId: string, limit = 20): Promise<PrintH
     .eq('printer_id', printerId)
     .order('finished_at', { ascending: false })
     .limit(limit)
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
   return ((data ?? []) as HistoryRow[]).map(historyFromRow)
 }
 
@@ -119,7 +120,7 @@ export async function snapshotUrl(path: string, now: number = Date.now()): Promi
   const hit = snapshotCache.get(path)
   if (hit && hit.expiresAt > now) return hit.url
   const { data, error } = await supabase.storage.from('cams').createSignedUrl(path, SNAPSHOT_TTL_S)
-  if (error || !data) throw new Error(error?.message ?? 'Não consegui gerar o link da foto')
+  if (error || !data) throw cloudError(error, 'Não consegui gerar o link da foto')
   snapshotCache.set(path, { url: data.signedUrl, expiresAt: now + SNAPSHOT_TTL_S * 1000 - SNAPSHOT_MARGIN_MS })
   return data.signedUrl
 }
@@ -156,7 +157,7 @@ export async function listPendingDeductions(): Promise<PrintHistory[]> {
     .eq('deducted', false)
     .or('result.eq.completed,progress.not.is.null')
     .order('finished_at', { ascending: false })
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
   return ((data ?? []) as HistoryRow[]).map(historyFromRow)
 }
 
@@ -173,5 +174,5 @@ export function watchHistory(cb: () => void): () => void {
 
 export async function markDeducted(historyId: string): Promise<void> {
   const { error } = await supabase.from('print_history').update({ deducted: true }).eq('id', historyId)
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
 }

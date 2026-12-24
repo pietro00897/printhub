@@ -9,6 +9,7 @@ import { MaterialsEditor } from '../quote/MaterialsEditor'
 import { ConnectedSlicePanel } from '../slice/SlicePanel'
 import { DurationInput } from '../ui/DurationInput'
 import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { focusFirstInvalid } from '../ui/formValidity'
 import { errorCls, noticeCls, surfaceCls } from '../ui/layout'
 import { partFromParsed } from './record'
 import { DraftNotice } from '../draft/DraftNotice'
@@ -68,7 +69,7 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
       className={`space-y-4 p-4 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
-        if (hoursInvalid) return
+        if (hoursInvalid || focusFirstInvalid(e.currentTarget)) return
         clear()
         onSave({ ...draft, printHours: parseHoursInput(hoursText) ?? 0 })
       }}
@@ -112,8 +113,8 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
           </select>
         </Field>
         <DurationInput value={hoursText} onChange={setHoursText} />
-        <NumberInput label="Quantidade" value={draft.quantity} onChange={(n) => setDraft({ ...draft, quantity: Math.round(n) })} />
-        <NumberInput label="Reimpressões" value={draft.reprints} onChange={(n) => setDraft({ ...draft, reprints: Math.max(0, Math.round(n)) })} />
+        <NumberInput label="Quantidade" min={1} value={draft.quantity} onChange={(n) => setDraft({ ...draft, quantity: Math.round(n) })} />
+        <NumberInput label="Reimpressões" min={0} value={draft.reprints} onChange={(n) => setDraft({ ...draft, reprints: Math.max(0, Math.round(n)) })} />
       </div>
       <MaterialsEditor materials={draft.materials} filaments={ctx.filaments} quantity={draft.quantity + draft.reprints} onChange={(materials) => setDraft({ ...draft, materials })} />
       <div className="flex flex-wrap items-center gap-2">

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { isOnline } from '../agents/agentsClient'
 import { insertJob } from '../agents/jobsClient'
 import { useAgents } from '../agents/useAgents'
+import { friendlyError } from '../cloud/friendlyError'
 import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import { openExternal } from '../platform/openExternal'
@@ -49,7 +50,7 @@ export function NotificationsSection() {
       })
       setMessage({ text: 'Teste enviado: confira o ntfy no celular.', error: false })
     } catch (e) {
-      setMessage({ text: e instanceof Error ? e.message : String(e), error: true })
+      setMessage({ text: friendlyError(e, { fallback: 'Não consegui enviar o teste. Tente de novo em instantes.' }), error: true })
     } finally {
       setSending(false)
     }

@@ -71,7 +71,7 @@ export function MaterialsEditor(props: {
                     </span>
                   </Field>
                 </div>
-                <NumberInput label={`Gramas ${i + 1}`} value={m.grams} onChange={(grams) => set(i, { grams })} />
+                <NumberInput label={`Gramas ${i + 1}`} min={0} value={m.grams} onChange={(grams) => set(i, { grams })} />
                 {props.materials.length > 1 ? (
                   <button
                     type="button"

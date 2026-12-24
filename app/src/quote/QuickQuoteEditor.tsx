@@ -585,17 +585,20 @@ export function QuickQuoteEditor({
             <fieldset disabled={frozen} className="m-0 mt-3.5 grid min-w-0 grid-cols-2 gap-x-4 gap-y-3.5 border-0 p-0">
               <NumberInput
                 label="Taxa de falha (%)"
+                min={0}
+                max={100}
                 value={form.overrides.failureRatePct ?? ctx.settings.failureRatePct}
                 onChange={(failureRatePct) => update({ overrides: { ...form.overrides, failureRatePct } })}
               />
               <NumberInput
                 label="Margem (%)"
+                min={0}
                 value={form.overrides.marginPct ?? ctx.settings.marginPct}
                 onChange={(marginPct) => update({ overrides: { ...form.overrides, marginPct } })}
               />
-              {!multi && <NumberInput label="Horas de mão de obra" value={item.laborHours} onChange={(laborHours) => updateItem(item.id, { laborHours })} />}
-              <MoneyInput label="Embalagem" cents={form.packagingCents} onChange={(packagingCents) => update({ packagingCents })} />
-              <MoneyInput label="Frete" cents={form.shippingCents} onChange={(shippingCents) => update({ shippingCents })} />
+              {!multi && <NumberInput label="Horas de mão de obra" min={0} value={item.laborHours} onChange={(laborHours) => updateItem(item.id, { laborHours })} />}
+              <MoneyInput label="Embalagem" min={0} cents={form.packagingCents} onChange={(packagingCents) => update({ packagingCents })} />
+              <MoneyInput label="Frete" min={0} cents={form.shippingCents} onChange={(shippingCents) => update({ shippingCents })} />
               {anyImage && (
                 <label className="col-span-2 flex cursor-pointer items-center gap-2.5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
                   <input
