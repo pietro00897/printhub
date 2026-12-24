@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { saveWatchFolders } from '../agents/agentsClient'
+import { friendlyError as sharedFriendlyError } from '../cloud/friendlyError'
 import type { Agent, WatchFolder, WatchSource } from '../domain/types'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { ChevronRightIcon } from '../ui/icons'
@@ -45,7 +46,9 @@ function friendlyError(e: unknown): string {
   const msg = e instanceof Error ? e.message : String(e)
   const code = (e as { code?: string } | null)?.code ?? ''
   if (/PGRST204|42703/.test(`${code} ${msg}`) || /column .*does not exist|schema cache/i.test(msg)) return MISSING_COLUMN_MSG
-  return `Não foi possível salvar as pastas: ${msg}. Tente de novo.`
+  const shown = sharedFriendlyError(e, { fallback: '' })
+  if (!shown) return 'Não foi possível salvar as pastas. Tente de novo.'
+  return shown === msg ? `Não foi possível salvar as pastas: ${msg.replace(/\.$/, '')}. Tente de novo.` : shown
 }
 
 function pluralPastas(n: number): string {

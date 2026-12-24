@@ -352,7 +352,7 @@ export function StockImportScreen() {
               rows={textMode ? 6 : 10}
               aria-describedby={helpId}
               placeholder={textMode ? 'Ex.: comprei 3 carretéis de PETG preto 1 kg da Voolt por R$ 89' : undefined}
-              className={textMode ? `${inputCls} min-h-[9.5rem] max-w-[70ch] font-sans text-base` : `${inputCls} num min-h-[15rem] font-mono text-sm`}
+              className={textMode ? `${inputCls} min-h-[9.5rem] max-w-[70ch] font-sans text-base` : `${inputCls} num min-h-[15rem] font-mono text-base md:text-sm`}
               value={text}
               onChange={(e) => {
                 setText(e.target.value)
@@ -475,4 +475,5 @@ export function StockImportScreen() {
     </div>
   )
 }
-
+
+

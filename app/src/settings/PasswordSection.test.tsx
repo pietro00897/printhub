@@ -30,5 +30,22 @@ test('mostra o erro do servidor', async () => {
   await userEvent.type(screen.getByLabelText('Nova senha'), 'novaSenha123')
   await userEvent.type(screen.getByLabelText('Repita a nova senha'), 'novaSenha123')
   await userEvent.click(screen.getByRole('button', { name: 'Trocar senha' }))
-  expect(await screen.findByRole('status')).toHaveTextContent('Não foi possível trocar a senha')
+  expect(await screen.findByRole('status')).toHaveTextContent('A nova senha precisa ser diferente da atual.')
+})
+
+test.each([
+  [{ code: 'same_password' }, 'A nova senha precisa ser diferente da atual.'],
+  [{ code: 'weak_password' }, 'Senha fraca'],
+  [{ code: 'reauthentication_needed' }, 'Por segurança, saia e entre de novo'],
+  [{ name: 'AuthSessionMissingError' }, 'Sua sessão expirou. Entre de novo.'],
+  [{ name: 'AuthRetryableFetchError' }, 'Sem conexão com o servidor'],
+  [{}, 'Não foi possível trocar a senha. Tente de novo em instantes.'],
+])('erro do Auth %o vira português', async (extra, text) => {
+  const err = Object.assign(new Error('Something went wrong'), extra)
+  render(<PasswordSection changePassword={vi.fn().mockRejectedValue(err)} />)
+  await userEvent.type(screen.getByLabelText('Nova senha'), 'novaSenha123')
+  await userEvent.type(screen.getByLabelText('Repita a nova senha'), 'novaSenha123')
+  await userEvent.click(screen.getByRole('button', { name: 'Trocar senha' }))
+  expect(await screen.findByRole('status')).toHaveTextContent(text)
+  expect(screen.getByRole('status')).not.toHaveTextContent('Something went wrong')
 })

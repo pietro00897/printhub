@@ -9,7 +9,9 @@ const m = vi.hoisted(() => ({
   refresh: vi.fn(async () => {}),
   setPaused: vi.fn(async () => {}),
   removeAgent: vi.fn(async () => {}),
+  openExternal: vi.fn(async (_url: string) => {}),
 }))
+vi.mock('../platform/openExternal', () => ({ openExternal: m.openExternal }))
 vi.mock('../agents/useAgents', () => ({
   useAgents: () => ({ ...m.state, loading: false, refresh: m.refresh }),
 }))
@@ -30,9 +32,28 @@ beforeEach(() => {
   m.state = { agents: [], online: true, error: null }
 })
 
-test('sem agentes mostra a orientação', () => {
+test('sem agentes mostra a orientação para quem usa o app', async () => {
   render(<AgentsSection />)
-  expect(screen.getByText('Nenhum agente instalado. Veja agent/README.md.')).toBeInTheDocument()
+  expect(screen.getByText('Nenhum agente instalado.')).toBeInTheDocument()
+  expect(screen.getByText(/O agente é opcional/)).toBeInTheDocument()
+  expect(screen.queryByText(/agent\/README\.md/)).toBeNull()
+  await userEvent.click(screen.getByRole('button', { name: 'Veja como instalar o agente' }))
+  expect(m.openExternal).toHaveBeenCalledWith('https://github.com/pietro00897/printhub/blob/main/agent/README.md')
+})
+
+test('erro ao carregar mostra só a frase em português', () => {
+  m.state.error = 'Não consegui carregar os agentes. Confira a internet.'
+  render(<AgentsSection />)
+  expect(screen.getByRole('alert')).toHaveTextContent(/^Não consegui carregar os agentes\. Confira a internet\.$/)
+})
+
+test('erro em inglês ao pausar vira português', async () => {
+  m.state.agents = [agent()]
+  m.setPaused.mockRejectedValueOnce(Object.assign(new Error('new row violates row-level security policy for table "agents"'), { code: '42501' }))
+  render(<AgentsSection />)
+  await userEvent.click(screen.getByRole('button', { name: 'Pausar' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem permissão para fazer isso.')
+  expect(screen.getByRole('alert')).not.toHaveTextContent('row-level')
 })
 
 test('offline mostra mensagem em vez da lista', () => {

@@ -56,6 +56,8 @@ export function ItemEditor({
     <div className="max-md:col-span-2">
       <Field label="Impressora" highlight={missing.includes('printerId')}>
         <select className={inputCls} value={item.printerId} onChange={(e) => onChange({ printerId: e.target.value })}>
+          {/* impressora apagada: mostra o aviso em vez de fingir que a primeira está escolhida */}
+          {!ctx.printers.some((p) => p.id === item.printerId) && <option value={item.printerId} disabled>Impressora removida: escolha outra</option>}
           {ctx.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Field>
@@ -66,7 +68,7 @@ export function ItemEditor({
       <DurationInput value={item.hoursText} estimated={item.estimated} highlight={missing.includes('hoursText')} onChange={(hoursText) => onChange({ hoursText })} />
     </div>
   )
-  const quantity = <NumberInput label="Quantidade" value={item.quantity} onChange={(n) => onChange({ quantity: Math.max(1, Math.round(n)) })} />
+  const quantity = <NumberInput label="Quantidade" min={1} value={item.quantity} onChange={(n) => onChange({ quantity: Math.max(1, Math.round(n)) })} />
   const parts = table ? table.parts.reduce((sum, p) => sum + p.copies, 0) : 0
   const multi: SliceMulti | undefined = table ? { parts, itemName: itemDisplayName(item, index), printerName: table.printerName } : undefined
   const showStrip = item.estimated || slice?.state?.status === 'done'
@@ -169,7 +171,7 @@ export function ItemEditor({
         {printer}
         {time}
         {quantity}
-        <NumberInput label="Mão de obra (h/un)" ariaLabel="Mão de obra, em horas por unidade" value={item.laborHours} onChange={(laborHours) => onChange({ laborHours })} />
+        <NumberInput label="Mão de obra (h/un)" min={0} ariaLabel="Mão de obra, em horas por unidade" value={item.laborHours} onChange={(laborHours) => onChange({ laborHours })} />
       </div>
 
       <div className="mt-4">
@@ -194,7 +196,7 @@ export function ItemEditor({
 
       <div className="mt-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-t border-zinc-300 pt-3.5 dark:border-zinc-700">
         <div className="w-40">
-          <MoneyInput label="Unitário" cents={unitCents} onChange={(unitPriceCents) => onChange({ unitPriceCents })} />
+          <MoneyInput label="Unitário" min={0} cents={unitCents} onChange={(unitPriceCents) => onChange({ unitPriceCents })} />
         </div>
         <p className="m-0 flex items-baseline gap-2 text-sm">
           <span className="text-[13px] font-medium text-zinc-500">Subtotal</span>

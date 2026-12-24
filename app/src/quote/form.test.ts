@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Filament, Quote } from '../domain/types'
-import { applyParsedSlice, reestimate, withEstimateCleared, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
+import { applyParsedSlice, hasUnreadableTime, reestimate, withEstimateCleared, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
 import { TEST_PRINTERS } from '../test/fixtures'
 
 const white: Filament = { ...SEED_FILAMENTS[0], id: 'white', colorName: 'Branco', colorHex: '#FFFFFF' }
@@ -222,4 +222,12 @@ describe('reestimate', () => {
     expect(filament.hoursText).toBe('8h06') // 2h + 61 g / 10
     expect(reestimate(mixed, { printerId: 'fast' }, c, exact).hoursText).toBe('4h00') // 2h + 60 / 30
   })
+})
+
+test('tempo que não dá pra ler barra o salvar; vazio ou válido não', () => {
+  const items = (hoursText: string) => ({ items: [{ hoursText }] }) as unknown as Parameters<typeof hasUnreadableTime>[0]
+  expect(hasUnreadableTime(items('abc'))).toBe(true)
+  expect(hasUnreadableTime(items('4h75'))).toBe(true)
+  expect(hasUnreadableTime(items('4h30'))).toBe(false)
+  expect(hasUnreadableTime(items(''))).toBe(false)
 })

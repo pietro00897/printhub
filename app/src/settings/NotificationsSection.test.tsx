@@ -77,6 +77,24 @@ test('Enviar teste cria o job notify', async () => {
   })
 })
 
+test('Enviar teste sem internet mostra erro em português', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  m.agents = [agent(['slice:orca'])]
+  m.insertJob.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Enviar teste' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o servidor. Confira a internet e tente de novo.')
+})
+
+test('Enviar teste com erro desconhecido em inglês não mostra o inglês', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  m.agents = [agent(['slice:orca'])]
+  m.insertJob.mockRejectedValueOnce(new Error('Internal Server Error'))
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Enviar teste' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não consegui enviar o teste. Tente de novo em instantes.')
+})
+
 test('Gerar novo pede confirmação e troca o tópico', async () => {
   await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-old' }))
   render(<NotificationsSection />)
