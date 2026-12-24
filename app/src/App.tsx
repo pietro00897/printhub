@@ -11,6 +11,7 @@ import { useSession } from './app/useSession'
 import { supabase } from './cloud/supabase'
 import { ClientsScreen } from './clients/ClientsScreen'
 import { db } from './db/db'
+import { claimLocalData, wipeLocalData } from './db/accountGuard'
 import { claimDrafts, clearAllDrafts } from './draft/drafts'
 import { ensureSeeds } from './db/seeds'
 import { PrinterDetail } from './printers/PrinterDetail'
@@ -34,6 +35,21 @@ async function changePassword(password: string) {
   if (error) throw error
 }
 
+/** Exclui a conta na nuvem, limpa este aparelho e sai. */
+async function deleteAccount() {
+  const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: 'EXCLUIR' } })
+  if (error) throw new Error('Não foi possível excluir a conta agora. Confira a internet e tente de novo.')
+  await wipeLocalData(db)
+  clearAllDrafts()
+  try {
+    localStorage.removeItem('printhub:lastUser')
+  } catch {
+    // armazenamento indisponível
+  }
+  // a conta já não existe no servidor: só encerra a sessão local
+  await supabase.auth.signOut({ scope: 'local' })
+}
+
 function ShellWithSync({ userId }: { userId: string }) {
   const { status } = useSync()
   // Relatos guardados sem internet vão quando o app abre ou a conexão volta.
@@ -55,6 +71,21 @@ function ShellWithSync({ userId }: { userId: string }) {
 export default function App() {
   const session = useSession(supabase)
   const [authError, setAuthError] = useState<string | null>(null)
+  // Dono dos dados guardados neste aparelho; só sincroniza depois de conferir (troca de conta limpa tudo).
+  const [readyFor, setReadyFor] = useState<string | null>(null)
+  const userId = session?.user.id ?? null
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    void claimLocalData(db, userId)
+      .catch((e) => console.error('Falha ao conferir o dono dos dados locais', e))
+      .finally(() => {
+        if (active) setReadyFor(userId)
+      })
+    return () => {
+      active = false
+    }
+  }, [userId])
   useEffect(() => {
     void ensureSeeds(db)
   }, [])
@@ -94,6 +125,8 @@ export default function App() {
     )
   }
 
+  if (readyFor !== session.user.id) return <p className="p-6">Carregando…</p>
+
   claimDrafts(session.user.id) // rascunhos de outra conta neste aparelho somem
 
   return (
@@ -118,7 +151,7 @@ export default function App() {
               <Route path="config" element={<SettingsScreen onLogout={() => {
                 clearAllDrafts()
                 void supabase.auth.signOut()
-              }} changePassword={changePassword} />} />
+              }} changePassword={changePassword} deleteAccount={deleteAccount} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
           </Routes>
