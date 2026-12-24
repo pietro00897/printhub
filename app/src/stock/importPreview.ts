@@ -191,6 +191,9 @@ export const doubtNames = (fields: UncertainField[]): string => joinPt(sortDoubt
 export const doubtNote = (fields: UncertainField[]): string =>
   `Confira ${joinPt(sortDoubts(fields).map((f) => `${f === 'quantity' ? 'a' : 'o'} ${DOUBT_NAME[f]}`))}: o texto deixou dúvida.`
 
+/** Começo da mensagem de dado faltando no filamento novo ("Falta a marca."). */
+export const MISSING_PREFIX = 'Falta '
+
 export function rowErrors(row: PreviewRow): string[] {
   if (row.status === 'nao-entendi') return ['Linha não entendida.']
   const errors: string[] = []
@@ -200,7 +203,8 @@ export function rowErrors(row: PreviewRow): string[] {
   if (row.choice === 'new') {
     if (row.priceCents === null || !(row.priceCents > 0)) errors.push('Informe o preço.')
     const n = row.newFilament
-    if (!n.brand.trim() || !n.type.trim() || !n.colorName.trim()) errors.push('Informe marca, tipo e cor.')
+    const missing = [!n.brand.trim() && 'a marca', !n.type.trim() && 'o tipo', !n.colorName.trim() && 'a cor'].filter(Boolean) as string[]
+    if (missing.length) errors.push(`${MISSING_PREFIX}${missing.length > 1 ? `${missing.slice(0, -1).join(', ')} e ${missing.at(-1)}` : missing[0]}.`)
   }
   if (row.choice === 'existing' && !row.filamentId) errors.push('Escolha o filamento.')
   return errors

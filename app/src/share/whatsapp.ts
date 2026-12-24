@@ -1,4 +1,5 @@
 import { formatBRL } from '../domain/money'
+import { unitPriceText } from '../quote/unitText'
 
 export interface ShareItem {
   name: string
@@ -19,7 +20,7 @@ export interface ShareInfo {
 
 /** "R$ 10,00 cada" a partir do subtotal (o que o cliente paga), só com 2 ou mais unidades. */
 const eachText = (subtotalCents: number, quantity: number, before = '', after = '') =>
-  quantity > 1 ? `${before}${formatBRL(subtotalCents / quantity)} cada${after}` : ''
+  quantity > 1 ? `${before}${unitPriceText(subtotalCents, quantity)} cada${after}` : ''
 
 export function buildWhatsAppText(i: ShareInfo): string {
   const lines = [i.customer ? `Olá, ${i.customer}!` : 'Olá!', `Segue o orçamento de ${i.headerName}:`, '']

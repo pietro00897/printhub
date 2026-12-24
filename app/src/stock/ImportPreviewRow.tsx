@@ -15,6 +15,7 @@ import type { UncertainField } from './importList'
 import {
   clearDoubt, confirmDoubts, doubtNames, doubtNote, groupNote, hasOpenDoubt, isDoubtful, NEW_FILAMENT, pickFilament, priceChange, rowErrors, shortcutLabel,
   type PreviewRow, type PreviewStatus, type PriceGroup, type PriceIndex,
+  MISSING_PREFIX,
 } from './importPreview'
 
 const STATUS_LABEL: Record<PreviewStatus, string> = { existe: 'existe', novo: 'novo', conferir: 'conferir', 'nao-entendi': 'não entendi' }
@@ -27,7 +28,6 @@ const doubtCaptionCls = 'mb-1 flex items-center gap-1 text-[13px] text-amber-900
 const ids = (...xs: Array<string | undefined>) => xs.filter(Boolean).join(' ') || undefined
 const MSG_PICK = 'Escolha o filamento.'
 const MSG_QTY = 'Use de 1 a 50.'
-const MSG_NEW = 'Informe marca, tipo e cor.'
 
 /** Campo numérico em texto: deixa digitar "89," sem apagar e reescreve só quando o valor muda por fora. */
 function DecimalField<T extends number | null>({ label, value, placeholder, invalid, uncertain, describedBy, parse, format, onChange }: {
@@ -139,6 +139,7 @@ export function ImportPreviewRow({ row, filaments, places, index, compact, onCha
   const group = index.byRow.get(row.key)
   const conflict = group?.conflict ? group : null
   const has = (msg: string) => errors.includes(msg)
+  const missingNew = errors.some((e) => e.startsWith(MISSING_PREFIX))
   const doubtId = `${row.key}-doubt`
   const doubts = hasOpenDoubt(row)
   const doubt = (f: UncertainField) => isDoubtful(row, f)
@@ -241,15 +242,15 @@ export function ImportPreviewRow({ row, filaments, places, index, compact, onCha
           <div className="mt-2 grid grid-cols-2 gap-2 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
             <label className="block min-w-0">
               <span className={smallCaption}>Marca</span>
-              <input aria-label={`Marca da linha ${n}`} aria-invalid={(has(MSG_NEW) && !row.newFilament.brand.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.brand} onChange={(e) => setNew({ brand: e.target.value })} />
+              <input aria-label={`Marca da linha ${n}`} aria-invalid={(missingNew && !row.newFilament.brand.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.brand} onChange={(e) => setNew({ brand: e.target.value })} />
             </label>
             <label className="block min-w-0">
               <span className={smallCaption}>Tipo</span>
-              <input aria-label={`Tipo da linha ${n}`} aria-invalid={(has(MSG_NEW) && !row.newFilament.type.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.type} onChange={(e) => setNew({ type: e.target.value })} />
+              <input aria-label={`Tipo da linha ${n}`} aria-invalid={(missingNew && !row.newFilament.type.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.type} onChange={(e) => setNew({ type: e.target.value })} />
             </label>
             <label className="block min-w-0">
               <span className={smallCaption}>Cor</span>
-              <input aria-label={`Cor da linha ${n}`} aria-invalid={(has(MSG_NEW) && !row.newFilament.colorName.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.colorName} onChange={(e) => setNew({ colorName: e.target.value })} />
+              <input aria-label={`Cor da linha ${n}`} aria-invalid={(missingNew && !row.newFilament.colorName.trim()) || undefined} aria-describedby={errIds} className={fieldCls} value={row.newFilament.colorName} onChange={(e) => setNew({ colorName: e.target.value })} />
             </label>
             <label className="block min-w-0">
               <span className={smallCaption}>Amostra</span>

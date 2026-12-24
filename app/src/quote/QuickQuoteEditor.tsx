@@ -122,7 +122,7 @@ export function QuickQuoteEditor({
 
   // Avisos por item; com 2 ou mais itens, cada aviso diz de qual item é. O prejuízo é do pedido todo.
   const warnings: string[] = []
-  if (input && breakdown && !frozen) {
+  if (input && breakdown && !frozen && !empty) {
     input.items.forEach((it, i) => {
       const prefix = multi ? `${itemDisplayName(form.items[i], i)}: ` : ''
       for (const w of findWarnings({ materials: it.machine.materials, printHours: it.machine.printHours }, { ...breakdown, profitCents: 0 })) {

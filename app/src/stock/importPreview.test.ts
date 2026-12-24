@@ -66,7 +66,9 @@ test('erros da linha', () => {
   expect(rowErrors(base({ priceCents: null }))).toEqual([])
   const novo = buildPreviewRows([line({ brand: 'A', type: 'ABS', colorName: 'Azul' })], ctx)[0]
   expect(rowErrors(novo)).toEqual(['Informe o preço.'])
-  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: ' ' } })).toEqual(['Informe marca, tipo e cor.'])
+  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: ' ' } })).toEqual(['Falta a marca.'])
+  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: '', colorName: '' } })).toEqual(['Falta a marca e a cor.'])
+  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: '', type: '', colorName: '' } })).toEqual(['Falta a marca, o tipo e a cor.'])
   const conf = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco neve', colorHex: '#fafafa' })], ctx)[0]
   expect(rowErrors(conf)).toEqual(['Escolha o filamento.'])
   const nao = buildPreviewRows([{ raw: 'q', lineNo: 1, ok: false }], ctx)[0]

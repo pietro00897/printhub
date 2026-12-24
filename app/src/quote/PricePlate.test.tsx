@@ -38,11 +38,13 @@ test('sem nada de produção mostra "Preencha tempo e gramas" no lugar do valor'
   expect(screen.getByRole('region', { name: 'Resumo do preço' })).toHaveTextContent('Preencha tempo e gramas')
   // o valor de embalagem + margem não aparece como se fosse o preço
   expect(screen.queryByText(/Lucro de/)?.closest('[hidden]')).not.toBeNull()
+  // o campo Preço final também não mostra os R$ 3,20
+  expect(screen.getByLabelText('Preço final')).toHaveValue('')
 })
 
 test('com quantidade 3 mostra quanto sai cada unidade', () => {
   render(<PricePlate {...props} breakdown={{ ...b, finalPriceCents: 10000 }} items={[{ name: 'Suporte', quantity: 3, subtotalCents: 10000 }]} />)
-  expect(screen.getByTestId('price-each').textContent?.replace(/\s/g, ' ')).toBe('R$ 33,33 cada · 3 unidades')
+  expect(screen.getByTestId('price-each').textContent?.replace(/\s/g, ' ')).toBe('≈ R$ 33,33 cada · 3 unidades')
 })
 
 test('com quantidade 1 não mostra preço por unidade', () => {
