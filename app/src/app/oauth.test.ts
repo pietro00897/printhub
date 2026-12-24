@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { completeAuthRedirect, NATIVE_REDIRECT, resetOauthForTest } from './oauth'
+import { completeAuthRedirect, NATIVE_REDIRECT, resetOauthForTest, showAppleSignIn, signInWithApple } from './oauth'
 
 function client() {
   const exchangeCodeForSession = vi.fn().mockResolvedValue({ data: {}, error: null })
@@ -25,4 +25,14 @@ test('ignora links de outros endereços', async () => {
 test('repassa o erro que o Google ou o Supabase devolveu', async () => {
   const { c } = client()
   await expect(completeAuthRedirect(c, `${NATIVE_REDIRECT}?error=access_denied&error_description=Cancelado`)).rejects.toThrow('Cancelado')
+})
+
+test('Entrar com a Apple no navegador usa o provedor apple e volta para esta página', async () => {
+  const signInWithOAuth = vi.fn().mockResolvedValue({ data: {}, error: null })
+  await signInWithApple({ auth: { signInWithOAuth } } as never)
+  expect(signInWithOAuth).toHaveBeenCalledWith({ provider: 'apple', options: { redirectTo: `${window.location.origin}${window.location.pathname}` } })
+})
+
+test('na versão web o botão da Apple aparece', () => {
+  expect(showAppleSignIn()).toBe(true)
 })

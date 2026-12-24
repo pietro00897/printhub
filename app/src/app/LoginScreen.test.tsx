@@ -94,3 +94,15 @@ test('erro antigo do Google some ao trocar para criar conta', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
+
+test('Continuar com Apple aparece quando há login da Apple e chama a função', async () => {
+  const signInWithApple = vi.fn().mockResolvedValue(undefined)
+  render(<LoginScreen signIn={vi.fn()} signInWithGoogle={vi.fn()} signInWithApple={signInWithApple} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Continuar com Apple' }))
+  expect(signInWithApple).toHaveBeenCalledOnce()
+})
+
+test('sem login da Apple o botão não aparece', () => {
+  render(<LoginScreen signIn={vi.fn()} signInWithGoogle={vi.fn()} />)
+  expect(screen.queryByRole('button', { name: 'Continuar com Apple' })).not.toBeInTheDocument()
+})
