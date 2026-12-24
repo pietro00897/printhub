@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { SETTINGS_ID, ensureSeeds } from '../db/seeds'
+import { SETTINGS_ID } from '../db/seeds'
 import type { Agent } from '../domain/types'
 import { NotificationsSection } from './NotificationsSection'
 import { generateTopic } from './ntfyTopic'
+import { seedTestData } from '../test/fixtures'
 
 const m = vi.hoisted(() => ({
   agents: [] as Agent[],
@@ -29,7 +30,7 @@ beforeEach(async () => {
   m.agents = []
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 const topicOf = async () => (await repo.settings.get(SETTINGS_ID))?.ntfyTopic

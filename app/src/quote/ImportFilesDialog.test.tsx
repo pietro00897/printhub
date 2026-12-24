@@ -9,13 +9,14 @@ vi.mock('../sliced/slicedClient', async (orig) => ({
   thumbUrls: sliced.thumbs,
   downloadSlicedFile: sliced.download,
 }))
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { QuoteContext } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
 import { gcodeFile, tetraFile } from './testFixtures'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 const abs = { ...SEED_FILAMENTS[0], id: 'abs', type: 'ABS', colorName: 'Branco' }
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: [...SEED_FILAMENTS, abs], settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: [...SEED_FILAMENTS, abs], settings: SEED_SETTINGS }
 const three = () => [gcodeFile(), tetraFile(), new File(['lixo'], 'ruim.gcode')]
 
 function setup(files = three()) {

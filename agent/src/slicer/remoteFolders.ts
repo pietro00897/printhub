@@ -162,7 +162,7 @@ export function resolveRemoteFolders(raw: unknown, e: ResolveEnv): RemoteOutcome
   return { ok: true, value: { folders, active, messages } }
 }
 
-/** O que está ativo quando a config é a local (agent.json ou padrão): sem validação, é do próprio Pedro. */
+/** O que está ativo quando a config é a local (agent.json ou padrão): sem validação, é de quem instalou o agente. */
 export function describeLocalFolders(folders: WatchFolderConfig[], e: ResolveEnv): ActiveFolder[] {
   return folders.map((f): ActiveFolder => {
     const x = expand(f.path, e)

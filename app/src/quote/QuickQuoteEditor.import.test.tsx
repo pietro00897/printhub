@@ -2,13 +2,14 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
 import { calculateQuote } from '../calc/calculateQuote'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Quote } from '../domain/types'
 import type { QuoteContext } from './form'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
 import { gcodeFile, tetraFile } from './testFixtures'
+import { TEST_PRINTERS } from '../test/fixtures'
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const column = () => screen.getByRole('heading', { level: 1 }).closest('header')!.parentElement as HTMLElement
 
 test('o botão de arquivos aceita vários e inclui .stl e .obj', () => {
@@ -105,10 +106,10 @@ test('arrastar 3 arquivos mostra a camada; soltar abre a janela', async () => {
 test('orçamento congelado não mostra a camada nem abre a janela', () => {
   const breakdown = calculateQuote({
     materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
-    printer: SEED_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+    printer: TEST_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
   })
   const quote: Quote = {
-    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: SEED_PRINTERS[0].id,
+    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: TEST_PRINTERS[0].id,
     printHours: 1, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }],
     overrides: {}, finalPriceCents: 9900, status: 'sent', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false,
     snapshot: { breakdown, printerName: '', channelName: '', materials: [], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0 },
@@ -131,8 +132,8 @@ test('soltar arquivo fora da coluna não deixa o navegador abrir o arquivo (e n�
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
-const slow = { ...SEED_PRINTERS[0], gramsPerHour: 10 }
-const fast = { ...SEED_PRINTERS[1], gramsPerHour: 30 }
+const slow = { ...TEST_PRINTERS[0], gramsPerHour: 10 }
+const fast = { ...TEST_PRINTERS[1], gramsPerHour: 30 }
 const twoPrinters: QuoteContext = { ...ctx, printers: [slow, fast] }
 
 test('trocar a impressora de um item estimado recalcula o tempo', async () => {

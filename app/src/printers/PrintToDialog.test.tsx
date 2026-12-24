@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Agent, Job, PrinterProfile, PrinterState, PrinterStatus } from '../domain/types'
 import { putLocalFile } from '../files/fileStore'
 import { newProject } from '../project/record'
@@ -25,6 +25,7 @@ vi.mock('../agents/jobsClient', () => ({
 }))
 
 import { PrintToDialog } from './PrintToDialog'
+import { TEST_PRINTERS, seedTestData } from '../test/fixtures'
 
 const prof = (id: string, name: string) => ({ id, name, powerW: 1, purchaseCents: 1, lifeHours: 1, maintenanceCentsPerHour: 0, updatedAt: '', deleted: false }) as unknown as PrinterProfile
 const agentWith = (printers: { printerId: string; caps: string[] }[], patch: Partial<Agent> = {}): Agent =>
@@ -45,7 +46,7 @@ const clickImprimir = async () => {
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   await db.printers.clear()
   await repo.printers.save(prof('p1', 'AD5X'))
   await repo.printers.save(prof('p2', 'Neptune'))
@@ -143,7 +144,7 @@ test('arquivo local ausente mostra erro e não envia', async () => {
 })
 
 test('com peça: job concluído vira peça Imprimindo e projeto Imprimindo', async () => {
-  const p = newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
+  const p = newProject({ printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
   const part = { id: 'pt1', name: 'Vaso', printerId: '', printHours: 1, quantity: 1, reprints: 0, materials: [], status: 'todo' as const, fileIds: [] }
   await repo.projects.save({ ...p, id: 'pr1', status: 'queued', parts: [part] })
   render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={1} projectId="pr1" partId="pt1" onClose={vi.fn()} />)
@@ -159,7 +160,7 @@ test('com peça: job concluído vira peça Imprimindo e projeto Imprimindo', asy
 })
 
 test('job falhou: mostra o erro e não muda a peça', async () => {
-  const p = newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
+  const p = newProject({ printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
   await repo.projects.save({ ...p, id: 'pr1', status: 'approved', parts: [{ id: 'pt1', name: 'V', printerId: '', printHours: 1, quantity: 1, reprints: 0, materials: [], status: 'todo', fileIds: [] }] })
   render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={1} projectId="pr1" partId="pt1" onClose={vi.fn()} />)
   await clickImprimir()

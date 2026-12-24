@@ -1,10 +1,11 @@
 import { expect, test } from 'vitest'
 import { newProject } from '../project/record'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { ProjectStatus } from '../domain/types'
 import { filterProjects } from './filterProjects'
+import { TEST_PRINTERS } from '../test/fixtures'
 
-const ctx = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
 function proj(name: string, customer: string, status: ProjectStatus, dueDate: string | null, createdAt: string) {
   return { ...newProject(ctx, createdAt), name, customer, status, dueDate }

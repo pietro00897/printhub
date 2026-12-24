@@ -143,7 +143,7 @@ export const renumberRows = (rows: PreviewRow[]): PreviewRow[] => rows.map((r, i
 
 // ---------- dúvida do leitor (IA4) ----------
 
-/** D5 (decisão do Pedro, pode virar B): com `true`, linha com dúvida aberta bloqueia o "Lançar". Único ponto de troca. */
+/** D5 (decisão de produto, pode virar B): com `true`, linha com dúvida aberta bloqueia o "Lançar". Único ponto de troca. */
 export const DOUBT_BLOCKS_LAUNCH = true
 
 const DOUBT_ORDER: UncertainField[] = ['quantity', 'netG', 'priceCents']

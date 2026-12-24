@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { calculateQuote } from '../calc/calculateQuote'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Agent, Job, Quote } from '../domain/types'
 import type { QuoteContext } from './form'
 
@@ -17,6 +17,7 @@ vi.mock('../agents/jobsClient', () => ({
 }))
 import { QuickQuoteEditor } from './QuickQuoteEditor'
 import { gcodeFile, tetraFile } from './testFixtures'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 const agent: Agent = {
   id: 'a1', name: 'PC-Oficina', locationId: null, platform: 'win32', version: '1', capabilities: ['slice:orca', 'slice:orca-flashforge'],
@@ -24,7 +25,7 @@ const agent: Agent = {
 }
 const agentMulti: Agent = { ...agent, id: 'a2', name: 'PC-Nova', capabilities: ['slice:orca', 'slice:orca-flashforge', 'slice-multi:orca', 'slice-multi:orca-flashforge'] }
 const PRESETS = { machine: 'M', process: 'P' }
-const withPresets = SEED_PRINTERS.map((p) => ({ ...p, slicePresets: PRESETS }))
+const withPresets = TEST_PRINTERS.map((p) => ({ ...p, slicePresets: PRESETS }))
 const ctx: QuoteContext = { printers: withPresets, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const job = (patch: Partial<Job> = {}): Job => ({
   id: 'j1', kind: 'slice', status: 'queued', requires: 'slice:orca-flashforge',
@@ -49,13 +50,13 @@ async function importTetra() {
 function estimatedQuote(status: Quote['status']): Quote {
   const breakdown = calculateQuote({
     materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
-    printer: SEED_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+    printer: TEST_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
   })
   return {
-    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: SEED_PRINTERS[0].id,
+    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: TEST_PRINTERS[0].id,
     printHours: 1, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }],
     items: [{
-      id: 'it1', name: 'Vaso', printerId: SEED_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1,
+      id: 'it1', name: 'Vaso', printerId: TEST_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1,
       materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null, estimated: true,
     }],
     overrides: {}, finalPriceCents: 9900, status, publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false,
@@ -264,7 +265,7 @@ test('trocar a impressora do item descarta o fatiamento da mesa em curso', async
   await userEvent.click(screen.getByRole('button', { name: 'Fatiar a mesa de Kit (2 peças)' }))
   await screen.findByText('Na fila (aguardando agente)')
   const select = screen.getByLabelText('Impressora') as HTMLSelectElement
-  const other = SEED_PRINTERS.find((p) => p.id !== select.value)!
+  const other = TEST_PRINTERS.find((p) => p.id !== select.value)!
   await userEvent.selectOptions(select, other.id)
   expect(h.cancelJob).toHaveBeenCalledWith('j1')
   expect(screen.queryByText('Na fila (aguardando agente)')).toBeNull()
@@ -312,8 +313,8 @@ test('Separar em itens recalcula o tempo estimado pela impressora do conjunto, n
 })
 
 // --- Aviso de perfis (AG2) ---
-const bareCtx: QuoteContext = { ...ctx, printers: SEED_PRINTERS }
-const AD5X = SEED_PRINTERS[0]
+const bareCtx: QuoteContext = { ...ctx, printers: TEST_PRINTERS }
+const AD5X = TEST_PRINTERS[0]
 
 test('impressora sem perfis: Fatiar no agente fica desabilitado com o motivo e o link para a Config', async () => {
   render(<QuickQuoteEditor ctx={bareCtx} agents={[agent]} />)
@@ -398,9 +399,9 @@ test('perfil que nenhum agente publicou bloqueia com link Trocar em Config', asy
 })
 
 // --- Importar usa a impressora do item de origem (AG3) ---
-const [P1, P2] = SEED_PRINTERS
-const bare = (p: (typeof SEED_PRINTERS)[number]) => ({ ...p, slicePresets: undefined })
-const full = (p: (typeof SEED_PRINTERS)[number]) => ({ ...p, slicePresets: PRESETS })
+const [P1, P2] = TEST_PRINTERS
+const bare = (p: (typeof TEST_PRINTERS)[number]) => ({ ...p, slicePresets: undefined })
+const full = (p: (typeof TEST_PRINTERS)[number]) => ({ ...p, slicePresets: PRESETS })
 
 async function pickPrinter(id: string) {
   await userEvent.selectOptions(screen.getByLabelText('Impressora'), id)

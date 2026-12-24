@@ -1,7 +1,6 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { SEED_PRINTERS } from '../db/seeds'
 import type { Agent, Job, SliceResult } from '../domain/types'
 
 const h = vi.hoisted(() => ({
@@ -29,8 +28,9 @@ vi.mock('../printers/PrintToDialog', () => ({
 }))
 
 import { SlicePanel } from './SlicePanel'
+import { TEST_PRINTERS } from '../test/fixtures'
 
-const bare = SEED_PRINTERS.find((p) => p.id === 'seed-printer-ad5x')!
+const bare = TEST_PRINTERS.find((p) => p.id === 'seed-printer-ad5x')!
 const printer = { ...bare, slicePresets: { machine: 'AD5X 0.4', process: '0.20 Standard' } }
 const agent = (patch: Partial<Agent> = {}): Agent => ({
   id: 'a1', name: 'PC Casa A', locationId: null, platform: 'win32', version: '1', capabilities: ['slice:orca-flashforge'],

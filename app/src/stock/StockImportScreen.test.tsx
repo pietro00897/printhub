@@ -4,12 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import { formatBRL } from '../domain/money'
 import type { Filament } from '../domain/types'
 import { DRAFT_KEY, saveDraft } from './importDraft'
 import { buildPreviewRows, type StockImportLine } from './importPreview'
 import { StockImportScreen } from './StockImportScreen'
+import { seedTestData } from '../test/fixtures'
 
 const mocks = vi.hoisted(() => ({ fail: false, calls: 0 }))
 vi.mock('./importService', async (orig) => {
@@ -61,7 +61,7 @@ beforeEach(async () => {
   sessionStorage.clear()
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   for (const f of [fil('f1', 'PETG', 'Preto', '#1a1a1a'), fil('f2', 'PLA', 'Branco', '#ffffff'), fil('f3', 'PLA', 'Branco gelo', '#f2f2f2')]) await repo.filaments.save(f)
 })
 

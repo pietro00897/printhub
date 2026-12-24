@@ -2,13 +2,14 @@ import { render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import { calculateQuote } from '../calc/calculateQuote'
 import type { ItemImage, Quote } from '../domain/types'
 import { ChunkLoadError } from '../platform/loadChunk'
 import { emptyForm, type QuoteContext } from './form'
 import { ItemImageField } from './ItemImageField'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 const mocks = vi.hoisted(() => {
   class ImageError extends Error {}
@@ -147,7 +148,7 @@ describe('ItemImageField', () => {
 })
 
 describe('ItemImageField no QuickQuoteEditor', () => {
-  const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+  const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
   it('sem imagem: botões de Imagem, Estilo do PDF e dica; sem o switch', () => {
     render(<QuickQuoteEditor ctx={ctx} />)

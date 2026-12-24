@@ -4,12 +4,13 @@ import { MemoryRouter, Route, Routes, useParams } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Project } from '../domain/types'
 import { newProject } from '../project/record'
 import { ProjectsScreen } from './ProjectsScreen'
+import { TEST_PRINTERS, seedTestData } from '../test/fixtures'
 
-const ctx = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
 function proj(over: Partial<Project>): Project {
   return { ...newProject(ctx, '2026-10-01T10:00:00.000Z'), ...over }
@@ -33,7 +34,7 @@ function renderScreen() {
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 test('sem projetos mostra o aviso de lista vazia', async () => {
