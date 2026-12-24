@@ -88,7 +88,7 @@ export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {
           {active.map((f) => (
             <li key={f.id} className={`${rowCls} flex flex-wrap items-center gap-x-3 gap-y-2`}>
               <Swatch color={f.colorHex} />
-              <span className="min-w-0 flex-1">
+              <span className="min-w-0 flex-[1_1_12rem]">
                 {filamentLabel(f)} · <span className="num">{formatBRL(pricePerKgCents(f.pricePaidCents, f.spoolWeightG))}/kg</span>
               </span>
               <button type="button" className={secondaryButtonCls} onClick={() => setEditing(f)}>Editar</button>
@@ -120,7 +120,7 @@ export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {
             {archived.map((f) => (
               <li key={f.id} className="flex flex-wrap items-center gap-3">
                 <Swatch color={f.colorHex} />
-                <span className="min-w-0 flex-1 text-zinc-500">{filamentLabel(f)}</span>
+                <span className="min-w-0 flex-[1_1_10rem] text-zinc-500">{filamentLabel(f)}</span>
                 <button type="button" className={secondaryButtonCls} onClick={() => void repo.filaments.save({ ...f, archived: false })}>Restaurar</button>
               </li>
             ))}

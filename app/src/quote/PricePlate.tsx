@@ -100,8 +100,10 @@ const centsToText = (c: number) => (c / 100).toFixed(2).replace('.', ',')
 function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents: number) => void }) {
   const [text, setText] = useState(centsToText(cents))
   const [seen, setSeen] = useState(cents)
-  if (seen !== cents) {
-    // Só ressincroniza quando o valor externo difere do que está digitado.
+  const [focused, setFocused] = useState(false)
+  // Com quantidade 2 ou mais o total guardado pode diferir do digitado por arredondamento (R$ 100 em 3 vira
+  // 3 × 33,33): não reescreve o campo enquanto a pessoa digita, só quando ela sai dele.
+  if (seen !== cents && !focused) {
     setSeen(cents)
     if (parseBRL(text) !== cents) setText(centsToText(cents))
   }
@@ -117,12 +119,13 @@ function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents:
           const next = parseBRL(e.target.value)
           if (next !== null) onChange(next)
         }}
+        onFocus={() => setFocused(true)}
         onBlur={() => {
+          setFocused(false)
           const next = parseBRL(text)
-          if (next !== null) {
-            if (next !== cents) onChange(next)
-            setText(centsToText(next))
-          } else setText(centsToText(cents))
+          if (next !== null && next !== cents) onChange(next)
+          // força a releitura do valor guardado no próximo render
+          setSeen(Number.NaN)
         }}
       />
     </label>

@@ -99,12 +99,14 @@ export function PrinterDetail() {
 
       {ap && (
         <>
-          <CameraView
-            printerId={id}
-            lanUrl={ap.cameraStreamUrl}
-            snapshotPath={status?.snapshotPath ?? null}
-            snapshotVersion={status?.updatedAt}
-          />
+          {(caps.includes('camera') || ap.cameraStreamUrl) && (
+            <CameraView
+              printerId={id}
+              lanUrl={ap.cameraStreamUrl}
+              snapshotPath={status?.snapshotPath ?? null}
+              snapshotVersion={status?.updatedAt}
+            />
+          )}
           <PrinterControls printerId={id} status={status} capabilities={caps} now={now} />
         </>
       )}

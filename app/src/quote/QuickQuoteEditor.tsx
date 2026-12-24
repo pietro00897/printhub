@@ -488,6 +488,7 @@ export function QuickQuoteEditor({
               <div className="max-md:col-span-2">
                 <Field label="Canal">
                   <select className={inputCls} value={form.channelId} onChange={(e) => update({ channelId: e.target.value })}>
+                    {!ctx.channels.some((c) => c.id === form.channelId) && <option value={form.channelId} disabled>Canal removido: escolha outro</option>}
                     {ctx.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
                   </select>
                 </Field>

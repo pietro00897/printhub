@@ -126,7 +126,7 @@ export function SpoolsTab() {
                     <Swatch color={color} />
                     <Link
                       to={`/rolo/${v.spool.id}`}
-                      className="-my-1 min-w-0 flex-1 rounded-lg py-1 transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05]"
+                      className="-my-1 min-w-0 flex-[1_1_12rem] rounded-lg py-1 transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05]"
                     >
                       <span className="font-medium">{v.spool.code}</span>
                       {dups.has(v.spool.code) && <span className="ml-2 align-middle"><Chip tone="warn">código repetido</Chip></span>}

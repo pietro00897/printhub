@@ -87,7 +87,7 @@ export default function App() {
     }
   }, [userId])
   useEffect(() => {
-    void ensureSeeds(db)
+    void ensureSeeds(db).catch((e) => console.error('Falha ao criar dados de exemplo', e))
   }, [])
   // Volta do login com Google (ou do link de confirmação de e-mail) no app instalado.
   useEffect(() => {
@@ -150,7 +150,9 @@ export default function App() {
               <Route path="filamentos" element={<Navigate to="/estoque?aba=catalogo" replace />} />
               <Route path="config" element={<SettingsScreen onLogout={() => {
                 clearAllDrafts()
-                void supabase.auth.signOut()
+                setAuthError(null) // erro antigo do Google não volta na tela de login
+                // só neste aparelho: sair no celular não derruba o PC
+                void supabase.auth.signOut({ scope: 'local' })
               }} changePassword={changePassword} deleteAccount={deleteAccount} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>
