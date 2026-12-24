@@ -1,6 +1,6 @@
 import { strToU8, zipSync } from 'fflate'
 import { expect, test, vi } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { QuoteContext } from './form'
 
 vi.mock('../viewer/loadModel', async () => {
@@ -10,8 +10,9 @@ vi.mock('../viewer/loadModel', async () => {
   }
 })
 import { readImportFile } from './importFiles'
+import { TEST_PRINTERS } from '../test/fixtures'
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
 test('3mf sem fatiamento é tratado como modelo cru', async () => {
   const zip = zipSync({ '3D/3dmodel.model': strToU8('<model/>') })

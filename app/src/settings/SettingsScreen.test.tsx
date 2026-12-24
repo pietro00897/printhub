@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { SETTINGS_ID, ensureSeeds } from '../db/seeds'
+import { SETTINGS_ID } from '../db/seeds'
 import type { Agent } from '../domain/types'
 import { SettingsScreen } from './SettingsScreen'
+import { seedTestData } from '../test/fixtures'
 
 const agentsMock = vi.hoisted(() => ({ agents: [] as Agent[] }))
 vi.mock('../agents/useAgents', () => ({
@@ -16,7 +17,7 @@ beforeEach(async () => {
   agentsMock.agents = []
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 test('salva a tarifa de energia', async () => {

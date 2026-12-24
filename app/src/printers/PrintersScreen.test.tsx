@@ -119,10 +119,10 @@ test('alerta aberto: cartão com borda vermelha e selo Possível falha', async (
 })
 
 test('FT8: card mostra o rolo carregado (só leitura) e some quando nada está marcado', async () => {
-  const { ensureSeeds } = await import('../db/seeds')
+  const { seedTestData } = await import('../test/fixtures')
   const { createSpools, adjustSpool } = await import('../stock/stockService')
   const { marcar } = await import('./loads')
-  await ensureSeeds(db)
+  await seedTestData(db)
   await seed(prof('p1', 'Neptune'))
   m.agents = [agent(['p1'])]
   m.statuses = new Map([['p1', status({})]])

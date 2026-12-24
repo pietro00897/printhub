@@ -4,9 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import { StockScreen } from './StockScreen'
 import { consumeSpool, createSpools, setSpoolStatus } from './stockService'
+import { seedTestData } from '../test/fixtures'
 
 async function renderScreen(path = '/estoque') {
   render(
@@ -25,7 +25,7 @@ let locations: Awaited<ReturnType<typeof repo.locations.list>>
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   filaments = await repo.filaments.list()
   locations = (await repo.locations.list()).sort((a, b) => a.order - b.order)
 })

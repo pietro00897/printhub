@@ -6,9 +6,9 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { SessionContext } from '../app/session'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import { getDraft, resetDraftsForTest } from '../draft/drafts'
 import { QuickQuoteScreen } from './QuickQuoteScreen'
+import { seedTestData } from '../test/fixtures'
 
 vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: [], loading: false, error: null, online: true, refresh: async () => {} }) }))
 
@@ -36,7 +36,7 @@ beforeEach(async () => {
   resetDraftsForTest()
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 test('orçamento novo: trocar de aba e voltar mantém cliente e descrição', async () => {

@@ -3,13 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds, SEED_FILAMENTS } from '../db/seeds'
+import { SEED_FILAMENTS } from '../db/seeds'
 import { SpoolForm } from './SpoolForm'
+import { seedTestData } from '../test/fixtures'
 
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 async function setup(onDone = vi.fn()) {

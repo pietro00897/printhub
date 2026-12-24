@@ -1,14 +1,15 @@
 import { expect, test } from 'vitest'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Quote } from '../domain/types'
 import { buildItemsCalcInput, emptyForm, emptyItem, type QuoteContext, type QuoteForm } from './form'
 import { normalizeQuote } from './items'
 import { buildQuoteRecord, duplicateQuote } from './record'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 const img = { dataUrl: 'data:image/jpeg;base64,AAA', source: 'upload' as const }
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const item1 = { ...emptyItem(ctx), hoursText: '2h', materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }] }
 const form: QuoteForm = { ...emptyForm(ctx), customer: 'Ana', description: 'Vaso', items: [item1] }
 const calc = (f: QuoteForm) => calculateQuoteItems(buildItemsCalcInput(f, ctx)!)
@@ -25,7 +26,7 @@ test('novo orçamento nasce rascunho com snapshot e token', () => {
   expect(q.publicToken).toMatch(/^[0-9a-f]{32}$/)
   expect(q.createdAt).toBe('2026-10-13T10:00:00.000Z')
   expect(q.snapshot?.breakdown).toEqual(breakdown)
-  expect(q.snapshot?.items?.[0].printerName).toBe(SEED_PRINTERS[0].name)
+  expect(q.snapshot?.items?.[0].printerName).toBe(TEST_PRINTERS[0].name)
   expect(q.snapshot?.items?.[0].materials).toEqual([{ label: 'PLA Preto (Genérico)', grams: 40, pricePerKgCents: 10000 }])
   expect(q.snapshot?.marginPct).toBe(SEED_SETTINGS.marginPct)
 })
@@ -101,7 +102,7 @@ test('mudar o nome de um item, ou o número de itens, invalida o PDF', () => {
 
 test('orçamento antigo sem snapshot.items compara quantidade e total', () => {
   const legacy = {
-    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: SEED_PRINTERS[0].id,
+    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: TEST_PRINTERS[0].id,
     printHours: 2, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 40 }],
     overrides: {}, finalPriceCents: null, status: 'draft', publicToken: 't', pdfUrl: 'https://x.pdf',
     snapshot: { breakdown, channelName: '', energyCentsPerKwh: 0, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0 },

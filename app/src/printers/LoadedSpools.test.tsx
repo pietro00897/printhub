@@ -4,11 +4,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import type { Agent, PrinterProfile } from '../domain/types'
 import { adjustSpool, createSpools } from '../stock/stockService'
 import { LoadedSpools } from './LoadedSpools'
 import { marcar } from './loads'
+import { seedTestData } from '../test/fixtures'
 
 const prof = (id: string, name: string) => ({ id, name, powerW: 1, purchaseCents: 1, lifeHours: 1, maintenanceCentsPerHour: 0, updatedAt: '', deleted: false }) as unknown as PrinterProfile
 const agents = [{ id: 'a1', printers: [{ printerId: 'p1', capabilities: ['ifs'] }, { printerId: 'p2', capabilities: [] }] }] as unknown as Agent[]
@@ -17,7 +17,7 @@ const PLA = 'seed-filament-pla'
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   await db.printers.clear()
   await repo.printers.save(prof('p1', 'Flash'))
   await repo.printers.save(prof('p2', 'Neptune'))

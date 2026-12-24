@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Project, Quote } from '../domain/types'
 import type { QuoteContext } from '../quote/form'
 import {
@@ -13,8 +13,9 @@ import {
   projectFromQuote,
   setProjectStatus,
 } from './record'
+import { TEST_PRINTERS } from '../test/fixtures'
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const NOW = '2026-10-14T10:00:00.000Z'
 
 const filled = (): Project => {
@@ -31,7 +32,7 @@ const quote: Quote = {
   description: 'Vaso',
   quantity: 3,
   channelId: SEED_CHANNELS[0].id,
-  printerId: SEED_PRINTERS[0].id,
+  printerId: TEST_PRINTERS[0].id,
   printHours: 2.5,
   laborHours: 1,
   packagingCents: 200,
@@ -50,7 +51,7 @@ describe('newPart / newProject', () => {
     const part = newPart(ctx)
     expect(part).toMatchObject({
       name: 'Peça 1',
-      printerId: SEED_PRINTERS[0].id,
+      printerId: TEST_PRINTERS[0].id,
       printHours: 0,
       quantity: 1,
       reprints: 0,
@@ -184,7 +185,7 @@ describe('projectBreakdown / setProjectStatus', () => {
     expect(done.snapshot?.channelName).toBe(SEED_CHANNELS[0].name)
     expect(done.snapshot?.parts[0]).toMatchObject({
       partId: p.parts[0].id,
-      printerName: SEED_PRINTERS[0].name,
+      printerName: TEST_PRINTERS[0].name,
       materials: [{ label: 'PLA Preto (Genérico)', grams: 40, pricePerKgCents: 10000 }],
     })
     expect(done.snapshot?.marginPct).toBe(SEED_SETTINGS.marginPct)
@@ -223,7 +224,7 @@ describe('partFromParsed', () => {
       part,
       {
         hours: 3.5,
-        printerModel: SEED_PRINTERS[0].name,
+        printerModel: TEST_PRINTERS[0].name,
         materials: [
           { grams: 30, type: 'PLA' },
           { grams: 12, type: 'PETG' },
@@ -234,7 +235,7 @@ describe('partFromParsed', () => {
     )
     expect(next.id).toBe(part.id)
     expect(next.printHours).toBe(3.5)
-    expect(next.printerId).toBe(SEED_PRINTERS[0].id)
+    expect(next.printerId).toBe(TEST_PRINTERS[0].id)
     expect(next.materials).toHaveLength(2)
     expect(next.materials.map((m) => m.grams)).toEqual([30, 12])
     expect(next.materials.every((m) => m.filamentId)).toBe(true)

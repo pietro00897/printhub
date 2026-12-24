@@ -3,11 +3,12 @@ import { PrintHubDB } from '../db/db'
 import { repos } from '../db/repo'
 import type { Filament, Project, SpoolEvent } from '../domain/types'
 import { newProject } from '../project/record'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import { spoolRemaining } from '../stock/stock'
 import { createSpools, deductForPart } from '../stock/stockService'
 import { syncOnce } from './syncEngine'
 import type { PushItem, RemoteRecord, RemoteStore } from './types'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 // Imita o comportamento de push_records + select por synced_at.
 class FakeRemote implements RemoteStore {
@@ -152,7 +153,7 @@ test('dois aparelhos consumindo offline do mesmo rolo: o restante soma os dois c
 })
 
 test('dois aparelhos descontando a mesma peça: o restante reflete um desconto só', async () => {
-  const proj = newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
+  const proj = newProject({ printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS })
   const project = { ...proj, id: 'p1', parts: [{ ...proj.parts[0], id: 'part1', status: 'printed' as const }] }
   await repos(a).projects.save(project)
   const [spool] = await createSpools({ filamentId: 'f1', locationId: 'l1', initialNetG: 1000, tareG: 200 }, new Date('2026-01-01T00:00:00Z'), a)

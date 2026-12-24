@@ -8,7 +8,8 @@ fatiar STL/3MF com o OrcaSlicer ou o Orca-Flashforge e buscar preços na Amazon 
 1. Baixe `printhub-agent-windows.zip` (artefato do workflow de release) e extraia, por exemplo, em `C:\PrintHub\agente`.
 2. Abra `PrintHub Agente.cmd`. Na primeira vez ele cria o `agent.json` a partir do exemplo e abre o Bloco de Notas:
    preencha `name`, `supabaseUrl`, `supabaseAnonKey` e os caminhos dos fatiadores.
-3. Abra `PrintHub Agente.cmd` de novo. Sem login, o agente abre uma página no navegador: entre com a mesma conta do app.
+3. Abra `PrintHub Agente.cmd` de novo. Sem login, o agente abre uma página no navegador: entre com o mesmo e-mail e senha do app.
+   Se você criou a conta com o Google, defina antes uma senha no app (Config → Trocar senha).
 4. O ícone aparece na bandeja. O menu tem Pausar/Retomar, Abrir pasta de logs, Abrir configuração, Entrar novamente,
    Iniciar com o Windows (liga/desliga) e Sair.
 5. O agente roda sem janela: só o ícone na bandeja. O ponto de cor no canto do ícone mostra o estado
@@ -63,9 +64,9 @@ Acrescente o bloco `printers` ao `agent.json` do agente da casa onde ficam as im
 
 ```json
 "printers": [
-  { "printerId": "seed-printer-ad5x", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SNMOMC...", "checkCode": "12345678" },
-  { "printerId": "seed-printer-ad5x-leitura", "driver": "flashforge-readonly", "host": "192.168.0.51" },
-  { "printerId": "seed-printer-n4pro", "driver": "moonraker", "host": "192.168.0.60", "apiKey": null }
+  { "printerId": "ID-DA-IMPRESSORA-NO-APP", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SNMOMC...", "checkCode": "12345678" },
+  { "printerId": "ID-DE-OUTRA-IMPRESSORA", "driver": "flashforge-readonly", "host": "192.168.0.51" },
+  { "printerId": "ID-DE-UMA-IMPRESSORA-KLIPPER", "driver": "moonraker", "host": "192.168.0.60", "apiKey": null }
 ]
 ```
 
