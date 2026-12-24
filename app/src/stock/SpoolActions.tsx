@@ -24,14 +24,21 @@ function WeighDialog({ view, onDone }: { view: SpoolView; onDone: () => void }) 
   const tareG = parse(tare)
   const net = grossG !== null && tareG !== null ? netFromGross(grossG, tareG) : null
   const delta = net !== null ? Math.round(net - view.remainingG) : null
+  /** Balança abaixo da tara: o líquido daria negativo e gravaria 0 g. Só grava se a pessoa confirmar. */
+  const below = grossG !== null && tareG !== null && grossG >= 0 && tareG >= 0 && grossG < tareG
+  const invalid = grossG === null || grossG < 0 || tareG === null || tareG < 0
+  const save = () => {
+    if (grossG === null || tareG === null || invalid) return
+    void weighSpool(view.spool.id, grossG, { tareG }).then(onDone)
+  }
   return (
     <form
       aria-label="Pesar"
       className={`grid gap-x-4 gap-y-3 p-4 sm:grid-cols-2 ${dialogCls}`}
       onSubmit={(e) => {
         e.preventDefault()
-        if (grossG === null || tareG === null || grossG < 0 || tareG < 0) return
-        void weighSpool(view.spool.id, grossG, { tareG }).then(onDone)
+        // com o peso abaixo da tara, o Enter não grava: só o botão "Gravar 0 g mesmo assim"
+        if (!below) save()
       }}
     >
       <Field label="Peso na balança (g)">
@@ -45,8 +52,17 @@ function WeighDialog({ view, onDone }: { view: SpoolView; onDone: () => void }) 
           Líquido: {formatG(net)} (Δ {delta > 0 ? '+' : delta < 0 ? '−' : '±'}{formatG(Math.abs(delta))} do calculado)
         </p>
       )}
-      <div className="flex gap-2 sm:col-span-2">
-        <button className={buttonCls} disabled={grossG === null || grossG < 0 || tareG === null || tareG < 0}>Confirmar</button>
+      {below && tareG !== null && (
+        <p id={`weigh-below-${view.spool.id}`} role="alert" className={`sm:col-span-2 ${noticeCls}`}>
+          O peso é menor que o carretel vazio (tara {formatG(tareG)}). Confira a balança ou a tara.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 sm:col-span-2">
+        {below ? (
+          <button type="button" className={buttonCls} onClick={save} aria-describedby={`weigh-below-${view.spool.id}`}>Gravar 0 g mesmo assim</button>
+        ) : (
+          <button className={buttonCls} disabled={invalid}>Confirmar</button>
+        )}
         <button type="button" className={secondaryButtonCls} onClick={onDone}>Cancelar</button>
       </div>
     </form>

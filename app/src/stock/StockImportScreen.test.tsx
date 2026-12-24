@@ -27,7 +27,7 @@ vi.mock('./importService', async (orig) => {
 const fil = (id: string, type: string, colorName: string, colorHex: string, price = 7900): Filament => ({
   id, brand: 'Voolt', type, colorName, colorHex, pricePaidCents: price, spoolWeightG: 1000, archived: false, updatedAt: '', deleted: false,
 })
-const LIST = ['3 PETG preto 1kg Voolt 89', '2 ABS vermelho 1kg Outra 95', 'PLA branco neve Voolt 60', 'zzzz qqq'].join('\n')
+const LIST = ['3 PETG preto 1kg Voolt 89', '2 ABS vermelho 1kg Outra 95', 'PLA branco 60', 'zzzz qqq'].join('\n')
 
 function renderScreen(url = '/estoque/lancar') {
   return render(
@@ -130,14 +130,14 @@ test('D3: conferir vem com o parecido escolhido, aberta, com os outros no select
 
 test('D3: linha autoPicked não bloqueia o Lançar', async () => {
   renderScreen()
-  await paste('PLA branco neve Voolt 60')
+  await paste('PLA branco 60')
   expect(screen.getByText(/escolhido automaticamente/)).toBeInTheDocument()
   expect(launchBtn()).toBeEnabled()
 })
 
 test('"Criar filamento novo" mostra Marca, Tipo, Cor e Amostra', async () => {
   renderScreen()
-  await paste('PLA branco neve Voolt 60')
+  await paste('PLA branco 60')
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filamento da linha 1' }), 'Criar filamento novo')
   for (const f of ['Marca', 'Tipo', 'Cor', 'Amostra']) expect(screen.getByLabelText(`${f} da linha 1`)).toBeInTheDocument()
   expect(screen.getByText('estimada')).toBeInTheDocument()
@@ -345,7 +345,7 @@ test('F4: o total no botão soma só as linhas válidas', async () => {
 
 test('F3/B4: erro marca só o campo errado', async () => {
   renderScreen()
-  await paste('PLA branco neve Voolt 60')
+  await paste('PLA branco 60')
   await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Filamento da linha 1' }), 'Criar filamento novo')
   await userEvent.clear(screen.getByLabelText('Marca da linha 1'))
   expect(screen.getByLabelText('Marca da linha 1')).toHaveAttribute('aria-invalid', 'true')
@@ -611,7 +611,7 @@ test('IA4 dúvida: sobrevive ao recarregar o rascunho; rascunho antigo sem uncer
 
 test('IA4: escolha automática de filamento continua sem bloquear (só a dúvida numérica bloqueia)', async () => {
   renderScreen(TXT)
-  await pasteText('PLA branco neve Voolt 60')
+  await pasteText('PLA branco 60')
   expect(screen.getByText(/escolhido automaticamente/)).toBeInTheDocument()
   expect(launchBtn()).toBeEnabled()
 })
@@ -690,7 +690,7 @@ test('IA5: lançar sem mexer grava o maior uma vez por filamento', async () => {
   await screen.findByRole('heading', { name: 'Lista lançada' })
   const fs = await repo.filaments.list()
   expect(fs.find((f) => f.type === 'ABS')?.pricePaidCents).toBe(9500)
-  expect(fs.find((f) => f.id === 'f3')?.pricePaidCents).toBe(8500)
+  expect(fs.find((f) => f.id === 'f2')?.pricePaidCents).toBe(8500)
   expect(screen.getByText(/1 preço atualizado/)).toBeInTheDocument()
   expect(screen.getByText(/7 carretéis criados/)).toBeInTheDocument()
 })
@@ -803,4 +803,33 @@ test('instalação nova: "PLA preto Voolt" não cai no Genérico; cria Voolt e o
   expect(voolt).toMatchObject({ type: 'PLA', colorName: 'Preto', pricePaidCents: 8990, spoolWeightG: 1000 })
   const [spool] = await repo.spools.list()
   expect(spool.filamentId).toBe(voolt?.id)
+})
+
+test('linha "existe" também deixa trocar o filamento, com os outros em ordem alfabética', async () => {
+  await repo.filaments.save(fil('f0', 'ABS', 'Azul', '#1976d2'))
+  renderScreen()
+  await paste('3 PETG preto 1kg Voolt 79')
+  await userEvent.click(within(row(1)).getByRole('button', { name: /^Editar linha 1, PETG/ }))
+  const pick = within(row(1)).getByRole('combobox', { name: 'Filamento da linha 1' }) as HTMLSelectElement
+  expect(pick.value).toBe('f1')
+  const others = Array.from(pick.querySelectorAll('optgroup[label="Outros filamentos"] option')).map((o) => o.textContent)
+  expect(others).toEqual([...others].sort((a, b) => (a ?? '').localeCompare(b ?? '', 'pt-BR')))
+  expect(others[0]).toBe('ABS Azul (Voolt)')
+  expect(others).toEqual(expect.arrayContaining(['PLA Branco (Voolt)', 'PLA Branco gelo (Voolt)']))
+  await userEvent.selectOptions(pick, 'f2')
+  expect(pick.value).toBe('f2')
+  expect(row(1)).toHaveAccessibleName(/PLA Branco \(Voolt\)/)
+})
+
+test('lista com cores diferentes da mesma marca não troca a cor nem o preço de quem já existe', async () => {
+  renderScreen()
+  // estoque: PETG Preto, PLA Branco e PLA Branco gelo, todos Voolt
+  await paste(['2 PLA Vermelho 1kg Voolt 79', '1 PLA Azul 1kg Voolt 79', '1 PETG Transparente 1kg Voolt 95'].join('\n'))
+  for (const n of [1, 2, 3]) expect(row(n)).toHaveAccessibleName(/^Linha \d+, novo/)
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Lista lançada' })
+  const fs = await repo.filaments.list()
+  for (const id of ['f1', 'f2', 'f3']) expect(fs.find((f) => f.id === id)?.pricePaidCents).toBe(7900)
+  expect(fs.filter((f) => f.type === 'PETG' && f.brand === 'Voolt').map((f) => f.colorName).sort()).toEqual(['Preto', 'Transparente'])
+  expect(fs.filter((f) => f.type === 'PLA' && f.brand === 'Voolt').map((f) => f.colorName).sort()).toEqual(['Azul', 'Branco', 'Branco gelo', 'Vermelho'])
 })

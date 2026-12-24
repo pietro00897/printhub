@@ -11,29 +11,51 @@ import { Field, MoneyInput, NumberInput, TextInput, buttonCls, secondaryButtonCl
 import { focusFirstInvalid } from '../ui/formValidity'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
+import { suggestHexForName } from './colorNames'
+import { sortFilaments } from './sort'
+
+const BLANK_HEX = '#000000'
+
+const joinPt = (xs: string[]) => (xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`)
+
+/** O que falta para salvar; vazio quando dá para salvar. Preço zero zeraria o custo do filamento nos orçamentos. */
+function filamentMissing(f: Filament): string {
+  const parts: string[] = []
+  if (!f.brand.trim()) parts.push('a marca')
+  if (!(f.pricePaidCents > 0)) parts.push('o preço pago (maior que zero)')
+  if (!(f.spoolWeightG > 0)) parts.push('um peso de rolo maior que zero')
+  return parts.length ? `Informe ${joinPt(parts)}.` : ''
+}
 
 const blank = (): Filament => ({
-  id: newId(), brand: '', type: 'PLA', colorName: '', colorHex: '#000000',
+  id: newId(), brand: '', type: 'PLA', colorName: '', colorHex: BLANK_HEX,
   pricePaidCents: 0, spoolWeightG: 1000, archived: false, updatedAt: '', deleted: false,
 })
 
 function FilamentForm({ value, isNew, onSave, onCancel }: { value: Filament; isNew: boolean; onSave: (f: Filament) => Promise<void>; onCancel: () => void }) {
   const { value: f, setValue: setF, recovered, clear, discard } = useDraft(`filament:${isNew ? 'new' : value.id}`, () => value)
-  const invalid = !f.brand.trim() || f.spoolWeightG <= 0
+  const missing = filamentMissing(f)
+  const invalid = missing !== ''
+  /** Trocar o nome da cor sugere a amostra, enquanto ela for a padrão ou a que o próprio nome anterior sugeriu. */
+  const setColorName = (colorName: string) => {
+    const auto = f.colorHex.toLowerCase() === BLANK_HEX || f.colorHex.toLowerCase() === suggestHexForName(f.colorName)
+    const hex = auto ? (suggestHexForName(colorName) ?? (isNew ? BLANK_HEX : f.colorHex)) : f.colorHex
+    setF({ ...f, colorName, colorHex: hex })
+  }
   return (
     <form
       aria-label="Filamento"
       className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
-        if (focusFirstInvalid(e.currentTarget)) return
+        if (focusFirstInvalid(e.currentTarget) || invalid) return
         void onSave(f).then(clear)
       }}
     >
       <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={() => { discard(); onCancel() }} /></div>
       <TextInput label="Marca" value={f.brand} onChange={(brand) => setF({ ...f, brand })} />
       <TextInput label="Tipo" value={f.type} onChange={(type) => setF({ ...f, type })} />
-      <TextInput label="Cor" value={f.colorName} onChange={(colorName) => setF({ ...f, colorName })} />
+      <TextInput label="Cor" value={f.colorName} onChange={setColorName} />
       <Field label="Cor (amostra)">
         <input type="color" className="h-[42px] w-full cursor-pointer rounded-lg border border-zinc-300 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900" value={f.colorHex} onChange={(e) => setF({ ...f, colorHex: e.target.value })} />
       </Field>
@@ -42,7 +64,7 @@ function FilamentForm({ value, isNew, onSave, onCancel }: { value: Filament; isN
       <div className="flex flex-wrap items-center gap-2 md:col-span-2">
         <button className={buttonCls} disabled={invalid} aria-describedby={invalid ? 'filament-save-hint' : undefined}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={() => { discard(); onCancel() }}>Cancelar</button>
-        {invalid && <p id="filament-save-hint" className="text-sm text-zinc-500">Informe a marca e um peso de rolo maior que zero.</p>}
+        {invalid && <p id="filament-save-hint" className="text-sm text-zinc-500">{missing}</p>}
       </div>
     </form>
   )
@@ -60,8 +82,8 @@ export function FilamentsScreen({ embedded = false }: { embedded?: boolean } = {
   }
   const setEditing = (f: Filament | null) => setEditingId(f ? f.id : null)
   const [confirming, setConfirming] = useState<string | null>(null)
-  const archived = filaments.filter((f) => f.archived)
-  const active = filaments.filter((f) => !f.archived)
+  const archived = sortFilaments(filaments.filter((f) => f.archived))
+  const active = sortFilaments(filaments.filter((f) => !f.archived))
   const newButton = (
     <button type="button" className={buttonCls} onClick={openNew}>
       <PlusIcon />

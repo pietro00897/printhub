@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
-import { beforeEach, expect, test } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { calculateQuoteItems } from '../calc/calculateQuoteItems'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
@@ -249,4 +249,41 @@ test('o aviso de estorno aparece dentro do item da peça afetada', async () => {
   const item = status.closest('li') as HTMLElement
   expect(await within(item).findByText(/Estornar o desconto do estoque \(40 g\)/)).toBeInTheDocument()
   expect(within(item).getByRole('button', { name: 'Estornar' })).toBeInTheDocument()
+})
+
+test('campos de dinheiro não pulam ao digitar rápido e gravam ao sair', async () => {
+  // banco lento (celular): a gravação de cada tecla volta depois da tecla seguinte
+  const update = repo.projects.update.bind(repo.projects)
+  const slow = vi.spyOn(repo.projects, 'update').mockImplementation(async (...args) => {
+    await new Promise((r) => setTimeout(r, 25))
+    return update(...args)
+  })
+  const p = await renderProject()
+  await screen.findByDisplayValue('Vaso')
+  const frete = screen.getByLabelText('Frete')
+  await userEvent.clear(frete)
+  await userEvent.type(frete, '1234,56', { delay: 5 })
+  expect(frete).toHaveValue('1234,56')
+  const embalagem = screen.getByLabelText('Embalagem')
+  await userEvent.click(embalagem)
+  expect(frete).toHaveValue('1234,56')
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.shippingCents).toBe(123456))
+  await userEvent.clear(embalagem)
+  await userEvent.type(embalagem, '987', { delay: null })
+  // gravações intermediárias que voltam do banco não reescrevem o texto
+  await new Promise((r) => setTimeout(r, 700))
+  await userEvent.type(embalagem, '5', { delay: null })
+  expect(embalagem).toHaveValue('9875')
+  await userEvent.tab()
+  await waitFor(async () => expect((await repo.projects.get(p.id))!.packagingCents).toBe(987500))
+  expect(embalagem).toHaveValue('9875,00')
+  slow.mockRestore()
+})
+
+test('a peça mostra o rótulo Custo ao lado do valor', async () => {
+  await renderProject()
+  await screen.findByDisplayValue('Vaso')
+  const parts = screen.getAllByText('Custo').filter((el) => el.closest('li'))
+  expect(parts.length).toBeGreaterThan(0)
+  expect(parts[0].nextElementSibling?.textContent).toMatch(/^R\$\s\d/)
 })

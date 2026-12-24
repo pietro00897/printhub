@@ -64,3 +64,33 @@ describe('findFilamentMatch', () => {
     expect(d).toEqual([...d].sort((x, y) => x - y))
   })
 })
+
+describe('nome de cor decide', () => {
+  test('mesma marca com outra cor: novo, com o existente só para escolha manual', () => {
+    const preto = fil({ brand: 'Voolt', colorName: 'Preto', colorHex: '#1a1a1a' })
+    for (const [colorName, colorHex] of [['Branco', '#f5f5f5'], ['Vermelho', '#d32f2f'], ['Azul', '#1976d2']]) {
+      const r = findFilamentMatch({ brand: 'Voolt', type: 'PLA', colorName, colorHex }, [preto])
+      expect(r.kind).toBe('novo')
+      expect(r.candidates.map((f) => f.id)).toEqual([preto.id])
+    }
+  })
+  test('"Transparente" não é "Branco" mesmo com amostra quase igual', () => {
+    const branco = fil({ type: 'PETG', colorName: 'Branco', colorHex: '#f5f5f5' })
+    expect(findFilamentMatch({ brand: 'Voolt3D', type: 'PETG', colorName: 'Transparente', colorHex: '#e8f1f5' }, [branco]).kind).toBe('novo')
+    expect(findFilamentMatch({ type: 'PETG', colorName: 'Transparente', colorHex: '#e8f1f5' }, [branco]).kind).toBe('novo')
+  })
+  test('nome igual vem antes de distância de cor', () => {
+    const gelo = fil({ colorName: 'Branco gelo', colorHex: '#f5f5f5' })
+    const branco = fil({ colorName: 'Branco', colorHex: '#ffffff' })
+    const r = findFilamentMatch({ type: 'PLA', colorName: 'Branco', colorHex: '#f5f5f5' }, [gelo, branco])
+    expect(r.kind).toBe('parecidos')
+    expect(r.candidates.map((f) => f.id)).toEqual([branco.id, gelo.id])
+  })
+  test('sinônimos da tabela casam (Branca = Branco = White)', () => {
+    const a = fil({ colorName: 'Branca', colorHex: '#ffffff' })
+    expect(findFilamentMatch({ brand: 'Voolt3D', type: 'PLA', colorName: 'white' }, [a]).kind).toBe('igual')
+  })
+  test('material diferente nunca casa', () => {
+    expect(findFilamentMatch({ brand: 'Voolt3D', type: 'PETG', colorName: 'Branco' }, [fil({})])).toEqual({ kind: 'novo', candidates: [] })
+  })
+})
