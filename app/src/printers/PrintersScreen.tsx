@@ -15,6 +15,7 @@ import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
 import { Chip, EmptyState, PageHeader, Swatch, errorCls, surfaceCls } from '../ui/layout'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
+import { agentsUnavailable } from './agentsUnavailable'
 import { useAiAlerts } from './useAiAlerts'
 import { usePrinterStatus } from './usePrinterStatus'
 
@@ -74,10 +75,18 @@ function LoadLine({ load }: { load: CardLoad }) {
   )
 }
 
-function PrinterCard({ printer, status, agents, now, locationName, alert, load }: { printer: PrinterProfile; status: PrinterStatus | undefined; agents: Agent[]; now: number; locationName: string | null; alert: boolean; load: CardLoad | null }) {
+function PrinterCard({ printer, status, agents, unavailable, now, locationName, alert, load }: { printer: PrinterProfile; status: PrinterStatus | undefined; agents: Agent[]; unavailable: string | null; now: number; locationName: string | null; alert: boolean; load: CardLoad | null }) {
   const listed = !!agentPrinter(agents, printer.id)
   const state: PrinterState = effectiveState(status, now)
   const dim = state === 'offline'
+  if (!status && !listed && unavailable) {
+    return (
+      <li className={`space-y-1 p-4 ${surfaceCls}`} data-testid="printer-card">
+        <div className="truncate font-[650]">{printer.name}</div>
+        <p className="text-sm text-zinc-500">{unavailable}</p>
+      </li>
+    )
+  }
   if (!status && !listed) {
     return (
       <li className={`space-y-1 p-4 ${surfaceCls}`} data-testid="printer-card">
@@ -141,7 +150,9 @@ function PrinterCard({ printer, status, agents, now, locationName, alert, load }
 export function PrintersScreen() {
   const printers = useLiveQuery(() => repo.printers.list(), [])
   const locations = useLiveQuery(() => repo.locations.list(), [])
-  const { agents } = useAgents()
+  const agentsState = useAgents()
+  const { agents, error: agentsError } = agentsState
+  const unavailable = agentsUnavailable(agentsState)
   const { statuses, error } = usePrinterStatus()
   const now = useNow()
   const { open: openAlerts } = useAiAlerts()
@@ -162,11 +173,12 @@ export function PrintersScreen() {
     <div className="space-y-4">
       <PageHeader title="Impressoras" />
       <FinishedPrintsBanner />
-      {error && <p role="alert" className={errorCls}>{error}</p>}
+      {agentsError && <p role="alert" className={errorCls}>{agentsError}</p>}
+      {error && !agentsError && <p role="alert" className={errorCls}>{error}</p>}
       {printers.length === 0 && <EmptyState>Nenhuma impressora cadastrada.</EmptyState>}
       <ul className="grid gap-3 md:grid-cols-2">
         {sorted.map((p) => (
-          <PrinterCard key={p.id} printer={p} status={statuses.get(p.id)} agents={agents} now={now} locationName={locationName(p)} alert={openAlerts.some((a) => a.printerId === p.id)}
+          <PrinterCard key={p.id} printer={p} status={statuses.get(p.id)} agents={agents} unavailable={unavailable} now={now} locationName={locationName(p)} alert={openAlerts.some((a) => a.printerId === p.id)}
             load={stock && loads ? cardLoad({ printerId: p.id, ifs: printerCapabilities(agents, p.id).includes('ifs'), loads, views: stock.views, filaments: stock.filaments, settings: stock.settings }) : null} />
         ))}
       </ul>

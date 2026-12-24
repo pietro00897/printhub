@@ -35,8 +35,15 @@ test('offline: nada consultado', async () => {
 })
 
 test('erro vira mensagem', async () => {
-  m.listStatus.mockRejectedValue(new Error('falhou'))
+  m.listStatus.mockRejectedValue(new Error('JWT expired'))
   const { result } = renderHook(() => usePrinterStatus())
   await act(async () => { await vi.advanceTimersByTimeAsync(0) })
-  expect(result.current.error).toBe('falhou')
+  expect(result.current.error).toBe('Sua sessão expirou. Entre de novo.')
+})
+
+test('erro desconhecido em inglês vira frase em português', async () => {
+  m.listStatus.mockRejectedValue(new Error('upstream connect error'))
+  const { result } = renderHook(() => usePrinterStatus())
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(result.current.error).toBe('Não consegui atualizar o estado das impressoras. Tente de novo em instantes.')
 })

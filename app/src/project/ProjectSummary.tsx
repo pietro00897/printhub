@@ -57,7 +57,7 @@ export function ProjectSummary(props: {
         <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
           {b && !frozen && (
             <div className="md:col-span-2">
-              <MoneyInput label="Preço combinado" cents={b.finalPriceCents} onChange={(finalPriceCents) => set({ finalPriceCents })} />
+              <MoneyInput label="Preço combinado" min={0} cents={b.finalPriceCents} onChange={(finalPriceCents) => set({ finalPriceCents })} />
               {p.finalPriceCents !== null && (
                 <button type="button" className="mt-1 text-sm font-semibold text-orange-700 dark:text-orange-300" onClick={() => set({ finalPriceCents: null })}>
                   Usar preço sugerido
@@ -65,9 +65,9 @@ export function ProjectSummary(props: {
               )}
             </div>
           )}
-          <NumberInput label="Horas de mão de obra" value={p.laborHours} onChange={(laborHours) => set({ laborHours })} />
-          <MoneyInput label="Embalagem" cents={p.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
-          <MoneyInput label="Frete" cents={p.shippingCents} onChange={(shippingCents) => set({ shippingCents })} />
+          <NumberInput label="Horas de mão de obra" min={0} value={p.laborHours} onChange={(laborHours) => set({ laborHours })} />
+          <MoneyInput label="Embalagem" min={0} cents={p.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
+          <MoneyInput label="Frete" min={0} cents={p.shippingCents} onChange={(shippingCents) => set({ shippingCents })} />
           <Field label="Canal">
             <select className={inputCls} value={p.channelId} onChange={(e) => set({ channelId: e.target.value })}>
               {ctx.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

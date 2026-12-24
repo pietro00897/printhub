@@ -2,8 +2,11 @@
 
 ## 1. Supabase (uma vez)
 1. Crie um projeto gratuito em https://supabase.com (região São Paulo).
-2. Em **Authentication → Users → Add user**, crie seu usuário com e-mail e senha.
-3. Em **Authentication → Sign In / Providers**, desligue **Allow new users to sign up** (só você usa o app).
+2. Em **Authentication → Sign In / Providers**, deixe **Allow new users to sign up** ligado (qualquer pessoa pode criar conta).
+   Em **Email**, deixe **Confirm email** ligado: a conta só entra depois do link de confirmação.
+3. Em **Authentication → URL Configuration**, adicione em **Redirect URLs**:
+   - `com.pietro.printhub://login-callback` (volta do login no app do Windows e do Android)
+   - o endereço onde você roda a versão web, se tiver (ex.: `http://localhost:5173`).
 4. Em **Project Settings → API**, copie a **Project URL** e a chave **anon/publishable**.
 5. Na raiz do repositório (o `npx supabase db push` pede a senha do banco definida ao criar o projeto):
    ```bash
@@ -12,6 +15,30 @@
    npx supabase link --project-ref SEU_PROJECT_REF
    npx supabase db push
    ```
+
+### Login com Google
+1. No [Google Cloud Console](https://console.cloud.google.com/), crie (ou escolha) um projeto e configure a
+   **Tela de consentimento OAuth** como **Externo**, com o nome do app e um e-mail de suporte.
+2. Em **APIs e serviços → Credenciais → Criar credenciais → ID do cliente OAuth**, escolha **Aplicativo da Web**.
+   Em **URIs de redirecionamento autorizados**, cole a **Callback URL** que o Supabase mostra em
+   **Authentication → Sign In / Providers → Google** (algo como `https://SEU-PROJETO.supabase.co/auth/v1/callback`).
+3. Copie o **ID do cliente** e a **Chave secreta** para o provedor **Google** no Supabase e ligue o provedor.
+4. Enquanto a tela de consentimento estiver em **Teste**, só os e-mails cadastrados como testadores conseguem entrar.
+   Publique o app no Google Cloud para abrir para todo mundo.
+
+O app abre o login do Google no navegador do sistema e volta pelo link `com.pietro.printhub://login-callback`.
+Quem entra pelo Google e quer usar o agente define uma senha no app em **Config → Trocar senha**.
+
+### Reportar problema (aviso pelo ntfy)
+O botão **Reportar problema** grava o relato na tabela `feedback` (só leitura pelo painel do Supabase) e avisa pelo ntfy.
+1. Escolha um tópico difícil de adivinhar (ex.: gere um em Config → Notificações → Gerar tópico) e inscreva-se nele no app ntfy.
+2. Na pasta `cloud`:
+   ```bash
+   npx supabase secrets set FEEDBACK_NTFY_TOPIC=SEU_TOPICO
+   # opcionais: FEEDBACK_NTFY_SERVER=https://seu-servidor-ntfy  FEEDBACK_NTFY_TOKEN=token-de-acesso
+   npx supabase functions deploy feedback
+   ```
+Sem `FEEDBACK_NTFY_TOPIC`, os relatos são gravados do mesmo jeito, só sem aviso.
 
 ## 2. App
 Crie `app/.env.local` a partir de `app/.env.example`, com a URL e a chave do passo 1.4.
@@ -35,7 +62,7 @@ gh secret set VITE_SUPABASE_ANON_KEY
 
 1. Aplique a migration nova: `supabase db push` (cria `agents`, `jobs`, `claim_job` e o bucket `job-files`).
 2. Baixe os artefatos `printhub-agent-windows` e `printhub-agent-pi` do workflow **Release** (eles saem na próxima tag).
-3. **PC (Casa A) e notebook (Casa B):** descompacte o `.zip` em `C:\PrintHub\agente`, rode `PrintHub Agente.cmd` uma vez e edite o `agent.json` criado
+3. **Em cada computador com agente:** descompacte o `.zip` em `C:\PrintHub\agente`, rode `PrintHub Agente.cmd` uma vez e edite o `agent.json` criado
    (nome, `locationId`, URL/anon key do Supabase e caminhos do OrcaSlicer e do Orca-Flashforge). Rode de novo, faça o login na página que abre e marque "Iniciar com o Windows" no menu da bandeja.
 4. **Perfis:** no OrcaSlicer e no Orca-Flashforge, exporte os perfis de impressora, processo e filamento (JSON) para `profilesDir/machine`, `profilesDir/process` e `profilesDir/filament`.
    Os nomes aparecem no app em Config → Agentes e nos padrões de cada impressora.
@@ -45,7 +72,7 @@ gh secret set VITE_SUPABASE_ANON_KEY
 ## 6. Impressoras (Fase 3)
 
 1. `supabase db push` (cria `printer_status`, `print_history`, o bucket `cams` e as permissões do canal ao vivo).
-2. No agente de cada casa, configure o bloco `printers` (veja `agent/README.md`, seção "Impressoras") e reinicie o agente.
+2. No agente de cada local, configure o bloco `printers` (veja `agent/README.md`, seção "Impressoras") e reinicie o agente.
 3. No app, a aba **Impressoras** mostra o status em até 10 s. Na mesma rede, a câmera abre ao vivo. Fora de casa, ela usa fotos a cada 2 s.
 
 ## 7. IA e notificações (Fase 4)

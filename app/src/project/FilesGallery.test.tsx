@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useEffect, useRef, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { db } from '../db/db'
-import { ensureSeeds, SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Project } from '../domain/types'
 import { getLocalFile } from '../files/fileStore'
 import { compressImage } from '../files/media'
@@ -11,6 +11,7 @@ import type { QuoteContext } from '../quote/form'
 import { FilesGallery, type PartUpload } from './FilesGallery'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
 import { newPart, newProject } from './record'
+import { TEST_PRINTERS, seedTestData } from '../test/fixtures'
 
 vi.mock('../files/media', async (orig) => ({
   ...(await orig<typeof import('../files/media')>()),
@@ -32,7 +33,7 @@ vi.mock('../viewer/ViewerModal', () => ({
   ),
 }))
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
 type Edit = (fn: (p: Project) => Project) => void
 
@@ -61,7 +62,7 @@ function Harness({ initial, deviceId = 'dev-1', spy, partUpload, editRef }: { in
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 describe('FilesGallery', () => {

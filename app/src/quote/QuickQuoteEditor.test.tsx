@@ -1,14 +1,15 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Quote } from '../domain/types'
 import { calculateQuote } from '../calc/calculateQuote'
 import type { QuoteContext } from './form'
 import { PARSE_WARNING_LABELS } from '../parser/types'
 import { QuickQuoteEditor } from './QuickQuoteEditor'
+import { TEST_PRINTERS } from '../test/fixtures'
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const norm = (s: string | null) => (s ?? '').replace(/\s/g, ' ')
 
 test('preço é recalculado ao digitar', async () => {
@@ -32,10 +33,10 @@ test('arquivo fatiado preenche os campos', async () => {
 test('orçamento enviado fica congelado', () => {
   const breakdown = calculateQuote({
     materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
-    printer: SEED_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+    printer: TEST_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
   })
   const quote: Quote = {
-    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: SEED_PRINTERS[0].id,
+    id: 'q1', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: TEST_PRINTERS[0].id,
     printHours: 1, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }],
     overrides: {}, finalPriceCents: 9900, status: 'sent', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false,
     snapshot: { breakdown, printerName: '', channelName: '', materials: [], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0 },
@@ -50,7 +51,7 @@ test('rascunho com filamento arquivado continua mostrando esse filamento', () =>
   const archived = { ...SEED_FILAMENTS[0], id: 'old', colorName: 'Antigo', archived: true }
   const archCtx: QuoteContext = { ...ctx, filaments: [...SEED_FILAMENTS, archived] }
   const quote: Quote = {
-    id: 'q2', customer: 'Bia', description: 'Copo', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: SEED_PRINTERS[0].id,
+    id: 'q2', customer: 'Bia', description: 'Copo', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: TEST_PRINTERS[0].id,
     printHours: 1, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: 'old', grams: 10 }],
     overrides: {}, finalPriceCents: null, status: 'draft', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false, snapshot: null,
   }
@@ -157,9 +158,9 @@ test('arquivo fatiado de um bloco preenche só aquele item', async () => {
 test('orçamento congelado de vários itens mostra os valores do snapshot', () => {
   const b = calculateQuote({
     materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
-    printer: SEED_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+    printer: TEST_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
   })
-  const mk = (id: string, name: string) => ({ id, name, printerId: SEED_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
+  const mk = (id: string, name: string) => ({ id, name, printerId: TEST_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
   const snapItem = (itemId: string, name: string, unit: number) => ({ itemId, name, printerName: '', quantity: 1, materials: [], costCents: 1000, unitPriceCents: unit, subtotalCents: unit })
   const quote: Quote = {
     id: 'q3', customer: 'Ana', description: 'Kit', channelId: SEED_CHANNELS[0].id, items: [mk('a', 'Vaso'), mk('b', 'Tampa')],
@@ -175,9 +176,9 @@ test('orçamento congelado de vários itens mostra os valores do snapshot', () =
 test('rascunho com snapshot antigo mostra os subtotais ao vivo, não os do snapshot', async () => {
   const b = calculateQuote({
     materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
-    printer: SEED_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+    printer: TEST_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
   })
-  const mk = (id: string, name: string) => ({ id, name, printerId: SEED_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
+  const mk = (id: string, name: string) => ({ id, name, printerId: TEST_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
   const snapItem = (itemId: string) => ({ itemId, name: '', printerName: '', quantity: 1, materials: [], costCents: 1, unitPriceCents: 99999, subtotalCents: 99999 })
   const quote: Quote = {
     id: 'q4', customer: 'Ana', description: 'Kit', channelId: SEED_CHANNELS[0].id, items: [mk('a', 'Vaso'), mk('b', 'Tampa')],
@@ -197,7 +198,7 @@ test('adicionar item semeia o nome do primeiro item com a descrição', async ()
 })
 
 test('título de orçamento com vários itens e sem descrição resume os itens', () => {
-  const mk = (id: string, name: string) => ({ id, name, printerId: SEED_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
+  const mk = (id: string, name: string) => ({ id, name, printerId: TEST_PRINTERS[0].id, printHours: 1, laborHours: 0, quantity: 1, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }], unitPriceCents: null })
   const quote: Quote = {
     id: 'q3', customer: 'Cae', description: '', channelId: SEED_CHANNELS[0].id, packagingCents: 0, shippingCents: 0,
     overrides: {}, items: [mk('i1', 'Pé'), mk('i2', 'Tampa')], status: 'draft', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false, snapshot: null,

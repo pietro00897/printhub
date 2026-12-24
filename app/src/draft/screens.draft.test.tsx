@@ -4,18 +4,19 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { SETTINGS_ID, ensureSeeds } from '../db/seeds'
+import { SETTINGS_ID } from '../db/seeds'
 import { FilamentsScreen } from '../filaments/FilamentsScreen'
 import { SettingsScreen } from '../settings/SettingsScreen'
 import { SpoolsTab } from '../stock/SpoolsTab'
 import { getDraft } from './drafts'
+import { seedTestData } from '../test/fixtures'
 
 vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: [], loading: false, error: null, online: true, refresh: async () => {} }) }))
 
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 // "Trocar de aba" = desmontar a tela e montar de novo.

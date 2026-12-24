@@ -176,7 +176,7 @@ export function ClientsScreen() {
           const n = name.trim()
           if (!n) return
           void guard(async () => {
-            // Entra no fim da lista, como a colagem; a prioridade é do Pedro.
+            // Entra no fim da lista, como a colagem; quem usa o app decide a prioridade.
             await addClients([n])
             setName('')
           })

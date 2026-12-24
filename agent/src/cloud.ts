@@ -394,7 +394,7 @@ export function createCloud(config: AgentConfig, storage: SessionStorage, deps: 
       const agent = await getAgentId()
       const { error } = await client
         .from('printer_status')
-        .upsert({ ...row, agent_id: agent, updated_at: now().toISOString() }, { onConflict: 'printer_id' })
+        .upsert({ ...row, agent_id: agent, updated_at: now().toISOString() }, { onConflict: 'owner_id,printer_id' })
       check(error, 'Não consegui atualizar o status da impressora')
     },
 

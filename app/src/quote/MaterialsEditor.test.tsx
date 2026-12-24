@@ -1,9 +1,10 @@
 import { render, screen } from '@testing-library/react'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
-import { ensureSeeds, SEED_FILAMENTS } from '../db/seeds'
+import { SEED_FILAMENTS } from '../db/seeds'
 import { createSpools, setSpoolStatus } from '../stock/stockService'
 import { MaterialsEditor } from './MaterialsEditor'
+import { seedTestData } from '../test/fixtures'
 
 const fil = SEED_FILAMENTS[0].id
 const noop = () => {}
@@ -11,7 +12,7 @@ const noop = () => {}
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 test('sem rolos não mostra nada de estoque', async () => {

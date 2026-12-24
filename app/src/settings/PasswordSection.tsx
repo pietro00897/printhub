@@ -1,8 +1,9 @@
 import { useState } from 'react'
+import { friendlyError } from '../cloud/friendlyError'
 import { Field, buttonCls, inputCls } from '../ui/fields'
 import { SectionTitle } from '../ui/layout'
 
-export function PasswordSection({ changePassword }: { changePassword: (password: string) => Promise<void> }) {
+export function PasswordSection({ changePassword, recovering = false }: { changePassword: (password: string) => Promise<void>; recovering?: boolean }) {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
@@ -14,6 +15,7 @@ export function PasswordSection({ changePassword }: { changePassword: (password:
   return (
     <section className="space-y-4 border-t border-zinc-300 pt-8 dark:border-zinc-700">
       <SectionTitle>Trocar senha</SectionTitle>
+      {recovering && <p role="status" className="text-sm text-amber-900 dark:text-amber-200">Você entrou pelo link de recuperação. Crie sua senha nova aqui.</p>}
       <form
         className="space-y-3"
         onSubmit={async (e) => {
@@ -27,7 +29,7 @@ export function PasswordSection({ changePassword }: { changePassword: (password:
             setConfirm('')
             setMsg({ ok: true, text: 'Senha alterada.' })
           } catch (err) {
-            setMsg({ ok: false, text: `Não foi possível trocar a senha: ${(err as Error)?.message ?? 'erro desconhecido'}` })
+            setMsg({ ok: false, text: friendlyError(err, { fallback: 'Não foi possível trocar a senha. Tente de novo em instantes.' }) })
           } finally {
             setBusy(false)
           }

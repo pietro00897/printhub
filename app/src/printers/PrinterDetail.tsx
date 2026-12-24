@@ -19,6 +19,7 @@ import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { useAiAlerts } from './useAiAlerts'
 import { usePrintHistory } from './usePrintHistory'
 import { usePrinterStatus } from './usePrinterStatus'
+import { agentsUnavailable } from './agentsUnavailable'
 
 const RESULT_LABELS = { completed: 'Concluída', cancelled: 'Cancelada', error: 'Erro' } as const
 
@@ -40,7 +41,8 @@ export function PrinterDetail() {
   const { id } = useParams<{ id: string }>()
   const now = useNow()
   const printer = useLiveQuery(async () => (id ? ((await repo.printers.list()).find((p) => p.id === id) ?? null) : null), [id])
-  const { agents } = useAgents()
+  const agentsState = useAgents()
+  const { agents } = agentsState
   const { statuses } = usePrinterStatus()
   const { history } = usePrintHistory(id, 20)
   const { alerts, open: openAlerts } = useAiAlerts(id)
@@ -81,7 +83,7 @@ export function PrinterDetail() {
             <div className="text-xs text-zinc-500">{formatAgo(status.updatedAt, now)}</div>
           </>
         ) : (
-          <p className="text-sm text-zinc-500">{ap ? 'Aguardando status…' : 'Sem agente configurado'}</p>
+          <p className="text-sm text-zinc-500">{ap ? 'Aguardando status…' : (agentsUnavailable(agentsState) ?? 'Sem agente configurado')}</p>
         )}
       </header>
 
@@ -99,12 +101,14 @@ export function PrinterDetail() {
 
       {ap && (
         <>
-          <CameraView
-            printerId={id}
-            lanUrl={ap.cameraStreamUrl}
-            snapshotPath={status?.snapshotPath ?? null}
-            snapshotVersion={status?.updatedAt}
-          />
+          {(caps.includes('camera') || ap.cameraStreamUrl) && (
+            <CameraView
+              printerId={id}
+              lanUrl={ap.cameraStreamUrl}
+              snapshotPath={status?.snapshotPath ?? null}
+              snapshotVersion={status?.updatedAt}
+            />
+          )}
           <PrinterControls printerId={id} status={status} capabilities={caps} now={now} />
         </>
       )}

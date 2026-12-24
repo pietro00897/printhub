@@ -213,7 +213,7 @@ function parsePrinters(raw: unknown): PrinterConfig[] {
 
 const WATCH_SOURCES: WatchSource[] = ['flash-studio', 'orcaslicer', 'folder']
 
-/** Pastas vigiadas por padrão no Windows (os fatiadores do Pedro); nas outras plataformas, nenhuma. */
+/** Pastas vigiadas por padrão no Windows (onde o OrcaSlicer e o Orca-Flashforge salvam os fatiados); nas outras plataformas, nenhuma. */
 export function defaultWatchFolders(platform: string): WatchFolderConfig[] {
   if (platform !== 'win32') return []
   return [

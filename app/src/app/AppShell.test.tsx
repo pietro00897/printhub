@@ -53,3 +53,12 @@ test('badge soma os alertas da IA abertos', () => {
   m.pending = []
   m.open = []
 })
+
+test('atalho "Reportar problema" aparece quando o app passa o envio', () => {
+  const { unmount } = render(<MemoryRouter><AppShell /></MemoryRouter>)
+  expect(screen.queryByRole('button', { name: 'Reportar problema' })).toBeNull()
+  unmount()
+  render(<MemoryRouter><AppShell sendFeedback={vi.fn()} /></MemoryRouter>)
+  // um no trilho do PC e outro no topo da tela do celular
+  expect(screen.getAllByRole('button', { name: 'Reportar problema' })).toHaveLength(2)
+})

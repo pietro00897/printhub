@@ -1,17 +1,18 @@
 import { describe, expect, test } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Filament, Quote } from '../domain/types'
-import { applyParsedSlice, reestimate, withEstimateCleared, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
+import { applyParsedSlice, hasUnreadableTime, reestimate, withEstimateCleared, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, matchFilament, type QuoteContext } from './form'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 const white: Filament = { ...SEED_FILAMENTS[0], id: 'white', colorName: 'Branco', colorHex: '#FFFFFF' }
 const petgRed: Filament = { ...SEED_FILAMENTS[0], id: 'petg-red', type: 'PETG', colorName: 'Vermelho', colorHex: '#E01010', pricePaidCents: 15000 }
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: [SEED_FILAMENTS[0], white, petgRed], settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: [SEED_FILAMENTS[0], white, petgRed], settings: SEED_SETTINGS }
 
 describe('emptyForm', () => {
   test('usa a primeira impressora, canal e filamento, e a embalagem padrão', () => {
     const f = emptyForm(ctx)
     expect(f.items).toHaveLength(1)
-    expect(f.items[0].printerId).toBe(SEED_PRINTERS[0].id)
+    expect(f.items[0].printerId).toBe(TEST_PRINTERS[0].id)
     expect(f.channelId).toBe(SEED_CHANNELS[0].id)
     expect(f.items[0].materials).toEqual([{ filamentId: SEED_FILAMENTS[0].id, grams: 0 }])
     expect(f.packagingCents).toBe(SEED_SETTINGS.packagingCents)
@@ -26,7 +27,7 @@ describe('buildItemsCalcInput', () => {
     const input = buildItemsCalcInput(form, ctx)!
     expect(input.items[0].machine.printHours).toBe(5)
     expect(input.items[0].machine.materials).toEqual([{ grams: 100, pricePerKgCents: 15000 }])
-    expect(input.items[0].machine.printer.powerW).toBe(SEED_PRINTERS[0].powerW)
+    expect(input.items[0].machine.printer.powerW).toBe(TEST_PRINTERS[0].powerW)
     expect(input.marginPct).toBe(80)
     expect(input.failureRatePct).toBe(SEED_SETTINGS.failureRatePct)
   })
@@ -168,9 +169,9 @@ test('aplicar o fatiamento do agente tira o selo', () => {
 })
 
 describe('reestimate', () => {
-  const slow = { ...SEED_PRINTERS[0], id: 'slow', gramsPerHour: 10 }
-  const fast = { ...SEED_PRINTERS[1], id: 'fast', gramsPerHour: 30 }
-  const bare = { ...SEED_PRINTERS[1], id: 'bare' }
+  const slow = { ...TEST_PRINTERS[0], id: 'slow', gramsPerHour: 10 }
+  const fast = { ...TEST_PRINTERS[1], id: 'fast', gramsPerHour: 30 }
+  const bare = { ...TEST_PRINTERS[1], id: 'bare' }
   const c: QuoteContext = { ...ctx, printers: [slow, fast, bare] }
   const pla = SEED_FILAMENTS[0].id
   const est = { ...emptyItem(c), printerId: 'slow', estimated: true, hoursText: '6h00', materials: [{ filamentId: pla, grams: 60 }] }
@@ -221,4 +222,12 @@ describe('reestimate', () => {
     expect(filament.hoursText).toBe('8h06') // 2h + 61 g / 10
     expect(reestimate(mixed, { printerId: 'fast' }, c, exact).hoursText).toBe('4h00') // 2h + 60 / 30
   })
+})
+
+test('tempo que não dá pra ler barra o salvar; vazio ou válido não', () => {
+  const items = (hoursText: string) => ({ items: [{ hoursText }] }) as unknown as Parameters<typeof hasUnreadableTime>[0]
+  expect(hasUnreadableTime(items('abc'))).toBe(true)
+  expect(hasUnreadableTime(items('4h75'))).toBe(true)
+  expect(hasUnreadableTime(items('4h30'))).toBe(false)
+  expect(hasUnreadableTime(items(''))).toBe(false)
 })

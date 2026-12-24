@@ -1,3 +1,4 @@
+import { friendlyError } from './friendlyError'
 import { useEffect, useRef, useState } from 'react'
 import { ChunkLoadError } from '../platform/loadChunk'
 import { FileIcon, WhatsAppIcon } from '../ui/icons'
@@ -50,7 +51,7 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
       afterOk?.()
     } catch (e) {
       if (e instanceof ChunkLoadError && action === 'pdf') setError(PDF_LOAD_ERROR)
-      else setError(e instanceof Error ? e.message : 'Algo deu errado.')
+      else setError(friendlyError(e))
     } finally {
       setRunning(null)
     }

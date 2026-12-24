@@ -4,11 +4,11 @@ import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import type { Location } from '../domain/types'
 import { SpoolActions } from './SpoolActions'
 import { buildSpoolViews, spoolRemaining } from './stock'
 import { createSpools } from './stockService'
+import { seedTestData } from '../test/fixtures'
 
 let locations: Location[]
 let spoolId: string
@@ -16,7 +16,7 @@ let spoolId: string
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   locations = (await repo.locations.list()).sort((a, b) => a.order - b.order)
   const filament = (await repo.filaments.list())[0]
   const [s] = await createSpools({ filamentId: filament.id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })

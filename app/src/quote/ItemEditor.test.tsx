@@ -1,11 +1,13 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import { emptyItem, type QuoteContext } from './form'
 import { ItemEditor } from './ItemEditor'
+import { TEST_PRINTERS } from '../test/fixtures'
 
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 
 test('com vários itens mostra Unitário, Subtotal e remove pelo botão', async () => {
   const onRemove = vi.fn()
@@ -123,4 +125,32 @@ test('Mão de obra mostra "h/un" e o leitor de tela ouve "em horas por unidade"'
   const input = screen.getByRole('textbox', { name: 'Mão de obra, em horas por unidade' })
   expect(input).not.toHaveAttribute('aria-describedby')
   expect(screen.queryByText('Por unidade.')).toBeNull()
+})
+
+test('Quantidade mostra o valor usado (mínimo 1) ao sair do campo e Mão de obra não aceita negativo', async () => {
+  function Host() {
+    const [item, setItem] = useState(() => ({ ...emptyItem(ctx), name: 'Vaso', quantity: 1 }))
+    return (
+      <>
+        <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onRemove={null}
+          onChange={(patch) => setItem((cur) => ({ ...cur, ...patch }))} />
+        <output data-testid="qtd">{item.quantity}</output>
+        <output data-testid="mao">{item.laborHours}</output>
+      </>
+    )
+  }
+  render(<Host />)
+  const qtd = screen.getByLabelText('Quantidade')
+  await userEvent.clear(qtd)
+  await userEvent.type(qtd, '0')
+  await userEvent.tab()
+  expect(qtd).toHaveValue('1')
+  expect(screen.getByTestId('qtd')).toHaveTextContent('1')
+  const mao = screen.getByLabelText('Mão de obra, em horas por unidade')
+  await userEvent.clear(mao)
+  await userEvent.type(mao, '-3')
+  expect(mao).toHaveAttribute('aria-invalid', 'true')
+  await userEvent.tab()
+  expect(mao).toHaveValue('0')
+  expect(screen.getByTestId('mao')).toHaveTextContent('0')
 })

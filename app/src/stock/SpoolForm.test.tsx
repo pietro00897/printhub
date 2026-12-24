@@ -3,13 +3,14 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds, SEED_FILAMENTS } from '../db/seeds'
+import { SEED_FILAMENTS } from '../db/seeds'
 import { SpoolForm } from './SpoolForm'
+import { seedTestData } from '../test/fixtures'
 
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 async function setup(onDone = vi.fn()) {
@@ -82,4 +83,21 @@ test('a dica só aparece com quantidade inválida e não vira nome do botão', a
   expect(save).toBeDisabled()
   expect(screen.getByText('Escolha o filamento, o local e uma quantidade de 1 a 50.')).toBeVisible()
   expect(save).toHaveAccessibleDescription('Escolha o filamento, o local e uma quantidade de 1 a 50.')
+})
+
+test('quantidade fracionada ("2,5") não passa e mostra a mensagem', async () => {
+  await setup()
+  const qty = screen.getByLabelText('Quantidade')
+  await userEvent.clear(qty)
+  await userEvent.type(qty, '2,5')
+  expect(screen.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+  expect(qty).toHaveAttribute('aria-invalid', 'true')
+  expect(qty).toHaveAccessibleDescription('Use um número inteiro de 1 a 50.')
+  await userEvent.clear(qty)
+  await userEvent.type(qty, '0')
+  expect(screen.getByText('Use um número inteiro de 1 a 50.')).toBeInTheDocument()
+  await userEvent.clear(qty)
+  await userEvent.type(qty, '2')
+  expect(screen.queryByText('Use um número inteiro de 1 a 50.')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
 })

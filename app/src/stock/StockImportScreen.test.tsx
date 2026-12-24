@@ -4,12 +4,12 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import { formatBRL } from '../domain/money'
 import type { Filament } from '../domain/types'
 import { DRAFT_KEY, saveDraft } from './importDraft'
 import { buildPreviewRows, type StockImportLine } from './importPreview'
 import { StockImportScreen } from './StockImportScreen'
+import { seedTestData } from '../test/fixtures'
 
 const mocks = vi.hoisted(() => ({ fail: false, calls: 0 }))
 vi.mock('./importService', async (orig) => {
@@ -61,7 +61,7 @@ beforeEach(async () => {
   sessionStorage.clear()
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   for (const f of [fil('f1', 'PETG', 'Preto', '#1a1a1a'), fil('f2', 'PLA', 'Branco', '#ffffff'), fil('f3', 'PLA', 'Branco gelo', '#f2f2f2')]) await repo.filaments.save(f)
 })
 
@@ -778,4 +778,29 @@ test('IA7: a mesma lista de novo avisa antes do Lançar e o botão diz "mesmo as
   await userEvent.click(launchBtn())
   await screen.findByRole('heading', { name: 'Lista lançada' })
   expect(await counts()).toMatchObject({ spools: 10 })
+})
+
+// ---------- marca digitada diferente do filamento parecido ----------
+
+test('instalação nova: "PLA preto Voolt" não cai no Genérico; cria Voolt e o preço do Genérico não muda', async () => {
+  // Catálogo só com o filamento de exemplo (PLA Preto Genérico, R$ 100,00).
+  for (const id of ['f1', 'f2', 'f3']) await db.filaments.delete(id)
+  const [generico] = await repo.filaments.list()
+  expect(generico).toMatchObject({ brand: 'Genérico', type: 'PLA', colorName: 'Preto', pricePaidCents: 10000 })
+  renderScreen(TXT)
+  await pasteText('PLA preto 1,75mm 1kg Voolt R$ 89,90')
+  expect(row(1)).toHaveAccessibleName(/novo/)
+  const pick = within(row(1)).getByRole('combobox', { name: 'Filamento da linha 1' }) as HTMLSelectElement
+  expect(pick.value).toBe('__new')
+  // o Genérico segue no select para quem quiser escolher
+  expect(Array.from(pick.options).map((o) => o.value)).toContain(generico.id)
+  expect(screen.getByLabelText('Marca da linha 1')).toHaveValue('Voolt')
+  expect(screen.queryByText(/escolhido automaticamente/)).toBeNull()
+  await userEvent.click(launchBtn())
+  await screen.findByRole('heading', { name: 'Compras lançadas' })
+  expect((await repo.filaments.get(generico.id))?.pricePaidCents).toBe(10000)
+  const voolt = (await repo.filaments.list()).find((f) => f.brand === 'Voolt')
+  expect(voolt).toMatchObject({ type: 'PLA', colorName: 'Preto', pricePaidCents: 8990, spoolWeightG: 1000 })
+  const [spool] = await repo.spools.list()
+  expect(spool.filamentId).toBe(voolt?.id)
 })

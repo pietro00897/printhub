@@ -50,7 +50,8 @@ function useTweenedPrice(cents: number, bigRef: RefObject<HTMLElement | null>, b
     const from = shown.current
     const t0 = performance.now()
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 320)
+      // o timestamp do quadro pode vir antes de t0: sem o piso em 0 o número passava por valores negativos
+      const k = Math.min(1, Math.max(0, (t - t0) / 320))
       write(Math.round(from + (cents - from) * (1 - Math.pow(1 - k, 4))))
       if (k < 1) raf.current = requestAnimationFrame(step)
     }
@@ -100,8 +101,10 @@ const centsToText = (c: number) => (c / 100).toFixed(2).replace('.', ',')
 function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents: number) => void }) {
   const [text, setText] = useState(centsToText(cents))
   const [seen, setSeen] = useState(cents)
-  if (seen !== cents) {
-    // Só ressincroniza quando o valor externo difere do que está digitado.
+  const [focused, setFocused] = useState(false)
+  // Com quantidade 2 ou mais o total guardado pode diferir do digitado por arredondamento (R$ 100 em 3 vira
+  // 3 × 33,33): não reescreve o campo enquanto a pessoa digita, só quando ela sai dele.
+  if (seen !== cents && !focused) {
     setSeen(cents)
     if (parseBRL(text) !== cents) setText(centsToText(cents))
   }
@@ -115,14 +118,16 @@ function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents:
         onChange={(e) => {
           setText(e.target.value)
           const next = parseBRL(e.target.value)
-          if (next !== null) onChange(next)
+          // preço final negativo não existe: só aceita de 0 para cima
+          if (next !== null && next >= 0) onChange(next)
         }}
+        onFocus={() => setFocused(true)}
         onBlur={() => {
+          setFocused(false)
           const next = parseBRL(text)
-          if (next !== null) {
-            if (next !== cents) onChange(next)
-            setText(centsToText(next))
-          } else setText(centsToText(cents))
+          if (next !== null && next >= 0 && next !== cents) onChange(next)
+          // força a releitura do valor guardado no próximo render
+          setSeen(Number.NaN)
         }}
       />
     </label>

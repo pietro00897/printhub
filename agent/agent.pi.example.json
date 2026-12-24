@@ -1,6 +1,6 @@
 {
-  "name": "Pi Casa",
-  "locationId": "seed-location-casa-a",
+  "name": "Meu Raspberry Pi",
+  "locationId": null,
   "supabaseUrl": "https://SEU-PROJETO.supabase.co",
   "supabaseAnonKey": "SUA-CHAVE-ANON",
   "slicers": {},

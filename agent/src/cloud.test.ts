@@ -272,7 +272,7 @@ describe('createCloud', () => {
     await cloud.upsertPrinterStatus({ printer_id: 'p1', state: 'idle' } as never)
     const c = fake.calls[0]
     expect(c.target).toBe('from:printer_status')
-    expect(op(c, 'upsert')).toEqual([expect.objectContaining({ printer_id: 'p1', agent_id: 'id1' }), { onConflict: 'printer_id' }])
+    expect(op(c, 'upsert')).toEqual([expect.objectContaining({ printer_id: 'p1', agent_id: 'id1' }), { onConflict: 'owner_id,printer_id' }])
   })
 
   it('insertHistory grava deducted=false', async () => {

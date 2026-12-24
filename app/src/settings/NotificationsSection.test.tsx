@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { SETTINGS_ID, ensureSeeds } from '../db/seeds'
+import { SETTINGS_ID } from '../db/seeds'
 import type { Agent } from '../domain/types'
 import { NotificationsSection } from './NotificationsSection'
 import { generateTopic } from './ntfyTopic'
+import { seedTestData } from '../test/fixtures'
 
 const m = vi.hoisted(() => ({
   agents: [] as Agent[],
@@ -29,7 +30,7 @@ beforeEach(async () => {
   m.agents = []
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 const topicOf = async () => (await repo.settings.get(SETTINGS_ID))?.ntfyTopic
@@ -74,6 +75,24 @@ test('Enviar teste cria o job notify', async () => {
     requires: 'notify',
     payload: { title: 'Teste do PrintHub', message: 'Se você está vendo isto, as notificações funcionam.' },
   })
+})
+
+test('Enviar teste sem internet mostra erro em português', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  m.agents = [agent(['slice:orca'])]
+  m.insertJob.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Enviar teste' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o servidor. Confira a internet e tente de novo.')
+})
+
+test('Enviar teste com erro desconhecido em inglês não mostra o inglês', async () => {
+  await repo.settings.update(SETTINGS_ID, (s) => ({ ...s, ntfyTopic: 'printhub-abc' }))
+  m.agents = [agent(['slice:orca'])]
+  m.insertJob.mockRejectedValueOnce(new Error('Internal Server Error'))
+  render(<NotificationsSection />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Enviar teste' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não consegui enviar o teste. Tente de novo em instantes.')
 })
 
 test('Gerar novo pede confirmação e troca o tópico', async () => {

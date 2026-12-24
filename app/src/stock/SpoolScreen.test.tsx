@@ -4,9 +4,9 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { beforeEach, expect, test } from 'vitest'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import { SpoolScreen } from './SpoolScreen'
 import { consumeSpool, createSpools, moveSpool, weighSpool } from './stockService'
+import { seedTestData } from '../test/fixtures'
 
 let spoolId: string
 const T = (n: number) => new Date(Date.UTC(2026, 0, 1, 12, n))
@@ -26,7 +26,7 @@ function renderAt(id: string) {
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
   const filament = (await repo.filaments.list())[0]
   const [s] = await createSpools({ filamentId: filament.id, locationId: 'seed-location-casa-a', initialNetG: 1000, tareG: 200 }, T(0))
   spoolId = s.id

@@ -8,7 +8,7 @@ const fx = (n: string): string => readFileSync(join(__dirname, '__fixtures__', n
 describe('parseFlashStudioLog', () => {
   it('log bom: projeto, nome de destino e slots do IFS', () => {
     const r = parseFlashStudioLog(fx('flashstudio-good.log'), '9004')
-    expect(r.projectName).toBe('bia_ajustado_PLA_otimizado')
+    expect(r.projectName).toBe('peca_ajustada_PLA_otimizado')
     expect(r.gcodeDstName).toBe('Bia ajustado.3mf')
     expect(r.slots).toEqual([
       { toolId: 0, slotId: 2, materialName: 'PLA', color: '#161616' },
@@ -50,8 +50,8 @@ describe('parseFlashStudioLog', () => {
 
   it('log real do Flash Studio 1.7.23', () => {
     const r = parseFlashStudioLog(fx('flashstudio-real.log'), '9004')
-    expect(r.projectName).toBe('bia_ajustado_PLA_otimizado')
-    expect(r.gcodeDstName).toBe('bia_ajustado_PLA_otimizado.3mf')
+    expect(r.projectName).toBe('peca_ajustada_PLA_otimizado')
+    expect(r.gcodeDstName).toBe('peca_ajustada_PLA_otimizado.3mf')
     expect(r.slots).toEqual([
       { toolId: 0, slotId: 2, materialName: 'PLA', color: '#161616' },
       { toolId: 1, slotId: 3, materialName: 'PLA', color: '#BCBCBC' },

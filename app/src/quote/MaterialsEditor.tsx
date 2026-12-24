@@ -61,6 +61,7 @@ export function MaterialsEditor(props: {
                         style={{ backgroundColor: filament?.colorHex ?? 'transparent' }}
                       />
                       <select className={`${inputCls} pl-[38px]`} value={m.filamentId} onChange={(e) => set(i, { filamentId: e.target.value })}>
+                        {!props.filaments.some((f) => f.id === m.filamentId) && <option value={m.filamentId} disabled>{m.filamentId ? 'Filamento removido: escolha outro' : 'Escolha o filamento'}</option>}
                         {props.filaments
                           .filter((f) => !f.archived || f.id === m.filamentId)
                           .map((f) => (
@@ -70,7 +71,7 @@ export function MaterialsEditor(props: {
                     </span>
                   </Field>
                 </div>
-                <NumberInput label={`Gramas ${i + 1}`} value={m.grams} onChange={(grams) => set(i, { grams })} />
+                <NumberInput label={`Gramas ${i + 1}`} min={0} value={m.grams} onChange={(grams) => set(i, { grams })} />
                 {props.materials.length > 1 ? (
                   <button
                     type="button"

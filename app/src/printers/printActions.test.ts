@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { Part, ProjectStatus } from '../domain/types'
 import { newProject } from '../project/record'
 import { markPrinting, printTools } from './printActions'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 const part = (id: string, status: Part['status']): Part => ({ id, name: id, printerId: '', printHours: 1, quantity: 1, reprints: 0, materials: [], status, fileIds: [] })
-const proj = (status: ProjectStatus, parts: Part[]) => ({ ...newProject({ printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }), status, parts })
+const proj = (status: ProjectStatus, parts: Part[]) => ({ ...newProject({ printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }), status, parts })
 
 test.each(['approved', 'queued'] as const)('projeto %s e peça viram Imprimindo', (s) => {
   const out = markPrinting(proj(s, [part('a', 'todo'), part('b', 'todo')]), 'a')

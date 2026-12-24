@@ -161,7 +161,7 @@ site_url = "http://127.0.0.1:3000"
 # The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
 # external_url = ""
 # A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-additional_redirect_urls = ["https://127.0.0.1:3000"]
+additional_redirect_urls = ["https://127.0.0.1:3000", "http://localhost:5173", "com.pietro.printhub://login-callback"]
 # How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
 jwt_expiry = 3600
 # JWT issuer URL. If not set, defaults to auth.external_url.
@@ -180,7 +180,7 @@ enable_anonymous_sign_ins = false
 # Allow/disallow testing manual linking of accounts
 enable_manual_linking = false
 # Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-minimum_password_length = 6
+minimum_password_length = 8
 # Passwords that do not meet the following requirements will be rejected as weak. Supported values
 # are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
 password_requirements = ""
@@ -337,6 +337,16 @@ email_optional = false
 
 # Allow Solana wallet holders to sign in to your project via the Sign in with Solana (SIWS, EIP-4361) standard.
 # You can configure "web3" rate limit in the [auth.rate_limit] section and set up [auth.captcha] if self-hosting.
+# Login com Google (cadastro sem senha). Client ID e secret vêm do Google Cloud; nunca no git.
+# Local fica desligado; no projeto real, ligue em Authentication → Sign In / Providers → Google.
+[auth.external.google]
+enabled = false
+client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
+secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
+redirect_uri = ""
+url = ""
+skip_nonce_check = true
+
 [auth.web3.solana]
 enabled = false
 
@@ -417,3 +427,15 @@ enabled = true
 # Fase 4: URL pública chamada pelos botões de ação do ntfy (autenticada pelo token de uso único do alerta).
 [functions.ai-action]
 verify_jwt = false
+
+# Reportar problema: exige login (o JWT da conta vai no cabeçalho). O tópico do ntfy fica nos secrets.
+[functions.feedback]
+verify_jwt = true
+
+# Exclusão de conta pelo app: exige login e a palavra de confirmação no corpo.
+[functions.delete-account]
+verify_jwt = true
+
+# Busca de preço: exige login de verdade (a função confere a conta além do verify_jwt).
+[functions.market-search]
+verify_jwt = true

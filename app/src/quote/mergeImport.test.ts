@@ -1,11 +1,12 @@
 import { expect, test } from 'vitest'
-import { SEED_CHANNELS, SEED_FILAMENTS, SEED_PRINTERS, SEED_SETTINGS } from '../db/seeds'
+import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import { emptyForm, type QuoteContext } from './form'
 import type { ImportRow } from './importFiles'
 import { applyImport, rowsToItems } from './mergeImport'
+import { TEST_PRINTERS } from '../test/fixtures'
 
 const PLA = 'seed-filament-pla'
-const ctx: QuoteContext = { printers: SEED_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
+const ctx: QuoteContext = { printers: TEST_PRINTERS, channels: SEED_CHANNELS, filaments: SEED_FILAMENTS, settings: SEED_SETTINGS }
 const file = new File(['x'], 'a.stl')
 const row = (p: Partial<ImportRow> & { id: string }): ImportRow => ({
   file, name: p.id, quantity: 1, kind: 'sliced', materials: [{ filamentId: PLA, grams: 10 }], hours: 1, estimated: false, ...p,
@@ -14,7 +15,7 @@ const row = (p: Partial<ImportRow> & { id: string }): ImportRow => ({
 test('separados: um item por linha, com nome, horas, quantidade e gramas por unidade', () => {
   const items = rowsToItems([row({ id: 'a', name: 'Vaso', hours: 2.5, quantity: 3 }), row({ id: 'b', name: 'Tampa', kind: 'model', estimated: true })], 'separate', '', ctx)
   expect(items).toHaveLength(2)
-  expect(items[0]).toMatchObject({ id: 'a', name: 'Vaso', hoursText: '2h30', quantity: 3, estimated: false, printerId: SEED_PRINTERS[0].id, unitPriceCents: null })
+  expect(items[0]).toMatchObject({ id: 'a', name: 'Vaso', hoursText: '2h30', quantity: 3, estimated: false, printerId: TEST_PRINTERS[0].id, unitPriceCents: null })
   expect(items[0].materials).toEqual([{ filamentId: PLA, grams: 10 }])
   expect(items[1].estimated).toBe(true)
 })
@@ -85,16 +86,16 @@ test.each([
 })
 
 test('printerId: itens separados e o item único nascem na impressora informada', () => {
-  const second = SEED_PRINTERS[1].id
+  const second = TEST_PRINTERS[1].id
   const sep = rowsToItems([row({ id: 'a' }), row({ id: 'b' })], 'separate', '', ctx, second)
   expect(sep.map((i) => i.printerId)).toEqual([second, second])
   const one = rowsToItems([row({ id: 'a' }), row({ id: 'b' })], 'single', 'Kit', ctx, second)
   expect(one[0].printerId).toBe(second)
-  expect(rowsToItems([row({ id: 'a' })], 'separate', '', ctx)[0].printerId).toBe(SEED_PRINTERS[0].id)
+  expect(rowsToItems([row({ id: 'a' })], 'separate', '', ctx)[0].printerId).toBe(TEST_PRINTERS[0].id)
 })
 
 test('applyImport repassa o printerId aos itens criados', () => {
-  const second = SEED_PRINTERS[1].id
+  const second = TEST_PRINTERS[1].id
   const { form } = applyImport(emptyForm(ctx), [row({ id: 'a' })], 'separate', '', ctx, second)
   expect(form.items[0].printerId).toBe(second)
 })

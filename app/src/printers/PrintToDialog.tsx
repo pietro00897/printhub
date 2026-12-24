@@ -5,12 +5,14 @@ import { uploadJobFile } from '../agents/jobsClient'
 import { useAgents } from '../agents/useAgents'
 import { useJob } from '../agents/useJob'
 import { useSync } from '../app/syncContext'
+import { friendlyError } from '../cloud/friendlyError'
 import { repo } from '../db/repo'
 import { getLocalFile } from '../files/fileStore'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { effectiveState } from './effectiveState'
 import { markPrinting } from './printActions'
 import { agentPrinter, sendCommand } from './printersClient'
+import { agentsUnavailable } from './agentsUnavailable'
 import { useNow } from './useNow'
 import { usePrinterStatus } from './usePrinterStatus'
 
@@ -34,7 +36,9 @@ export function PrintToDialog(props: {
 }) {
   const { source, fileName, toolCount, projectId, partId, onClose } = props
   const tools = props.tools ?? Array.from({ length: toolCount }, (_, i) => i)
-  const { agents } = useAgents()
+  const agentsState = useAgents()
+  const { agents } = agentsState
+  const unavailable = agentsUnavailable(agentsState)
   const { statuses } = usePrinterStatus()
   const now = useNow()
   const { requestSync } = useSync()
@@ -90,7 +94,7 @@ export function PrintToDialog(props: {
       })
       setJobId(id)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(friendlyError(e, { fallback: 'Não consegui enviar o arquivo para a impressora. Tente de novo.' }))
     } finally {
       setBusy(false)
     }
@@ -104,7 +108,7 @@ export function PrintToDialog(props: {
       {profiles === undefined ? (
         <p>Carregando…</p>
       ) : eligible.length === 0 ? (
-        <p role="status" className="text-sm text-amber-900 dark:text-amber-200">Nenhuma impressora online e livre com envio de arquivos.</p>
+        <p role="status" className="text-sm text-amber-900 dark:text-amber-200">{unavailable ?? 'Nenhuma impressora online e livre com envio de arquivos.'}</p>
       ) : (
         <>
           <label className="block space-y-1">
@@ -134,7 +138,7 @@ export function PrintToDialog(props: {
       {sent && (!job || job.status === 'queued' || job.status === 'running') && <p role="status" className="text-sm text-zinc-500">Enviando para a impressora…</p>}
       {job?.status === 'done' && <p role="status" className="text-sm text-green-800 dark:text-green-300">Impressão iniciada.</p>}
       {(job?.status === 'failed' || job?.status === 'cancelled') && (
-        <p role="alert" className="text-sm text-danger">Falhou{job.error ? `: ${job.error}` : ''}</p>
+        <p role="alert" className="text-sm text-danger">Falhou{job.error ? `: ${friendlyError(job.error, { fallback: 'a impressora recusou o arquivo.' })}` : job.status === 'cancelled' ? ' (cancelado).' : ''}</p>
       )}
       <div className="flex gap-2">
         {!sent && <button type="button" className={buttonCls} disabled={!selected || busy} onClick={() => void confirm()}>Imprimir</button>}

@@ -1,6 +1,6 @@
 {
-  "name": "PC Casa A",
-  "locationId": "seed-location-casa-a",
+  "name": "Meu PC",
+  "locationId": null,
   "supabaseUrl": "https://SEU-PROJETO.supabase.co",
   "supabaseAnonKey": "SUA-CHAVE-ANON",
   "slicers": {
@@ -9,9 +9,9 @@
   },
   "market": { "amazon": true, "shopee": true, "browser": "msedge" },
   "printers": [
-    { "printerId": "seed-printer-ad5x", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SEU-SERIAL", "checkCode": "SEU-CHECK-CODE" },
-    { "printerId": "seed-printer-ad5x-leitura", "driver": "flashforge-readonly", "host": "192.168.0.51" },
-    { "printerId": "seed-printer-n4pro", "driver": "moonraker", "discover": { "hostname": "mkspi" }, "apiKey": null, "camera": { "snapshotUrl": "/webcam/?action=snapshot", "streamUrl": "/webcam/?action=stream" } }
+    { "printerId": "ID-DA-IMPRESSORA-NO-APP", "driver": "flashforge", "host": "192.168.0.50", "serialNumber": "SEU-SERIAL", "checkCode": "SEU-CHECK-CODE" },
+    { "printerId": "ID-DE-OUTRA-IMPRESSORA", "driver": "flashforge-readonly", "host": "192.168.0.51" },
+    { "printerId": "ID-DE-UMA-IMPRESSORA-KLIPPER", "driver": "moonraker", "discover": { "hostname": "mkspi" }, "apiKey": null, "camera": { "snapshotUrl": "/webcam/?action=snapshot", "streamUrl": "/webcam/?action=stream" } }
   ],
   "watchFolders": [
     { "path": "%TEMP%\\orca-flashforge\\slice", "source": "flash-studio", "recursive": false, "extensions": [".3mf"], "logDir": "%APPDATA%\\Orca-Flashforge\\log" },

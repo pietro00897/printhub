@@ -76,16 +76,16 @@ export function LocationsSection() {
       {blocked && <p role="alert" className={noticeCls}>{blocked}</p>}
       <ul className={listCls}>
         {visible.map((l, i) => (
-          <li key={l.id} className={`${rowCls} flex items-center gap-2 py-2`}>
-            <div className="flex-1"><NameInput location={l} /></div>
+          <li key={l.id} className={`${rowCls} flex flex-wrap items-center gap-2 py-2`}>
+            <div className="min-w-0 basis-full md:basis-0 md:flex-1"><NameInput location={l} /></div>
             <button type="button" className={secondaryButtonCls} aria-label={`Subir ${l.name}`} disabled={i === 0} onClick={() => void swap(l, visible[i - 1])}><ArrowUpIcon size={16} /></button>
             <button type="button" className={secondaryButtonCls} aria-label={`Descer ${l.name}`} disabled={i === visible.length - 1} onClick={() => void swap(l, visible[i + 1])}><ArrowDownIcon size={16} /></button>
             <button type="button" className={secondaryButtonCls} aria-label={`Arquivar ${l.name}`} onClick={() => void archive(l)}>Arquivar</button>
           </li>
         ))}
       </ul>
-      <div className="flex items-end gap-2">
-        <div className="flex-1"><TextInput label="Novo local" value={newName} onChange={setNewName} /></div>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-0 flex-[1_1_12rem]"><TextInput label="Novo local" value={newName} onChange={setNewName} /></div>
         <button type="button" className={buttonCls} onClick={() => void add()}>Adicionar local</button>
       </div>
       {archived.length > 0 && (

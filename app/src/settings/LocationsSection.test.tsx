@@ -4,16 +4,16 @@ import { beforeEach, expect, test } from 'vitest'
 import { getDeviceLocation, setDeviceLocation } from '../db/deviceLocation'
 import { db } from '../db/db'
 import { repo } from '../db/repo'
-import { ensureSeeds } from '../db/seeds'
 import { createSpools } from '../stock/stockService'
 import { LocationsSection } from './LocationsSection'
 import { SettingsScreen } from './SettingsScreen'
 import { SETTINGS_ID } from '../db/seeds'
+import { seedTestData } from '../test/fixtures'
 
 beforeEach(async () => {
   await db.delete()
   await db.open()
-  await ensureSeeds(db)
+  await seedTestData(db)
 })
 
 const names = async () => (await repo.locations.list()).filter((l) => !l.archived).sort((a, b) => a.order - b.order).map((l) => l.name)
