@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { friendlyError } from '../cloud/friendlyError'
 import { Field, buttonCls, inputCls } from '../ui/fields'
 import { SectionTitle } from '../ui/layout'
 
@@ -27,7 +28,7 @@ export function PasswordSection({ changePassword }: { changePassword: (password:
             setConfirm('')
             setMsg({ ok: true, text: 'Senha alterada.' })
           } catch (err) {
-            setMsg({ ok: false, text: `Não foi possível trocar a senha: ${(err as Error)?.message ?? 'erro desconhecido'}` })
+            setMsg({ ok: false, text: friendlyError(err, { fallback: 'Não foi possível trocar a senha. Tente de novo em instantes.' }) })
           } finally {
             setBusy(false)
           }

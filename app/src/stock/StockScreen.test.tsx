@@ -152,3 +152,12 @@ test('filtro Arquivados mostra rolos de locais arquivados', async () => {
   expect(await screen.findByRole('region', { name: locations[0].name })).toBeInTheDocument()
   expect(screen.queryByRole('region', { name: locations[1].name })).toBeNull()
 })
+
+test('rolos de um local vêm ordenados pelo código', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200, quantity: 3 })
+  await repo.spools.save({ ...a, code: 'R-010' })
+  await renderScreen()
+  const casaA = await screen.findByRole('region', { name: 'Casa A' })
+  const codes = within(casaA).getAllByText(/^R-\d+$/).map((el) => el.textContent)
+  expect(codes).toEqual(['R-002', 'R-003', 'R-010'])
+})

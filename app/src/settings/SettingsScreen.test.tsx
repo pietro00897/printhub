@@ -280,3 +280,43 @@ test('o grupo das miniaturas tem o nome Estilo do PDF', async () => {
   render(<SettingsScreen />)
   expect(await screen.findByRole('group', { name: 'Estilo do PDF' })).toBeInTheDocument()
 })
+
+test('campo de custo apagado não salva nem diz "Custos salvos."', async () => {
+  render(<SettingsScreen />)
+  const margem = await screen.findByLabelText('Margem padrão (%)')
+  const before = (await repo.settings.get(SETTINGS_ID))?.marginPct
+  await userEvent.clear(margem)
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  expect(margem).toHaveAttribute('aria-invalid', 'true')
+  expect(margem).toHaveAccessibleDescription('Preencha este campo.')
+  expect(margem).toHaveFocus()
+  expect(screen.queryByText('Custos salvos.')).toBeNull()
+  expect((await repo.settings.get(SETTINGS_ID))?.marginPct).toBe(before)
+})
+
+test('apagar um campo depois de salvar tira o "Custos salvos."', async () => {
+  render(<SettingsScreen />)
+  await userEvent.click(await screen.findByRole('button', { name: 'Salvar custos' }))
+  expect(await screen.findByText('Custos salvos.')).toBeInTheDocument()
+  await userEvent.clear(screen.getByLabelText('Taxa de falha (%)'))
+  expect(screen.queryByText('Custos salvos.')).toBeNull()
+})
+
+test('validade do orçamento não aceita 0 dias e taxa de falha negativa encosta em 0', async () => {
+  render(<SettingsScreen />)
+  const validade = await screen.findByLabelText('Validade do orçamento (dias)')
+  await userEvent.clear(validade)
+  await userEvent.type(validade, '0')
+  expect(validade).toHaveAccessibleDescription('Use um valor a partir de 1.')
+  const falha = screen.getByLabelText('Taxa de falha (%)')
+  await userEvent.clear(falha)
+  await userEvent.type(falha, '-5')
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  await waitFor(async () => {
+    const s = await repo.settings.get(SETTINGS_ID)
+    expect(s?.quoteValidityDays).toBe(1)
+    expect(s?.failureRatePct).toBe(0)
+  })
+  expect(validade).toHaveValue('1')
+  expect(falha).toHaveValue('0')
+})

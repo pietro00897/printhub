@@ -2,7 +2,7 @@ import { expect, test } from 'vitest'
 import type { CostSettings, Spool, SpoolEvent } from '../domain/types'
 import { SEED_SETTINGS } from '../db/seeds'
 import {
-  buildSpoolViews, duplicateCodes, isLowStock, lowStockOf, netFromGross, nextSpoolCode,
+  buildSpoolViews, compareCodes, duplicateCodes, isLowStock, lowStockOf, netFromGross, nextSpoolCode,
   spoolRemaining, stockByFilament, suggestAllocations,
 } from './stock'
 
@@ -181,4 +181,8 @@ test('consumo no mesmo milissegundo do cadastro conta', () => {
   const t = '2026-01-01T00:00:00.000Z'
   expect(spoolRemaining([create(t), consume(t, 900)])).toBe(100)
   expect(spoolRemaining([consume(t, 900), create(t)])).toBe(100)
+})
+
+test('compareCodes ordena códigos de rolo em ordem natural', () => {
+  expect(['R-010', 'R-002', 'r-001', 'R-9'].sort(compareCodes)).toEqual(['r-001', 'R-002', 'R-9', 'R-010'])
 })

@@ -10,7 +10,7 @@ import { Chip, EmptyState, Swatch, WeightBar, h2Cls, listCls, rowCls, surfaceCls
 import { formatG, formatKg } from './format'
 import { SpoolActions } from './SpoolActions'
 import { SpoolForm } from './SpoolForm'
-import { duplicateCodes, isLowStock, usableLocationId, type SpoolView } from './stock'
+import { compareCodes, duplicateCodes, isLowStock, usableLocationId, type SpoolView } from './stock'
 import { useStock } from './useStock'
 import { useDraft } from '../draft/useDraft'
 
@@ -53,7 +53,8 @@ export function SpoolsTab() {
     const hay = `${v.spool.code} ${f ? filamentLabel(f) : ''}`.toLowerCase()
     return hay.includes(q)
   }
-  const shown = views.filter(matches)
+  // Dentro de cada local, os rolos vêm pelo código em ordem natural (R-2 antes de R-10).
+  const shown = views.filter(matches).sort((a, b) => compareCodes(a.spool.code, b.spool.code))
   const groups = locations
     .map((l) => ({ location: l, items: shown.filter((v) => v.spool.locationId === l.id) }))
     .filter((g) => g.items.length > 0)

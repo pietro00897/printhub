@@ -8,6 +8,7 @@ import { filamentLabel } from '../quote/form'
 import { PlusIcon } from '../ui/icons'
 import { EmptyState, PageHeader, Swatch, listCls, rowCls, surfaceCls } from '../ui/layout'
 import { Field, MoneyInput, NumberInput, TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
+import { focusFirstInvalid } from '../ui/formValidity'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
 
@@ -25,6 +26,7 @@ function FilamentForm({ value, isNew, onSave, onCancel }: { value: Filament; isN
       className={`grid gap-x-4 gap-y-3 p-4 md:grid-cols-2 ${surfaceCls}`}
       onSubmit={(e) => {
         e.preventDefault()
+        if (focusFirstInvalid(e.currentTarget)) return
         void onSave(f).then(clear)
       }}
     >
@@ -35,8 +37,8 @@ function FilamentForm({ value, isNew, onSave, onCancel }: { value: Filament; isN
       <Field label="Cor (amostra)">
         <input type="color" className="h-[42px] w-full cursor-pointer rounded-lg border border-zinc-300 bg-white p-1 dark:border-zinc-700 dark:bg-zinc-900" value={f.colorHex} onChange={(e) => setF({ ...f, colorHex: e.target.value })} />
       </Field>
-      <MoneyInput label="Preço pago" cents={f.pricePaidCents} onChange={(pricePaidCents) => setF({ ...f, pricePaidCents })} />
-      <NumberInput label="Peso do rolo (g)" value={f.spoolWeightG} onChange={(spoolWeightG) => setF({ ...f, spoolWeightG })} />
+      <MoneyInput label="Preço pago" min={0} cents={f.pricePaidCents} onChange={(pricePaidCents) => setF({ ...f, pricePaidCents })} />
+      <NumberInput label="Peso do rolo (g)" min={1} value={f.spoolWeightG} onChange={(spoolWeightG) => setF({ ...f, spoolWeightG })} />
       <div className="flex flex-wrap items-center gap-2 md:col-span-2">
         <button className={buttonCls} disabled={invalid} aria-describedby={invalid ? 'filament-save-hint' : undefined}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={() => { discard(); onCancel() }}>Cancelar</button>
