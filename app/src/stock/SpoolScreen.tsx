@@ -122,7 +122,8 @@ export function SpoolScreen() {
           </div>
         </div>
       </header>
-      <SpoolActions view={view} locations={locations} />
+      {/* igual à lista: pesar, consumir e mover só para rolo ativo */}
+      {spool.status === 'active' && <SpoolActions view={view} locations={locations} />}
       <SpoolEditForm key={spool.id} spool={spool} filaments={filaments} />
       <section aria-label="Histórico" className="space-y-2">
         <SectionTitle>Histórico</SectionTitle>

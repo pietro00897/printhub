@@ -24,6 +24,11 @@ export function QuotesScreen() {
       <PageHeader title="Orçamentos" />
       <input aria-label="Buscar" placeholder="Buscar por cliente ou descrição" className={inputCls} value={term} onChange={(e) => setTerm(e.target.value)} />
       {quotes.length === 0 && <EmptyState>Nenhum orçamento ainda. Faça o primeiro na aba Orçamento.</EmptyState>}
+      {quotes.length > 0 && filterQuotes(quotes, term).length === 0 && (
+        <EmptyState action={<button type="button" className={secondaryButtonCls} onClick={() => setTerm('')}>Ver todos</button>}>
+          Nenhum orçamento encontrado.
+        </EmptyState>
+      )}
       {quotes.length > 0 && (
         <ul className={listCls}>
           {filterQuotes(quotes, term).map((q) => {
