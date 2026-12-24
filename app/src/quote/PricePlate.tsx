@@ -118,13 +118,14 @@ function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents:
         onChange={(e) => {
           setText(e.target.value)
           const next = parseBRL(e.target.value)
-          if (next !== null) onChange(next)
+          // preço final negativo não existe: só aceita de 0 para cima
+          if (next !== null && next >= 0) onChange(next)
         }}
         onFocus={() => setFocused(true)}
         onBlur={() => {
           setFocused(false)
           const next = parseBRL(text)
-          if (next !== null && next !== cents) onChange(next)
+          if (next !== null && next >= 0 && next !== cents) onChange(next)
           // força a releitura do valor guardado no próximo render
           setSeen(Number.NaN)
         }}

@@ -97,11 +97,15 @@ export function NumberInput(props: { label: string; value: number; onChange: (n:
           setText(e.target.value)
           if (!numberIssue(e.target.value, bounds)) props.onChange(toNumber(e.target.value))
         }}
-        onBlur={() => {
+        onBlur={(e) => {
           if (text.trim() === '') return
           const n = toNumber(text)
           if (!Number.isFinite(n)) return
           const fixed = clamp(n, bounds)
+          // Indo direto para o botão de salvar do formulário: deixa o erro à vista, para o formulário
+          // barrar o envio, em vez de salvar em silêncio o valor ajustado.
+          const to = e.relatedTarget as HTMLElement | null
+          if (fixed !== n && to?.tagName === 'BUTTON' && to.getAttribute('type') !== 'button' && to.closest('form') === e.currentTarget.closest('form') && to.closest('form')) return
           if (fixed !== n) {
             // Fora da faixa: encosta no limite e mostra o valor que vale de verdade.
             setText(String(fixed))

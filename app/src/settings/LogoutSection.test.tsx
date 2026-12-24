@@ -12,7 +12,7 @@ beforeEach(async () => {
 function renderWith(requestSync: () => Promise<void>, onLogout = vi.fn()) {
   render(
     <SyncContext.Provider value={{ status: 'idle', requestSync }}>
-      <LogoutSection onLogout={onLogout} />
+      <LogoutSection onLogout={onLogout} waitMs={1} />
     </SyncContext.Provider>,
   )
   return onLogout
@@ -46,4 +46,14 @@ test('se o envio funciona na segunda tentativa, sai', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
   await userEvent.click(await screen.findByRole('button', { name: 'Enviar agora e sair' }))
   await vi.waitFor(() => expect(onLogout).toHaveBeenCalledOnce())
+})
+
+test('espera a sincronização que já estava rodando antes de avisar', async () => {
+  await db.clients.put({ id: 'c1', name: 'Ana', updatedAt: '', deleted: false, dirty: 1 } as never)
+  // a sincronização em andamento termina um pouco depois do pedido
+  setTimeout(() => void db.clients.update('c1', { dirty: 0 } as never), 5)
+  const onLogout = renderWith(() => Promise.resolve())
+  await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
+  await vi.waitFor(() => expect(onLogout).toHaveBeenCalledOnce())
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })

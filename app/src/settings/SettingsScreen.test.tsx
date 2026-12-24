@@ -302,7 +302,7 @@ test('apagar um campo depois de salvar tira o "Custos salvos."', async () => {
   expect(screen.queryByText('Custos salvos.')).toBeNull()
 })
 
-test('validade do orçamento não aceita 0 dias e taxa de falha negativa encosta em 0', async () => {
+test('validade do orçamento não aceita 0 dias e taxa de falha negativa não salva calada', async () => {
   render(<SettingsScreen />)
   const validade = await screen.findByLabelText('Validade do orçamento (dias)')
   await userEvent.clear(validade)
@@ -311,6 +311,15 @@ test('validade do orçamento não aceita 0 dias e taxa de falha negativa encosta
   const falha = screen.getByLabelText('Taxa de falha (%)')
   await userEvent.clear(falha)
   await userEvent.type(falha, '-5')
+  const before = (await repo.settings.get(SETTINGS_ID))?.failureRatePct
+  // indo direto para Salvar com valor fora da faixa: o erro fica à vista e nada é salvo
+  await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
+  expect(falha).toHaveValue('-5')
+  expect(falha).toHaveFocus()
+  expect((await repo.settings.get(SETTINGS_ID))?.failureRatePct).toBe(before)
+  // saindo do campo de outro jeito, ele encosta no limite e aí salva
+  await userEvent.tab()
+  expect(falha).toHaveValue('0')
   await userEvent.click(screen.getByRole('button', { name: 'Salvar custos' }))
   await waitFor(async () => {
     const s = await repo.settings.get(SETTINGS_ID)
@@ -318,5 +327,4 @@ test('validade do orçamento não aceita 0 dias e taxa de falha negativa encosta
     expect(s?.failureRatePct).toBe(0)
   })
   expect(validade).toHaveValue('1')
-  expect(falha).toHaveValue('0')
 })

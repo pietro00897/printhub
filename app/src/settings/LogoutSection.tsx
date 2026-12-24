@@ -9,7 +9,17 @@ import { noticeCls } from '../ui/layout'
  * Sair: se ainda há alteração que não subiu para a nuvem, avisa antes. Outra conta que entrar
  * neste aparelho depois apaga os dados locais, e essas alterações se perderiam.
  */
-export function LogoutSection({ onLogout }: { onLogout: () => void }) {
+/** Pede a sincronização e espera um pouco: se já havia uma em andamento, o pedido volta na hora. */
+async function syncAndCheck(requestSync: () => Promise<void>, tries = 10, waitMs = 400): Promise<boolean> {
+  await requestSync().catch(() => {})
+  for (let i = 0; i < tries; i++) {
+    if (!(await hasDirty(db))) return false
+    await new Promise((r) => setTimeout(r, waitMs))
+  }
+  return hasDirty(db)
+}
+
+export function LogoutSection({ onLogout, waitMs = 400 }: { onLogout: () => void; waitMs?: number }) {
   const { requestSync } = useSync()
   const [pending, setPending] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -19,8 +29,7 @@ export function LogoutSection({ onLogout }: { onLogout: () => void }) {
     setBusy(true)
     setMsg(null)
     try {
-      await requestSync().catch(() => {})
-      if (await hasDirty(db)) setPending(true)
+      if (await syncAndCheck(requestSync, 10, waitMs)) setPending(true)
       else onLogout()
     } finally {
       setBusy(false)
@@ -30,8 +39,7 @@ export function LogoutSection({ onLogout }: { onLogout: () => void }) {
   async function retry() {
     setBusy(true)
     try {
-      await requestSync().catch(() => {})
-      if (await hasDirty(db)) setMsg('Ainda não deu para enviar. Confira a internet e tente de novo.')
+      if (await syncAndCheck(requestSync, 10, waitMs)) setMsg('Ainda não deu para enviar. Confira a internet e tente de novo.')
       else onLogout()
     } finally {
       setBusy(false)
