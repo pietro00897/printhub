@@ -116,7 +116,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
                   <input
                     className={inputCls}
                     inputMode="decimal"
-                    aria-label={`Temperatura do ${t === 'nozzle' ? 'bico' : 'mesa'}`}
+                    aria-label={t === 'nozzle' ? 'Temperatura do bico' : 'Temperatura da mesa'}
                     value={temps[t]}
                     onChange={(e) => setTemps({ ...temps, [t]: e.target.value })}
                   />

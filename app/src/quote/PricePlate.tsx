@@ -50,7 +50,8 @@ function useTweenedPrice(cents: number, bigRef: RefObject<HTMLElement | null>, b
     const from = shown.current
     const t0 = performance.now()
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 320)
+      // o timestamp do quadro pode vir antes de t0: sem o piso em 0 o número passava por valores negativos
+      const k = Math.min(1, Math.max(0, (t - t0) / 320))
       write(Math.round(from + (cents - from) * (1 - Math.pow(1 - k, 4))))
       if (k < 1) raf.current = requestAnimationFrame(step)
     }

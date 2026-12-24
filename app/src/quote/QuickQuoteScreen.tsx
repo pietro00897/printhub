@@ -1,4 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks'
+import { parseHoursInput } from '../domain/duration'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useAgents } from '../agents/useAgents'
@@ -108,6 +109,10 @@ export function QuickQuoteScreen() {
         const persist = () => {
           if (frozen && existing) return Promise.resolve(existing)
           if (!calc) return Promise.reject(new Error('Orçamento sem cálculo.'))
+          // tempo que não deu pra ler viraria 0 h e baixaria o preço sem aviso
+          if (form.items.some((it) => it.hoursText.trim() !== '' && parseHoursInput(it.hoursText) === null)) {
+            return Promise.reject(new Error('Não entendi o tempo de impressão de um item. Corrija (ex.: 4h30) antes de salvar.'))
+          }
           return saveQuote({ ...form, id: form.id ?? draftId }, ctx, calc, existing).then((saved) => {
             clearDraft() // salvou: o rascunho some
             return saved
