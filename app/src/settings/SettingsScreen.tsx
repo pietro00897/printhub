@@ -294,7 +294,7 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
 <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <TextInput id={`printer-name-${p.id}`} label="Nome" value={p.name} onChange={(name) => setP({ ...p, name })} error={nameOk ? undefined : 'Dê um nome para a impressora.'} />
       <NumberInput label="Potência média (W)" min={0} value={p.powerW} onChange={(powerW) => setP({ ...p, powerW })}
-        help="Média real durante a impressão, não a da fonte. Ender, A1 Mini: 100 a 150 W." />
+        help="Média real durante a impressão, não a da fonte. A1 Mini: uns 80 W; Ender: 100 a 150 W." />
       <MoneyInput label="Valor de compra" min={0} cents={p.purchaseCents} onChange={(purchaseCents) => setP({ ...p, purchaseCents })} />
       <NumberInput label="Vida útil (h)" min={1} value={p.lifeHours} onChange={(lifeHours) => setP({ ...p, lifeHours })}
         help="Em quantas horas de uso ela se paga. 5000 h é um bom começo." />

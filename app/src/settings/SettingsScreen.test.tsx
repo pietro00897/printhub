@@ -381,7 +381,7 @@ test('impressora sem nome não salva; com nome mostra "Impressora salva."', asyn
 test('campos da impressora explicam o que pedir', async () => {
   render(<SettingsScreen />)
   const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
-  expect(within(form).getByLabelText('Potência média (W)')).toHaveAccessibleDescription('Média real durante a impressão, não a da fonte. Ender, A1 Mini: 100 a 150 W.')
+  expect(within(form).getByLabelText('Potência média (W)')).toHaveAccessibleDescription('Média real durante a impressão, não a da fonte. A1 Mini: uns 80 W; Ender: 100 a 150 W.')
   expect(within(form).getByLabelText('Vida útil (h)')).toHaveAccessibleDescription('Em quantas horas de uso ela se paga. 5000 h é um bom começo.')
   expect(within(form).getByLabelText('Manutenção por hora')).toHaveAccessibleDescription('Bico, correia, PTFE. Impressora simples: R$ 0,10 a R$ 0,30 por hora.')
 })

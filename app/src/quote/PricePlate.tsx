@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { unitPriceText } from './unitText'
 import { formatBRL, parseBRL } from '../domain/money'
 import type { CalcBreakdown } from '../domain/types'
 import { canAnimate, EASE_OUT, EASE_PRINT, prefersReducedMotion } from './motion'
@@ -98,7 +99,7 @@ function printRows(rows: HTMLElement[], baseDelay: number) {
 
 const centsToText = (c: number) => (c / 100).toFixed(2).replace('.', ',')
 
-function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents: number) => void }) {
+function PlateMoneyField({ cents, onChange, pending = false }: { cents: number; onChange: (cents: number) => void; pending?: boolean }) {
   const [text, setText] = useState(centsToText(cents))
   const [seen, setSeen] = useState(cents)
   const [focused, setFocused] = useState(false)
@@ -113,7 +114,9 @@ function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents:
       <input
         className={`min-h-[42px] w-full rounded-lg border border-graphite-field bg-white/5 px-3 py-2 text-xl font-semibold tabular-nums transition-[border-color,box-shadow] duration-150 outline-none [font-stretch:80%] hover:border-graphite-muted focus:border-orange-300 focus:ring-[3px] focus:ring-orange-300/30 ${INK}`}
         inputMode="decimal"
-        value={text}
+        // Orçamento vazio: sem tempo nem gramas não há preço pra mostrar
+        value={pending && !focused ? '' : text}
+        placeholder={pending ? 'Opcional' : undefined}
         onChange={(e) => {
           setText(e.target.value)
           const next = parseBRL(e.target.value)
@@ -212,7 +215,7 @@ export function PricePlate(props: {
         <p className="sr-only" aria-live="polite">{pending ? 'Preço: preencha tempo e gramas' : `Preço ${formatBRL(b.finalPriceCents)}`}</p>
         {!pending && singleQty > 1 && (
           <p className={`mt-1.5 text-sm ${MUTED}`} data-testid="price-each">
-            <b className={`num font-[650] ${INK}`}>{formatBRL(b.finalPriceCents / singleQty)}</b> cada · {singleQty} unidades
+            <b className={`num font-[650] ${INK}`}>{unitPriceText(b.finalPriceCents, singleQty)}</b> cada · {singleQty} unidades
           </p>
         )}
         <p hidden={pending} className={`mt-2 text-sm ${MUTED}`}>
@@ -287,7 +290,7 @@ export function PricePlate(props: {
                 </span>
                 <span className="shrink-0 text-right">
                   <b className={`num block font-[550] ${INK}`}>{formatBRL(it.subtotalCents)}</b>
-                  {it.quantity > 1 && <small className={`num block text-[12px] ${MUTED}`}>{formatBRL(it.subtotalCents / it.quantity)} cada</small>}
+                  {it.quantity > 1 && <small className={`num block text-[12px] ${MUTED}`}>{unitPriceText(it.subtotalCents, it.quantity)} cada</small>}
                 </span>
               </li>
             ))}
@@ -301,7 +304,7 @@ export function PricePlate(props: {
           </p>
         ) : multi ? null : (
           <>
-            <PlateMoneyField cents={b.finalPriceCents} onChange={props.onFinalPrice} />
+            <PlateMoneyField cents={b.finalPriceCents} onChange={props.onFinalPrice} pending={pending} />
             {props.overridden && (
               <button type="button" className="mt-1.5 rounded py-0.5 text-[13.5px] font-semibold text-orange-300 hover:underline focus-visible:outline-orange-300" onClick={props.onResetFinal}>
                 Voltar ao preço sugerido
