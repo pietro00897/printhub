@@ -230,3 +230,8 @@ export function reestimate(item: ItemForm, patch: Partial<ItemForm>, ctx: QuoteC
   const hours = (exact?.hours ?? 0) + (total - fixedGrams) / gph
   return { ...cleared, ...(swapped && { materials }), hoursText: hours > 0 ? formatHours(hours) : '' }
 }
+
+/** Algum item tem tempo escrito que não deu pra ler ("abc", "4h75")? Salvar assim gravaria 0 h. */
+export function hasUnreadableTime(form: Pick<QuoteForm, 'items'>): boolean {
+  return form.items.some((it) => it.hoursText.trim() !== '' && parseHoursInput(it.hoursText) == null)
+}

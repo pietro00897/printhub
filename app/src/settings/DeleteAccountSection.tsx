@@ -1,3 +1,4 @@
+import { friendlyError } from '../cloud/friendlyError'
 import { useState } from 'react'
 import { Field, inputCls, secondaryButtonCls } from '../ui/fields'
 import { SectionTitle } from '../ui/layout'
@@ -36,7 +37,7 @@ export function DeleteAccountSection({ deleteAccount }: { deleteAccount: () => P
             try {
               await deleteAccount()
             } catch (err) {
-              setError((err as Error)?.message || 'Não foi possível excluir a conta agora. Tente de novo.')
+              setError(friendlyError(err, { fallback: 'Não foi possível excluir a conta agora. Tente de novo.' }))
               setBusy(false)
             }
           }}

@@ -109,6 +109,7 @@ export function PartForm({ part, ctx, onSave, onCancel, onAttachOutput, projectI
         <TextInput label="Nome da peça" value={draft.name} onChange={(name) => setDraft({ ...draft, name })} />
         <Field label="Impressora">
           <select className={inputCls} value={draft.printerId} onChange={(e) => setDraft({ ...draft, printerId: e.target.value })}>
+            {!ctx.printers.some((p) => p.id === draft.printerId) && <option value={draft.printerId} disabled>{draft.printerId ? 'Impressora removida: escolha outra' : 'Escolha a impressora'}</option>}
             {ctx.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
           </select>
         </Field>
