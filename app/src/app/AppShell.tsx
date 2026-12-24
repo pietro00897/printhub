@@ -4,6 +4,8 @@ import { CalculatorIcon, DocumentIcon, FolderIcon, LayersMark, UsersIcon, Printe
 import { useAiAlerts } from '../printers/useAiAlerts'
 import { usePendingDeductions } from '../printers/usePendingDeductions'
 import type { SyncStatus } from './syncContext'
+import { FeedbackButton } from '../feedback/FeedbackButton'
+import type { FeedbackInput, SendResult } from '../feedback/feedbackClient'
 
 const LINKS: { to: string; label: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
   { to: '/', label: 'Orçamento', end: true, Icon: CalculatorIcon },
@@ -59,7 +61,16 @@ function useNozzle(path: string) {
   return { listRef, nozzleRef }
 }
 
-export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: string; syncStatus?: SyncStatus }) {
+export function AppShell({
+  syncLabel,
+  syncStatus = 'idle',
+  sendFeedback,
+}: {
+  syncLabel?: string
+  syncStatus?: SyncStatus
+  /** Quando presente, mostra o atalho "Reportar problema". */
+  sendFeedback?: (input: FeedbackInput) => Promise<SendResult>
+}) {
   const { open } = useAiAlerts()
   const alerts = open.length
   const pending = usePendingDeductions().length + alerts
@@ -110,19 +121,29 @@ export function AppShell({ syncLabel, syncStatus = 'idle' }: { syncLabel?: strin
             </li>
           ))}
         </ul>
+        {sendFeedback && (
+          <div className="mt-auto hidden md:block">
+            <FeedbackButton send={sendFeedback} variant="rail" />
+          </div>
+        )}
         {syncLabel && (
-          <span role="status" className="mt-auto hidden items-center gap-2 p-2.5 text-[13px] text-graphite-muted md:flex">
+          <span role="status" className={`${sendFeedback ? '' : 'mt-auto '}hidden items-center gap-2 p-2.5 text-[13px] text-graphite-muted md:flex`}>
             <span aria-hidden="true" className={`size-2 rounded-full transition-colors ${DOT_RAIL[syncStatus]}`} />
             {syncLabel}
           </span>
         )}
       </nav>
       <main className={`mx-auto w-full ${wide ? 'max-w-[1200px]' : 'max-w-3xl'} min-w-0 px-4 pt-[18px] pb-24 md:flex-1 md:px-10 md:py-8`}>
-        {syncLabel && (
-          <p role="status" className="mb-3 flex items-center gap-1.5 text-[13px] text-zinc-500 md:hidden">
-            <span aria-hidden="true" className={`size-[7px] rounded-full transition-colors ${DOT_PAGE[syncStatus]}`} />
-            {syncLabel}
-          </p>
+        {(syncLabel || sendFeedback) && (
+          <div className="mb-3 flex items-center justify-between gap-3 md:hidden">
+            {syncLabel ? (
+              <p role="status" className="flex items-center gap-1.5 text-[13px] text-zinc-500">
+                <span aria-hidden="true" className={`size-[7px] rounded-full transition-colors ${DOT_PAGE[syncStatus]}`} />
+                {syncLabel}
+              </p>
+            ) : <span />}
+            {sendFeedback && <FeedbackButton send={sendFeedback} variant="page" />}
+          </div>
         )}
         <Outlet />
       </main>
