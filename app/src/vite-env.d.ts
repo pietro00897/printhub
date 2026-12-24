@@ -7,3 +7,6 @@ interface ImportMetaEnv {
 interface ImportMeta {
   readonly env: ImportMetaEnv
 }
+
+/** Versão do app (package.json), definida no vite.config.ts. */
+declare const __APP_VERSION__: string

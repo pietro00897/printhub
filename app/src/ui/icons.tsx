@@ -142,3 +142,10 @@ export const UsersIcon = (p: P) => (
     <path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.8c2 .6 3.2 2.2 3.5 5.2" />
   </Icon>
 )
+export const BugIcon = (p: P) => (
+  <Icon {...p}>
+    <path d="M9 7V5a3 3 0 0 1 6 0v2" />
+    <rect x="7" y="7" width="10" height="12" rx="5" />
+    <path d="M12 11v8M3 13h4M17 13h4M4 7l3 2M20 7l-3 2M4 19l3-2M20 19l-3-2" />
+  </Icon>
+)
