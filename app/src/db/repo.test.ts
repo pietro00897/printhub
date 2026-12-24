@@ -55,3 +55,17 @@ test('update não grava se fn devolve o mesmo objeto, nem em linha removida ou i
   expect(await r.filaments.update('f1', (f) => ({ ...f, brand: 'X' }))).toBeUndefined()
   expect(await r.filaments.update('nada', (f) => ({ ...f }))).toBeUndefined()
 })
+
+test('impressoras e canais vêm em ordem de nome (pt-BR, sem acento), não do id', async () => {
+  const r = repos(db)
+  const ch = (id: string, name: string) => ({ id, name, commissionPct: 0, fixedFeeCents: 0, updatedAt: '', deleted: false })
+  await r.channels.save(ch('a', 'Venda direta'))
+  await r.channels.save(ch('b', 'Shopee'))
+  await r.channels.save(ch('c', 'Ácaro'))
+  await r.channels.save(ch('d', 'mercado Livre'))
+  expect((await r.channels.list()).map((c) => c.name)).toEqual(['Ácaro', 'mercado Livre', 'Shopee', 'Venda direta'])
+  const pr = (id: string, name: string) => ({ id, name, powerW: 100, purchaseCents: 0, lifeHours: 1, maintenanceCentsPerHour: 0, updatedAt: '', deleted: false })
+  await r.printers.save(pr('z1', 'Ender 3'))
+  await r.printers.save(pr('a1', 'Bambu A1'))
+  expect((await r.printers.list()).map((p) => p.name)).toEqual(['Bambu A1', 'Ender 3'])
+})

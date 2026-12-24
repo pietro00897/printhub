@@ -5,7 +5,7 @@ const info = { headerName: 'PrintHub 3D', customer: 'Ana', description: 'Vaso ge
 
 test('texto sem link', () => {
   expect(buildWhatsAppText(info).replace(/\u00A0/g, ' ')).toBe(
-    ['Olá, Ana!', 'Segue o orçamento de PrintHub 3D:', '', '• Vaso geométrico', '• Quantidade: 2', '• Valor total: R$ 89,90', '• Validade: 7 dias'].join('\n'),
+    ['Olá, Ana!', 'Segue o orçamento de PrintHub 3D:', '', '• Vaso geométrico', '• Quantidade: 2 (R$ 44,95 cada)', '• Valor total: R$ 89,90', '• Validade: 7 dias'].join('\n'),
   )
 })
 
@@ -32,8 +32,16 @@ test('vários itens listam cada linha e o total', () => {
     finalPriceCents: 16000,
   })
   expect(text.replace(/ /g, ' ')).toBe(
-    ['Olá, Ana!', 'Segue o orçamento de PrintHub 3D:', '', '• 4× Pé da mesa: R$ 40,00', '• 1× Tampo: R$ 120,00', '• Total: R$ 160,00', '• Validade: 7 dias'].join('\n'),
+    ['Olá, Ana!', 'Segue o orçamento de PrintHub 3D:', '', '• 4× Pé da mesa: R$ 40,00 (R$ 10,00 cada)', '• 1× Tampo: R$ 120,00', '• Total: R$ 160,00', '• Validade: 7 dias'].join('\n'),
   )
+})
+
+test('quantidade 1 não repete o preço por unidade; 10 unidades mostram quanto sai cada', () => {
+  const one = buildWhatsAppText({ ...info, items: [{ ...info.items[0], quantity: 1, subtotalCents: 4495 }], finalPriceCents: 4495 })
+  expect(one).toContain('• Quantidade: 1\n')
+  expect(one).not.toContain('cada')
+  const ten = buildWhatsAppText({ ...info, items: [{ ...info.items[0], quantity: 10, unitPriceCents: 1000, subtotalCents: 10000 }], finalPriceCents: 10000 })
+  expect(ten.replace(/\u00A0/g, ' ')).toContain('• Quantidade: 10 (R$ 10,00 cada)')
 })
 
 test('whatsappUrl codifica o texto', () => {

@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { expect, test, vi } from 'vitest'
-import { MoneyInput, NumberInput } from './fields'
+import { MoneyInput, NumberInput, TextInput } from './fields'
 import { focusFirstInvalid } from './formValidity'
 
 test('ajuda fica ligada ao campo', () => {
@@ -105,4 +105,26 @@ test('focusFirstInvalid acha e foca o campo marcado', () => {
   const form = screen.getByTestId('f') as HTMLFormElement
   expect(focusFirstInvalid(form)).toBe(true)
   expect(screen.getByLabelText('B')).toHaveFocus()
+})
+
+test('TextInput: ajuda e erro ficam ligados ao campo; sem eles nada muda', () => {
+  const { rerender } = render(<TextInput label="Nome" value="" onChange={() => {}} help="Como aparece nas listas." error={undefined} />)
+  const input = screen.getByLabelText('Nome')
+  expect(input).toHaveAccessibleDescription('Como aparece nas listas.')
+  expect(input).not.toHaveAttribute('aria-invalid')
+  rerender(<TextInput label="Nome" value="" onChange={() => {}} help="Como aparece nas listas." error="Dê um nome." />)
+  // mesmo input (não remonta): o erro troca a ajuda e marca inválido
+  expect(screen.getByLabelText('Nome')).toBe(input)
+  expect(input).toHaveAttribute('aria-invalid', 'true')
+  expect(input).toHaveAccessibleDescription('Dê um nome.')
+  rerender(<TextInput label="Outro" value="" onChange={() => {}} />)
+  expect(screen.getByLabelText('Outro')).not.toHaveAttribute('aria-describedby')
+})
+
+test('MoneyInput: ajuda aparece e o erro toma o lugar dela', async () => {
+  render(<MoneyInput label="Manutenção" cents={20} onChange={() => {}} help="Bico, correia." />)
+  const input = screen.getByLabelText('Manutenção')
+  expect(input).toHaveAccessibleDescription('Bico, correia.')
+  await userEvent.clear(input)
+  expect(input).toHaveAccessibleDescription('Preencha este campo.')
 })

@@ -18,8 +18,14 @@ export function Field({ label, highlight, children }: { label: string; highlight
   )
 }
 
-export function TextInput(props: { id?: string; label: string; value: string; onChange: (v: string) => void; placeholder?: string; highlight?: boolean; type?: string; autoComplete?: string; autoCapitalize?: string }) {
-  return (
+/**
+ * Campo de texto. `help` e `error` são opcionais: com `error` o campo fica marcado (aria-invalid) e
+ * o formulário pode barrar o envio com focusFirstInvalid.
+ */
+export function TextInput(props: { id?: string; label: string; value: string; onChange: (v: string) => void; placeholder?: string; highlight?: boolean; type?: string; autoComplete?: string; autoCapitalize?: string; help?: string; error?: string }) {
+  const noteId = useId()
+  const note = props.error ?? props.help
+  const field = (
     <Field label={props.label} highlight={props.highlight}>
       <input
         id={props.id}
@@ -29,14 +35,26 @@ export function TextInput(props: { id?: string; label: string; value: string; on
         autoCapitalize={props.autoCapitalize}
         value={props.value}
         placeholder={props.placeholder}
+        aria-invalid={props.error ? true : undefined}
+        aria-describedby={note ? noteId : undefined}
         onChange={(e) => props.onChange(e.target.value)} />
     </Field>
+  )
+  // Quem pode mostrar ajuda ou erro ganha sempre o mesmo invólucro (o erro aparecer não remonta o input).
+  if (props.help === undefined && !('error' in props)) return field
+  return (
+    <div>
+      {field}
+      {note && <Note id={noteId} text={note} error={!!props.error} />}
+    </div>
   )
 }
 
 // "1.250" no Brasil é mil duzentos e cinquenta; parseBrNumber entende milhar e vírgula decimal.
 // Negativos e outros formatos caem no Number simples.
 const toNumber = (text: string) => parseBrNumber(text) ?? Number(text.replace(',', '.'))
+// Mostra com vírgula ("43,31"): com ponto, "1.234" seria lido como mil duzentos e trinta e quatro.
+const numText = (n: number) => String(n).replace('.', ',')
 
 type Bounds = { min?: number; max?: number }
 
@@ -72,13 +90,13 @@ function Note({ id, text, error }: { id: string; text: string; error: boolean })
  * marcado como inválido (aria-invalid), para o formulário não dizer que salvou algo que não aparece.
  */
 export function NumberInput(props: { label: string; value: number; onChange: (n: number) => void; highlight?: boolean; id?: string; help?: string; error?: string; ariaLabel?: string; min?: number; max?: number }) {
-  const [text, setText] = useState(String(props.value))
+  const [text, setText] = useState(numText(props.value))
   const [seen, setSeen] = useState(props.value)
   const noteId = useId()
   if (seen !== props.value) {
     // Só ressincroniza quando o valor externo muda de fato (não apaga "4," enquanto digita).
     setSeen(props.value)
-    if (toNumber(text) !== props.value) setText(String(props.value))
+    if (toNumber(text) !== props.value) setText(numText(props.value))
   }
   const bounds: Bounds = { min: props.min, max: props.max }
   const error = numberIssue(text, bounds) ?? props.error
@@ -108,11 +126,11 @@ export function NumberInput(props: { label: string; value: number; onChange: (n:
           if (fixed !== n && to?.tagName === 'BUTTON' && to.getAttribute('type') !== 'button' && to.closest('form') === e.currentTarget.closest('form') && to.closest('form')) return
           if (fixed !== n) {
             // Fora da faixa: encosta no limite e mostra o valor que vale de verdade.
-            setText(String(fixed))
+            setText(numText(fixed))
             if (fixed !== props.value) props.onChange(fixed)
           } else if (n !== props.value) {
             // Quem usa o campo ajustou o número (ex.: arredondou): mostra o que ficou valendo.
-            setText(String(props.value))
+            setText(numText(props.value))
           }
         }}
       />
@@ -131,7 +149,7 @@ const centsToText = (cents: number) => (cents / 100).toFixed(2).replace('.', ','
 const showCents = (cents: number) => (cents === 0 ? '0' : formatBRL(cents))
 
 /** Campo de dinheiro (em centavos). `min`/`max` também em centavos, com o mesmo comportamento do NumberInput. */
-export function MoneyInput(props: { label: string; cents: number; onChange: (cents: number) => void; min?: number; max?: number }) {
+export function MoneyInput(props: { label: string; cents: number; onChange: (cents: number) => void; min?: number; max?: number; help?: string }) {
   const [text, setText] = useState(centsToText(props.cents))
   const [seen, setSeen] = useState(props.cents)
   const noteId = useId()
@@ -143,6 +161,7 @@ export function MoneyInput(props: { label: string; cents: number; onChange: (cen
   const bounds: Bounds = { min: props.min, max: props.max }
   const parsed = parseBRL(text)
   const error = text.trim() === '' ? EMPTY_ERROR : parsed === null ? NOT_NUMBER_ERROR : outOfRange(parsed, bounds) ? rangeMessage(bounds, showCents) : undefined
+  const note = error ?? props.help
   const field = (
     <Field label={props.label}>
       <input
@@ -150,7 +169,7 @@ export function MoneyInput(props: { label: string; cents: number; onChange: (cen
         inputMode="decimal"
         value={text}
         aria-invalid={error ? true : undefined}
-        aria-describedby={error ? noteId : undefined}
+        aria-describedby={note ? noteId : undefined}
         onChange={(e) => {
           setText(e.target.value)
           const cents = parseBRL(e.target.value)
@@ -170,7 +189,7 @@ export function MoneyInput(props: { label: string; cents: number; onChange: (cen
   return (
     <div>
       {field}
-      {error && <Note id={noteId} text={error} error />}
+      {note && <Note id={noteId} text={note} error={!!error} />}
     </div>
   )
 }

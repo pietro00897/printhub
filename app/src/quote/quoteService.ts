@@ -7,6 +7,7 @@ import { uploadQuotePdf } from '../share/upload'
 import { buildWhatsAppText, type ShareItem, whatsappUrl } from '../share/whatsapp'
 import type { QuoteContext, QuoteForm } from './form'
 import { effectivePdfStyle, itemDisplayName, normalizeQuote, quoteTitle, showImagesOf } from './items'
+import { rememberQuoteDefaults } from './lastDefaults'
 import { buildQuoteRecord } from './record'
 
 const totalOf = (q: Quote) => q.snapshot?.breakdown.finalPriceCents ?? 0
@@ -28,8 +29,11 @@ function shareItems(q: Quote): (ShareItem & { imageDataUrl: string | null })[] {
   return [{ name: item.name, quantity: item.quantity, unitPriceCents: Math.round(total / item.quantity), subtotalCents: total, imageDataUrl: null }]
 }
 
-export function saveQuote(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown, existing?: Quote): Promise<Quote> {
-  return repo.quotes.save(buildQuoteRecord(form, ctx, breakdown, existing))
+export async function saveQuote(form: QuoteForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown, existing?: Quote): Promise<Quote> {
+  const saved = await repo.quotes.save(buildQuoteRecord(form, ctx, breakdown, existing))
+  // o próximo orçamento novo começa com a impressora e o canal deste
+  rememberQuoteDefaults({ printerId: form.items[0]?.printerId || undefined, channelId: form.channelId || undefined })
+  return saved
 }
 
 export async function ensurePdf(q: Quote, settings: CostSettings, userId: string): Promise<Quote> {
