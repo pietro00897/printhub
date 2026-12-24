@@ -14,6 +14,7 @@ import { buildSpoolViews } from './stock'
 import { deleteSpool, setInitialNetG, setSpoolStatus } from './stockService'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
+import { sortFilaments } from '../filaments/sort'
 
 const KIND_LABELS: Record<SpoolEventKind, string> = {
   create: 'Cadastro', weigh: 'Pesagem', consume: 'Consumo', move: 'Movimentação', adjust: 'Ajuste',
@@ -61,7 +62,7 @@ function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament
       <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <Field label="Filamento">
         <select className={inputCls} value={form.filamentId} onChange={(e) => patch({ filamentId: e.target.value })}>
-          {filaments.filter((f) => !f.archived || f.id === form.filamentId).map((f) => (
+          {sortFilaments(filaments.filter((f) => !f.archived || f.id === form.filamentId)).map((f) => (
             <option key={f.id} value={f.id}>{filamentLabel(f)}</option>
           ))}
         </select>

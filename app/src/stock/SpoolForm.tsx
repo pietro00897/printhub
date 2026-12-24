@@ -7,6 +7,7 @@ import { surfaceCls } from '../ui/layout'
 import { createSpools } from './stockService'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
+import { sortFilaments } from '../filaments/sort'
 
 const DEFAULT_TARE_G = 200
 const QUANTITY_ERROR = 'Use um número inteiro de 1 a 50.'
@@ -20,7 +21,7 @@ export function SpoolForm({
   defaultLocationId?: string | null
   onDone: () => void
 }) {
-  const active = filaments.filter((f) => !f.archived)
+  const active = sortFilaments(filaments.filter((f) => !f.archived))
   const places = locations.filter((l) => !l.archived)
   const { value: v, setValue: setV, recovered, clear, discard } = useDraft('spool:new', () => ({
     filamentId: active[0]?.id ?? '',

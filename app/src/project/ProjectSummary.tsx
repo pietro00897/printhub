@@ -1,8 +1,9 @@
 import { formatBRL } from '../domain/money'
 import type { Project, ProjectBreakdown } from '../domain/types'
 import type { QuoteContext } from '../quote/form'
-import { Field, MoneyInput, NumberInput, inputCls } from '../ui/fields'
+import { Field, inputCls } from '../ui/fields'
 import { h2Cls } from '../ui/layout'
+import { DeferredMoneyInput, DeferredNumberInput } from './DeferredField'
 
 // A placa grafite é escura nos dois temas, por isso as cores internas usam os tokens fixos graphite-*.
 function Stat({ label, value, tone }: { label: string; value: string; tone?: 'profit' | 'loss' }) {
@@ -57,7 +58,7 @@ export function ProjectSummary(props: {
         <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
           {b && !frozen && (
             <div className="md:col-span-2">
-              <MoneyInput label="Preço combinado" min={0} cents={b.finalPriceCents} onChange={(finalPriceCents) => set({ finalPriceCents })} />
+              <DeferredMoneyInput label="Preço combinado" min={0} cents={b.finalPriceCents} onCommit={(finalPriceCents) => set({ finalPriceCents })} />
               {p.finalPriceCents !== null && (
                 <button type="button" className="mt-1 text-sm font-semibold text-orange-700 dark:text-orange-300" onClick={() => set({ finalPriceCents: null })}>
                   Usar preço sugerido
@@ -65,9 +66,10 @@ export function ProjectSummary(props: {
               )}
             </div>
           )}
-          <NumberInput label="Horas de mão de obra" min={0} value={p.laborHours} onChange={(laborHours) => set({ laborHours })} />
-          <MoneyInput label="Embalagem" min={0} cents={p.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
-          <MoneyInput label="Frete" min={0} cents={p.shippingCents} onChange={(shippingCents) => set({ shippingCents })} />
+          {/* Os campos guardam o texto digitado e gravam na pausa ou ao sair: gravar a cada tecla fazia o valor "pular". */}
+          <DeferredNumberInput label="Horas de mão de obra" min={0} value={p.laborHours} onCommit={(laborHours) => set({ laborHours })} />
+          <DeferredMoneyInput label="Embalagem" min={0} cents={p.packagingCents} onCommit={(packagingCents) => set({ packagingCents })} />
+          <DeferredMoneyInput label="Frete" min={0} cents={p.shippingCents} onCommit={(shippingCents) => set({ shippingCents })} />
           <Field label="Canal">
             <select className={inputCls} value={p.channelId} onChange={(e) => set({ channelId: e.target.value })}>
               {ctx.channels.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}

@@ -1,5 +1,6 @@
 import type { Filament } from '../domain/types'
 import { formatBRL } from '../domain/money'
+import { colorNameRelation } from '../filaments/colorNames'
 import { findFilamentMatch, normalizeBrand, normalizeText, normalizeType } from '../filaments/match'
 import { parseStockList, type ParsedStockHints, type UncertainField } from './importList'
 
@@ -99,13 +100,22 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
   row.priceCents = line.priceCents ?? null
 
   const typedBrand = line.brand?.trim() ? normalizeBrand(line.brand) : ''
+  const typedColor = line.colorName?.trim() ?? ''
+  const typedType = line.type?.trim() ? normalizeType(line.type) : ''
   /** A linha traz marca e ela não é a do filamento: nunca escolher esse filamento sozinho (o preço dele mudaria). */
   const otherBrand = (f: Filament) => !!typedBrand && normalizeBrand(f.brand) !== typedBrand
+  /** A linha traz o nome da cor e ele é outro ("Branco" x "Preto"): não é o mesmo filamento. */
+  const colorRel = (f: Filament) => (typedColor && f.colorName?.trim() ? colorNameRelation(typedColor, f.colorName) : null)
+  const otherColor = (f: Filament) => colorRel(f) === 'other'
+  /** Material diferente nunca é o mesmo filamento. */
+  const otherType = (f: Filament) => !!typedType && normalizeType(f.type) !== typedType
   const suggestedRaw = line.filamentId ? ctx.filaments.find((f) => f.id === line.filamentId && isActive(f)) : undefined
-  const suggested = suggestedRaw && !otherBrand(suggestedRaw) ? suggestedRaw : undefined
+  const suggested = suggestedRaw && !otherBrand(suggestedRaw) && (colorRel(suggestedRaw) ?? 'same') === 'same' && !otherType(suggestedRaw) ? suggestedRaw : undefined
   const match = findFilamentMatch({ brand: line.brand, type: line.type, colorName: line.colorName, colorHex: line.colorHex }, ctx.filaments)
   row.candidates = match.candidates.map((f) => f.id)
   if (suggestedRaw && !suggested && !row.candidates.includes(suggestedRaw.id)) row.candidates.push(suggestedRaw.id)
+  /** Parecidos que podem ser o mesmo filamento (a cor não tem outro nome). */
+  const viable = match.candidates.filter((f) => !otherColor(f))
 
   let existing: Filament | undefined
   if (suggested) {
@@ -115,18 +125,17 @@ function buildRow(line: StockImportLine, ctx: PreviewContext, key: string): Prev
   } else if (match.kind === 'igual') {
     row.status = 'existe'
     existing = match.filament
-  } else if (match.kind === 'parecidos' && match.candidates.every(otherBrand)) {
-    // Marca digitada diferente de todos os parecidos (ex.: "Voolt" x "Genérico"): o padrão é criar o filamento da linha.
-    // Os parecidos seguem no select para a pessoa escolher, se quiser.
-    row.status = 'novo'
-    row.choice = 'new'
-  } else if (match.kind === 'parecidos') {
+  } else if (match.kind === 'parecidos' && viable.length > 0 && !viable.every(otherBrand)) {
     row.status = 'conferir'
     if (ctx.preselectConferir) {
-      existing = match.candidates[0]
+      // escolha automática só de filamento da mesma marca (ou linha sem marca) e com o mesmo nome de cor;
+      // nome só parecido ("Branco" x "Branco neve") fica sem escolha para a pessoa decidir
+      existing = viable.find((f) => !otherBrand(f) && colorRel(f) !== 'related')
       row.autoPicked = !!existing
     }
   } else {
+    // Nenhum candidato pode ser o mesmo (outra marca ou cor com outro nome, ex.: "Voolt" x "Genérico", "Branco" x "Preto"):
+    // o padrão é criar o filamento da linha. Os parecidos seguem no select para a pessoa escolher, se quiser.
     row.status = 'novo'
     row.choice = 'new'
   }

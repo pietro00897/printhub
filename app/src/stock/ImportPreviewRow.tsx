@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { formatBRL, parseBRL } from '../domain/money'
 import type { Filament, Location } from '../domain/types'
+import { sortFilaments } from '../filaments/sort'
 import { filamentLabel } from '../quote/form'
 import { inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, CloseIcon } from '../ui/icons'
@@ -8,6 +9,7 @@ import { Chip, Swatch } from '../ui/layout'
 import { captionCls, DOUBT_FIELD_CLS, previewTableCols, QuantityInput, removeCls } from '../ui/rowParts'
 import type { Tone } from '../ui/tones'
 import { formatG } from './format'
+import { firstFieldOf } from './rowFocus'
 import { parseBrNumber } from './importList'
 import type { UncertainField } from './importList'
 import {
@@ -67,6 +69,8 @@ function DecimalField<T extends number | null>({ label, value, placeholder, inva
 function FilamentPicker({ row, filaments, onChange, describedBy, invalid }: { row: PreviewRow; filaments: Filament[]; onChange: (r: PreviewRow) => void; describedBy?: string; invalid: boolean }) {
   const ids = row.filamentId && !row.candidates.includes(row.filamentId) ? [row.filamentId, ...row.candidates] : row.candidates
   const options = ids.map((id) => filaments.find((f) => f.id === id)).filter((f): f is Filament => !!f)
+  // os demais filamentos ativos, em ordem alfabética: a pessoa pode trocar por qualquer um, mesmo numa linha "existe"
+  const others = sortFilaments(filaments.filter((f) => !f.archived && !f.deleted && !ids.includes(f.id)))
   const current = row.choice === 'new' ? NEW_FILAMENT : (row.filamentId ?? '')
   const swatch = filaments.find((f) => f.id === row.filamentId)?.colorHex ?? (row.choice === 'new' ? row.newFilament.colorHex : 'transparent')
   return (
@@ -81,7 +85,14 @@ function FilamentPicker({ row, filaments, onChange, describedBy, invalid }: { ro
         onChange={(e) => onChange(pickFilament(row, e.target.value))}
       >
         <option value="">Escolha o filamento</option>
-        {options.map((f) => <option key={f.id} value={f.id}>{filamentLabel(f)}</option>)}
+        {options.length > 0 && others.length > 0 ? (
+          <optgroup label="Mais parecidos">{options.map((f) => <option key={f.id} value={f.id}>{filamentLabel(f)}</option>)}</optgroup>
+        ) : (
+          options.map((f) => <option key={f.id} value={f.id}>{filamentLabel(f)}</option>)
+        )}
+        {others.length > 0 && (
+          <optgroup label={options.length > 0 ? 'Outros filamentos' : 'Filamentos do catálogo'}>{others.map((f) => <option key={f.id} value={f.id}>{filamentLabel(f)}</option>)}</optgroup>
+        )}
         <option value={NEW_FILAMENT}>Criar filamento novo</option>
       </select>
     </span>
@@ -114,7 +125,7 @@ export function ImportPreviewRow({ row, filaments, places, index, compact, onCha
   useEffect(() => {
     if (compact || !wantFocus.current) return
     wantFocus.current = false
-    liRef.current?.querySelector<HTMLElement>('input, select')?.focus()
+    firstFieldOf(liRef.current)?.focus()
   }, [compact])
   const focusTitle = useRef(false)
   const titleId = `${row.key}-title`
@@ -221,16 +232,10 @@ export function ImportPreviewRow({ row, filaments, places, index, compact, onCha
       </p>
 
       <div className="col-span-3 min-w-0 @2xl:col-span-5 @4xl:col-span-1 @4xl:col-start-2 @4xl:row-start-1">
-        {row.status === 'conferir' || (row.status === 'novo' && row.candidates.length > 0) ? (
-          <FilamentPicker row={row} filaments={filaments} onChange={onChange} describedBy={errIds} invalid={has(MSG_PICK)} />
-        ) : row.choice === 'existing' ? (
-          <p className="m-0 flex min-h-[42px] min-w-0 items-center gap-2" title={label}>
-            <Swatch size={16} color={filament?.colorHex ?? 'transparent'} />
-            <span className="truncate font-medium">{label}</span>
-          </p>
-        ) : null}
+        {/* O seletor aparece em toda linha lida, inclusive "existe": se o app escolheu errado, a pessoa troca aqui. */}
+        <FilamentPicker row={row} filaments={filaments} onChange={onChange} describedBy={errIds} invalid={has(MSG_PICK)} />
         {row.status === 'novo' && row.choice === 'new' && row.candidates.length > 0 && (
-          <p className="m-0 mt-1 text-[12.5px] text-zinc-500">Marca diferente da do filamento parecido: vai criar um filamento novo. Se for o mesmo, escolha-o acima.</p>
+          <p className="m-0 mt-1 text-[12.5px] text-zinc-500">Nenhum filamento do estoque tem a mesma marca e cor: vai criar um filamento novo. Se for o mesmo, escolha-o acima.</p>
         )}
         {row.choice === 'new' && (
           <div className="mt-2 grid grid-cols-2 gap-2 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_2.75rem]">
