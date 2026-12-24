@@ -159,3 +159,35 @@ test('FT8: card mostra o rolo carregado (só leitura) e some quando nada está m
   await adjustSpool(s.id, 80)
   expect(await screen.findByText('rolo acabando')).toBeInTheDocument()
 })
+
+test('sem agente: o cartão inteiro abre a tela da impressora e diz que orçar funciona', async () => {
+  await seed(prof('p1', 'Neptune'))
+  renderScreen()
+  const card = await screen.findByTestId('printer-card')
+  const link = within(card).getByRole('link')
+  expect(link).toHaveAttribute('href', '/impressora/p1')
+  expect(link).toHaveTextContent('Neptune')
+  expect(link).toHaveTextContent('Serve normalmente para orçar. Para ver o estado ao vivo, instale o agente (Config › Agentes).')
+})
+
+test('Bambu Lab: não manda instalar o agente, diz que o ao vivo ainda não existe', async () => {
+  await seed(prof('p1', 'Bambu Lab A1 Mini (exemplo)'))
+  renderScreen()
+  const card = await screen.findByTestId('printer-card')
+  expect(card).toHaveTextContent('O acompanhamento ao vivo ainda não existe para Bambu Lab. Ela serve normalmente para orçar.')
+  expect(card).not.toHaveTextContent('instale o agente')
+  expect(within(card).getByRole('link')).toHaveAttribute('href', '/impressora/p1')
+})
+
+test('sem internet o cartão também abre a tela da impressora', async () => {
+  await seed(prof('p1', 'Neptune'))
+  m.agentsOnline = false
+  renderScreen()
+  const card = await screen.findByTestId('printer-card')
+  expect(within(card).getByRole('link')).toHaveAttribute('href', '/impressora/p1')
+})
+
+test('botão "Adicionar ou editar impressoras" leva à seção de impressoras em Config', async () => {
+  renderScreen()
+  expect(await screen.findByRole('link', { name: 'Adicionar ou editar impressoras' })).toHaveAttribute('href', '/config?secao=impressoras')
+})

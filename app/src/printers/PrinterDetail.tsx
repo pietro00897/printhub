@@ -20,6 +20,9 @@ import { useAiAlerts } from './useAiAlerts'
 import { usePrintHistory } from './usePrintHistory'
 import { usePrinterStatus } from './usePrinterStatus'
 import { agentsUnavailable } from './agentsUnavailable'
+import { NO_AGENT_TEXT, liveUnsupportedBrand, liveUnsupportedText } from './liveSupport'
+import { printerEditPath } from '../settings/configLinks'
+import { secondaryButtonCls } from '../ui/fields'
 
 const RESULT_LABELS = { completed: 'Concluída', cancelled: 'Cancelada', error: 'Erro' } as const
 
@@ -35,6 +38,19 @@ function useNow(intervalMs = 5000): number {
     return () => clearInterval(t)
   }, [intervalMs])
   return now
+}
+
+function NoStatus({ waiting, unavailable, printerName }: { waiting: boolean; unavailable: string | null; printerName: string }) {
+  if (waiting) return <p className="text-sm text-zinc-500">Aguardando status…</p>
+  if (unavailable) return <p className="text-sm text-zinc-500">{unavailable}</p>
+  const brand = liveUnsupportedBrand(printerName)
+  if (brand) return <p className="text-sm text-zinc-500">{liveUnsupportedText(brand)}</p>
+  return (
+    <>
+      <p className="text-sm text-zinc-500">Sem agente configurado</p>
+      <p className="text-sm text-zinc-500">{NO_AGENT_TEXT}</p>
+    </>
+  )
 }
 
 export function PrinterDetail() {
@@ -83,8 +99,9 @@ export function PrinterDetail() {
             <div className="text-xs text-zinc-500">{formatAgo(status.updatedAt, now)}</div>
           </>
         ) : (
-          <p className="text-sm text-zinc-500">{ap ? 'Aguardando status…' : (agentsUnavailable(agentsState) ?? 'Sem agente configurado')}</p>
+          <NoStatus waiting={!!ap} unavailable={agentsUnavailable(agentsState)} printerName={printer.name} />
         )}
+        <Link to={printerEditPath(id)} className={`${secondaryButtonCls} mt-2`}>Editar custos e nome</Link>
       </header>
 
       <LoadedSpools
