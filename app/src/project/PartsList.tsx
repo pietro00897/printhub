@@ -93,7 +93,7 @@ export function PartsList(props: {
           return (
             <li key={part.id} className={`${rowCls} space-y-2`}>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="font-medium">{part.name}</span>
+                <span className="min-w-0 font-medium [overflow-wrap:anywhere]">{part.name}</span>
                 <span className="text-sm text-zinc-500">{printer?.name ?? 'Sem impressora'}</span>
                 <span className="num text-sm">{formatHours(part.printHours)}</span>
                 <span className="num text-sm">{partGrams(part)} g</span>

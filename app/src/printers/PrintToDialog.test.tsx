@@ -14,8 +14,9 @@ const m = vi.hoisted(() => ({
   sendCommand: vi.fn(),
   uploadJobFile: vi.fn(),
   emit: null as ((j: unknown) => void) | null,
+  agentsError: null as string | null,
 }))
-vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: vi.fn() }) }))
+vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: m.agentsError, online: true, refresh: vi.fn() }) }))
 vi.mock('./usePrinterStatus', () => ({ usePrinterStatus: () => ({ statuses: m.statuses, loading: false, error: null }) }))
 vi.mock('./printersClient', async (orig) => ({ ...(await orig<typeof import('./printersClient')>()), sendCommand: m.sendCommand }))
 vi.mock('../agents/jobsClient', () => ({
@@ -62,6 +63,7 @@ beforeEach(async () => {
   m.sendCommand.mockReset().mockResolvedValue('j1')
   m.uploadJobFile.mockReset().mockResolvedValue({ id: 'u', path: 'uid/u/input.gcode' })
   m.emit = null
+  m.agentsError = null
 })
 
 test('lista só impressoras online, livres e com upload', async () => {
@@ -157,6 +159,28 @@ test('com peça: job concluído vira peça Imprimindo e projeto Imprimindo', asy
     const cur = (await repo.projects.get('pr1'))!
     expect([cur.status, cur.parts[0].status]).toEqual(['printing', 'printing'])
   })
+})
+
+test('agentes não carregaram: diz isso em vez de "nenhuma impressora"', async () => {
+  m.agents = []
+  m.agentsError = 'Não consegui carregar os agentes. Confira a internet.'
+  render(<PrintToDialog source={{ jobFilesPath: 'x' }} fileName="x.gcode" toolCount={1} onClose={vi.fn()} />)
+  expect(await screen.findByRole('status')).toHaveTextContent('Não consegui carregar os agentes. Confira a internet.')
+})
+
+test('falha de rede ao enviar: frase em português', async () => {
+  m.sendCommand.mockRejectedValue(new TypeError('Failed to fetch'))
+  render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={1} onClose={vi.fn()} />)
+  await clickImprimir()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o servidor. Confira a internet e tente de novo.')
+})
+
+test('job falhou com erro em inglês: mostra frase em português', async () => {
+  render(<PrintToDialog source={{ jobFilesPath: 'p' }} fileName="x.gcode" toolCount={1} onClose={vi.fn()} />)
+  await clickImprimir()
+  await screen.findByText('Enviando para a impressora…')
+  act(() => m.emit?.(job({ status: 'failed', error: 'Printer is busy' })))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Falhou: a impressora recusou o arquivo.')
 })
 
 test('job falhou: mostra o erro e não muda a peça', async () => {

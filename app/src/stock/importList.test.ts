@@ -323,3 +323,13 @@ test('compras com marca e preço próprios não herdam nada', () => {
   expect(ls[0].uncertain).toBeUndefined()
   expect(ls[1]).toMatchObject({ brand: '3D Fila', priceCents: 9900 })
 })
+
+test('diâmetro do filamento não vira marca nem preço', () => {
+  for (const line of ['PLA preto 1,75mm 1kg Voolt R$ 89,90', 'PLA preto 1.75 mm 1kg Voolt R$ 89,90']) {
+    const out = parseStockList(line)
+    const l = out.lines[0]
+    if (!l.ok) throw new Error('linha não lida')
+    expect(l.brand).toBe('Voolt')
+    expect(l.priceCents).toBe(8990)
+  }
+})

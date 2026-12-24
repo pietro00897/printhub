@@ -6,11 +6,12 @@ import { Field, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { dialogCls, noticeCls } from '../ui/layout'
 import { formatG } from './format'
 import { netFromGross, spoolRemaining, type SpoolView } from './stock'
+import { parseBrNumber } from './importList'
 import { consumeSpool, moveSpool, setSpoolStatus, weighSpool } from './stockService'
 
 type Dialog = 'weigh' | 'consume' | 'move' | null
 
-const toNumber = (text: string) => Number(text.replace(',', '.'))
+const toNumber = (text: string) => parseBrNumber(text) ?? Number(text.replace(',', '.'))
 const parse = (text: string): number | null => {
   const n = toNumber(text)
   return text.trim() !== '' && Number.isFinite(n) ? n : null

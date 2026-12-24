@@ -67,7 +67,7 @@ test('temperatura: valida limites, confirma acima de 260/100 e envia', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar bico' }))
   await waitFor(() => expect(m.sendCommand).toHaveBeenCalledWith('p1', { action: 'temp', target: 'nozzle', value: 215 }))
   m.sendCommand.mockClear()
-  fireEvent.change(screen.getByLabelText('Temperatura do mesa'), { target: { value: '110' } })
+  fireEvent.change(screen.getByLabelText('Temperatura da mesa'), { target: { value: '110' } })
   fireEvent.click(screen.getByRole('button', { name: 'Aplicar mesa' }))
   expect(m.sendCommand).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Confirmar' }))
@@ -110,7 +110,22 @@ test('erro ao criar o job aparece', async () => {
   m.sendCommand.mockRejectedValue(new Error('Sem sessão ativa'))
   renderC('printing')
   fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
-  expect(await screen.findByText('Sem sessão ativa')).toBeInTheDocument()
+  expect(await screen.findByText('Sua sessão expirou. Entre de novo.')).toBeInTheDocument()
+})
+
+test('erro do job em inglês vira português', async () => {
+  m.job = { status: 'failed', error: 'Connection refused by printer' } as Job
+  m.sendCommand.mockResolvedValue('j1')
+  renderC('printing')
+  fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
+  expect(await screen.findByText('Pausar: falhou (a impressora recusou o comando)')).toBeInTheDocument()
+})
+
+test('falha de rede ao enviar o comando aparece em português', async () => {
+  m.sendCommand.mockRejectedValue(new TypeError('Failed to fetch'))
+  renderC('printing')
+  fireEvent.click(screen.getByRole('button', { name: 'Pausar' }))
+  expect(await screen.findByText('Sem conexão com o servidor. Confira a internet e tente de novo.')).toBeInTheDocument()
 })
 
 test('sem arquivo no status, pausar não leva fileName (o agente mantém o comportamento antigo)', async () => {

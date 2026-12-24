@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
@@ -20,8 +20,9 @@ test('arquivo G-code sintético preenche horas e gramas e salva', async () => {
   expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ printHours: 2, printerId: 'seed-printer-n4pro' }))
 })
 
-test('salvar fica desabilitado sem nome ou com quantidade menor que 1', async () => {
-  render(<PartForm part={newPart(ctx)} ctx={ctx} onSave={() => {}} onCancel={() => {}} />)
+test('salvar fica desabilitado sem nome e não salva com quantidade menor que 1', async () => {
+  const onSave = vi.fn()
+  render(<PartForm part={newPart(ctx)} ctx={ctx} onSave={onSave} onCancel={() => {}} />)
   const save = screen.getByRole('button', { name: 'Salvar' })
   await userEvent.clear(screen.getByLabelText('Nome da peça'))
   expect(save).toBeDisabled()
@@ -29,7 +30,10 @@ test('salvar fica desabilitado sem nome ou com quantidade menor que 1', async ()
   expect(save).toBeEnabled()
   await userEvent.clear(screen.getByLabelText('Quantidade'))
   await userEvent.type(screen.getByLabelText('Quantidade'), '0')
-  expect(save).toBeDisabled()
+  expect(screen.getByLabelText('Quantidade')).toHaveAccessibleDescription('Use um valor a partir de 1.')
+  fireEvent.submit(save.closest('form')!)
+  expect(onSave).not.toHaveBeenCalled()
+  expect(screen.getByLabelText('Quantidade')).toHaveFocus()
 })
 
 test('tempo inválido mostra erro e desabilita Salvar', async () => {

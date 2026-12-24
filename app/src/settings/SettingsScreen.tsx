@@ -6,6 +6,7 @@ import { SETTINGS_ID } from '../db/seeds'
 import { newId } from '../domain/ids'
 import { type AiSensitivity, type Agent, type CostSettings, type PrinterProfile, type SalesChannel, type SlicePresets, type SlicerKind } from '../domain/types'
 import { Field, MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { focusFirstInvalid } from '../ui/formValidity'
 import { PlusIcon } from '../ui/icons'
 import { PageHeader, SectionTitle, surfaceCls } from '../ui/layout'
 import { presetOptions, printerSlicer } from '../agents/agentsClient'
@@ -15,6 +16,8 @@ import { DEFAULT_FILL_PERCENT, DEFAULT_GRAMS_PER_HOUR } from '../quote/estimate'
 import { PdfStylePicker } from './PdfStylePicker'
 import { LocationsSection } from './LocationsSection'
 import { PasswordSection } from './PasswordSection'
+import { DeleteAccountSection } from './DeleteAccountSection'
+import { LogoutSection } from './LogoutSection'
 import { NotificationsSection } from './NotificationsSection'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
@@ -48,10 +51,14 @@ function CostForm({ initial }: { initial: CostSettings }) {
   return (
     <form
       className={grid}
+      // Qualquer digitação (até apagar o campo, que não muda o valor) tira o "Custos salvos."
+      onInput={() => setSaved(false)}
       onSubmit={async (e) => {
         e.preventDefault()
-        if (!fillOk) {
-          document.getElementById('estimate-fill')?.focus()
+        // Campo vazio ou fora da faixa fica marcado (aria-invalid): não salva nem diz "Custos salvos."
+        if (focusFirstInvalid(e.currentTarget) || !fillOk) {
+          setSaved(false)
+          if (!fillOk) document.getElementById('estimate-fill')?.focus()
           return
         }
         await saveSettingsPatch({
@@ -69,13 +76,13 @@ function CostForm({ initial }: { initial: CostSettings }) {
       }}
     >
       <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
-      <MoneyInput label="Tarifa de energia (R$/kWh)" cents={s.energyCentsPerKwh} onChange={(energyCentsPerKwh) => set({ energyCentsPerKwh })} />
-      <MoneyInput label="Valor da sua hora (R$)" cents={s.laborCentsPerHour} onChange={(laborCentsPerHour) => set({ laborCentsPerHour })} />
-      <NumberInput label="Taxa de falha (%)" value={s.failureRatePct} onChange={(failureRatePct) => set({ failureRatePct })} />
-      <NumberInput label="Margem padrão (%)" value={s.marginPct} onChange={(marginPct) => set({ marginPct })} />
-      <MoneyInput label="Embalagem padrão" cents={s.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
-      <NumberInput label="Validade do orçamento (dias)" value={s.quoteValidityDays} onChange={(quoteValidityDays) => set({ quoteValidityDays })} />
-      <NumberInput label="Estoque baixo abaixo de (g)" value={s.lowStockG ?? 150} onChange={(lowStockG) => set({ lowStockG })} />
+      <MoneyInput label="Tarifa de energia (R$/kWh)" min={0} cents={s.energyCentsPerKwh} onChange={(energyCentsPerKwh) => set({ energyCentsPerKwh })} />
+      <MoneyInput label="Valor da sua hora (R$)" min={0} cents={s.laborCentsPerHour} onChange={(laborCentsPerHour) => set({ laborCentsPerHour })} />
+      <NumberInput label="Taxa de falha (%)" min={0} max={100} value={s.failureRatePct} onChange={(failureRatePct) => set({ failureRatePct })} />
+      <NumberInput label="Margem padrão (%)" min={0} value={s.marginPct} onChange={(marginPct) => set({ marginPct })} />
+      <MoneyInput label="Embalagem padrão" min={0} cents={s.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
+      <NumberInput label="Validade do orçamento (dias)" min={1} value={s.quoteValidityDays} onChange={(quoteValidityDays) => set({ quoteValidityDays })} />
+      <NumberInput label="Estoque baixo abaixo de (g)" min={0} value={s.lowStockG ?? 150} onChange={(lowStockG) => set({ lowStockG })} />
       <NumberInput
         id="estimate-fill"
         label="Preenchimento efetivo da estimativa (%)"
@@ -208,15 +215,16 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
           document.getElementById(!speedOk ? `printer-gph-${p.id}` : `printer-ai-delay-${p.id}`)?.focus()
           return
         }
+        if (focusFirstInvalid(e.currentTarget)) return
         void repo.printers.save(p).then(clear)
       }}
     >
 <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <TextInput label="Nome" value={p.name} onChange={(name) => setP({ ...p, name })} />
-      <NumberInput label="Potência média (W)" value={p.powerW} onChange={(powerW) => setP({ ...p, powerW })} />
-      <MoneyInput label="Valor de compra" cents={p.purchaseCents} onChange={(purchaseCents) => setP({ ...p, purchaseCents })} />
-      <NumberInput label="Vida útil (h)" value={p.lifeHours} onChange={(lifeHours) => setP({ ...p, lifeHours })} />
-      <MoneyInput label="Manutenção por hora" cents={p.maintenanceCentsPerHour} onChange={(maintenanceCentsPerHour) => setP({ ...p, maintenanceCentsPerHour })} />
+      <NumberInput label="Potência média (W)" min={0} value={p.powerW} onChange={(powerW) => setP({ ...p, powerW })} />
+      <MoneyInput label="Valor de compra" min={0} cents={p.purchaseCents} onChange={(purchaseCents) => setP({ ...p, purchaseCents })} />
+      <NumberInput label="Vida útil (h)" min={1} value={p.lifeHours} onChange={(lifeHours) => setP({ ...p, lifeHours })} />
+      <MoneyInput label="Manutenção por hora" min={0} cents={p.maintenanceCentsPerHour} onChange={(maintenanceCentsPerHour) => setP({ ...p, maintenanceCentsPerHour })} />
       <NumberInput
         id={`printer-gph-${p.id}`}
         label="Velocidade média (g/h)"
@@ -270,11 +278,15 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
 function ChannelRow({ channel }: { channel: SalesChannel }) {
   const { value: c, setValue: setC, recovered, clear, discard } = useDraft(`channel:${channel.id}`, () => channel)
   return (
-    <form aria-label={`Canal ${channel.name}`} className={card} onSubmit={(e) => { e.preventDefault(); void repo.channels.save(c).then(clear) }}>
+    <form aria-label={`Canal ${channel.name}`} className={card} onSubmit={(e) => {
+      e.preventDefault()
+      if (focusFirstInvalid(e.currentTarget)) return
+      void repo.channels.save(c).then(clear)
+    }}>
       <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <TextInput label="Nome" value={c.name} onChange={(name) => setC({ ...c, name })} />
-      <NumberInput label="Comissão (%)" value={c.commissionPct} onChange={(commissionPct) => setC({ ...c, commissionPct })} />
-      <MoneyInput label="Taxa fixa por venda" cents={c.fixedFeeCents} onChange={(fixedFeeCents) => setC({ ...c, fixedFeeCents })} />
+      <NumberInput label="Comissão (%)" min={0} max={99} value={c.commissionPct} onChange={(commissionPct) => setC({ ...c, commissionPct })} />
+      <MoneyInput label="Taxa fixa por venda" min={0} cents={c.fixedFeeCents} onChange={(fixedFeeCents) => setC({ ...c, fixedFeeCents })} />
       <div className="flex items-end gap-2">
         <button className={buttonCls}>Salvar</button>
         <button type="button" className={secondaryButtonCls} onClick={() => { discard(); void repo.channels.remove(c.id) }}>Remover</button>
@@ -283,7 +295,7 @@ function ChannelRow({ channel }: { channel: SalesChannel }) {
   )
 }
 
-export function SettingsScreen({ onLogout, changePassword }: { onLogout?: () => void; changePassword?: (password: string) => Promise<void> }) {
+export function SettingsScreen({ onLogout, changePassword, deleteAccount }: { onLogout?: () => void; changePassword?: (password: string) => Promise<void>; deleteAccount?: () => Promise<void> }) {
   const settings = useLiveQuery(() => repo.settings.get(SETTINGS_ID), [])
   const printers = useLiveQuery(() => repo.printers.list(), []) ?? []
   const channels = useLiveQuery(() => repo.channels.list(), []) ?? []
@@ -333,13 +345,11 @@ export function SettingsScreen({ onLogout, changePassword }: { onLogout?: () => 
         </button>
       </section>
 
-      {changePassword && <PasswordSection changePassword={changePassword} />}
+      {changePassword && <PasswordSection changePassword={changePassword} recovering={window.location.hash.includes('senha=nova')} />}
 
-      {onLogout && (
-        <div className="border-t border-zinc-300 pt-8 dark:border-zinc-700">
-          <button type="button" className={secondaryButtonCls} onClick={onLogout}>Sair</button>
-        </div>
-      )}
+      {deleteAccount && <DeleteAccountSection deleteAccount={deleteAccount} />}
+
+      {onLogout && <LogoutSection onLogout={onLogout} />}
     </div>
   )
 }

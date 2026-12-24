@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useOnline } from '../app/useOnline'
+import { friendlyError, isNetworkError } from '../cloud/friendlyError'
 import type { Agent } from '../domain/types'
 import { listAgents } from './agentsClient'
 
 export const AGENTS_POLL_MS = 15_000
+export const AGENTS_NETWORK_MSG = 'Não consegui carregar os agentes. Confira a internet.'
+
+/** Frase da tela quando a lista de agentes não veio. */
+export function agentsLoadError(e: unknown): string {
+  return isNetworkError(e) ? AGENTS_NETWORK_MSG : `Não consegui carregar os agentes. ${friendlyError(e)}`
+}
 
 export function useAgents(): { agents: Agent[]; loading: boolean; error: string | null; online: boolean; refresh: () => Promise<void> } {
   const online = useOnline()
@@ -16,7 +23,7 @@ export function useAgents(): { agents: Agent[]; loading: boolean; error: string 
       setAgents(await listAgents())
       setError(null)
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(agentsLoadError(e))
     } finally {
       setLoading(false)
     }

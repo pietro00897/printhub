@@ -5,8 +5,8 @@ import type { SlicedStatus } from './useSlicedFiles'
 
 const SLICED_TEXTS = {
   loading: 'Carregando fatiados…',
-  empty: 'Nenhum fatiado ainda. Eles aparecem aqui sozinhos quando o agente novo está rodando no notebook: é só fatiar no Flash Studio ou no OrcaSlicer.',
-  emptyShort: 'Nenhum fatiado ainda. Eles aparecem aqui quando o agente novo está rodando no notebook.',
+  empty: 'Nenhum fatiado ainda. Eles aparecem aqui sozinhos quando o agente do PrintHub está rodando no seu computador: é só fatiar no seu fatiador (OrcaSlicer, Bambu Studio, Flash Studio…).',
+  emptyShort: 'Nenhum fatiado ainda. Eles aparecem aqui quando o agente do PrintHub está rodando no seu computador.',
   offline: 'Sem internet. Os fatiados ficam na nuvem: a lista volta sozinha quando a conexão voltar.',
   error: 'Não consegui carregar os fatiados.',
 }
@@ -31,14 +31,14 @@ export function SlicedNotice({ kind, error, reload }: { kind: 'offline' | 'error
   if (kind === 'offline') {
     return (
       <div role="status" className={`${noticeCls} flex flex-wrap items-center gap-x-4 gap-y-2`}>
-        <p className="min-w-0 flex-1">{SLICED_TEXTS.offline}</p>
+        <p className="min-w-0 flex-[1_1_16rem]">{SLICED_TEXTS.offline}</p>
         {retry}
       </div>
     )
   }
   return (
     <div role="alert" className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
-      <p className={`${errorCls} min-w-0 flex-1`}>{error || SLICED_TEXTS.error}</p>
+      <p className={`${errorCls} min-w-0 flex-[1_1_16rem]`}>{error || SLICED_TEXTS.error}</p>
       {retry}
     </div>
   )

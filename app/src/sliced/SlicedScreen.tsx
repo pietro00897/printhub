@@ -25,7 +25,7 @@ export function SlicedScreen() {
         }
       />
       <p className="mt-1 mb-4 text-sm text-zinc-500">
-        O que o agente do notebook copiou do fatiador, do mais novo ao mais antigo. Marque um ou mais para orçar.
+        O que o agente do PrintHub no seu computador copiou do fatiador, do mais novo ao mais antigo. Marque um ou mais para orçar.
       </p>
       <SlicedPickerView
         sliced={sliced}

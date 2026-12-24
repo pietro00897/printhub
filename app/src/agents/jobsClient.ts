@@ -1,3 +1,4 @@
+import { cloudError } from '../cloud/friendlyError'
 import { supabase } from '../cloud/supabase'
 import type { Job, JobStatus, MarketPayload, SliceInput, SlicePayload } from '../domain/types'
 
@@ -51,7 +52,7 @@ function fromRow(r: JobRow): Job {
 
 export async function insertJob(row: { id?: string; kind: Job['kind']; requires: string; payload: Job['payload'] }): Promise<Job> {
   const { data, error } = await supabase.from('jobs').insert(row).select().single()
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
   return fromRow(data as JobRow)
 }
 
@@ -63,7 +64,7 @@ export async function uploadJobFile(file: Blob & { name?: string }, name: string
   const id = crypto.randomUUID()
   const path = `${uid}/${id}/input.${storageExt(name)}`
   const { error } = await supabase.storage.from('job-files').upload(path, file, { upsert: true })
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
   return { id, path }
 }
 
@@ -91,7 +92,7 @@ export async function createSliceSetJob(
   for (const [n, p] of parts.entries()) {
     const path = `${uid}/${id}/input-${n}.${storageExt(p.file.name)}`
     const { error } = await supabase.storage.from('job-files').upload(path, p.file, { upsert: true })
-    if (error) throw new Error(error.message)
+    if (error) throw cloudError(error)
     inputs.push({ path, fileName: p.file.name, copies: p.copies })
   }
   return insertJob({
@@ -112,12 +113,12 @@ export async function cancelJob(id: string): Promise<void> {
     .update({ status: 'cancelled', finished_at: new Date().toISOString() })
     .eq('id', id)
     .in('status', ['queued', 'running'])
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
 }
 
 export async function getJob(id: string): Promise<Job | null> {
   const { data, error } = await supabase.from('jobs').select('*').eq('id', id).maybeSingle()
-  if (error) throw new Error(error.message)
+  if (error) throw cloudError(error)
   return data ? fromRow(data as JobRow) : null
 }
 
@@ -157,6 +158,6 @@ export function watchJob(id: string, cb: (job: Job) => void): () => void {
 
 export async function downloadUrl(path: string): Promise<string> {
   const { data, error } = await supabase.storage.from('job-files').createSignedUrl(path, 600)
-  if (error || !data) throw new Error(error?.message ?? 'Não consegui gerar o link')
+  if (error || !data) throw cloudError(error, 'Não consegui gerar o link')
   return data.signedUrl
 }

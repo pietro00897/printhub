@@ -5,9 +5,9 @@ import { db } from '../db/db'
 import { repo } from '../db/repo'
 import type { Agent, PrinterProfile, PrinterStatus } from '../domain/types'
 
-const m = vi.hoisted(() => ({ agents: [] as unknown[], statuses: new Map<string, unknown>(), snapshotUrl: vi.fn(), open: [] as unknown[] }))
+const m = vi.hoisted(() => ({ agents: [] as unknown[], agentsError: null as string | null, agentsOnline: true, agentsLoading: false, statuses: new Map<string, unknown>(), snapshotUrl: vi.fn(), open: [] as unknown[] }))
 vi.mock('./useAiAlerts', () => ({ useAiAlerts: () => ({ alerts: m.open, open: m.open }) }))
-vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: false, error: null, online: true, refresh: vi.fn() }) }))
+vi.mock('../agents/useAgents', () => ({ useAgents: () => ({ agents: m.agents, loading: m.agentsLoading, error: m.agentsError, online: m.agentsOnline, refresh: vi.fn() }) }))
 // sem rede no teste: o banner de baixas abriria um websocket real do Supabase
 vi.mock('./usePendingDeductions', () => ({ usePendingDeductions: () => [], notifyPendingChanged: vi.fn() }))
 vi.mock('./usePrinterStatus', () => ({ usePrinterStatus: () => ({ statuses: m.statuses, loading: false, error: null }) }))
@@ -32,6 +32,9 @@ beforeEach(async () => {
   await db.delete()
   await db.open()
   m.agents = []
+  m.agentsError = null
+  m.agentsOnline = true
+  m.agentsLoading = false
   m.statuses = new Map()
   m.open = []
   m.snapshotUrl.mockReset().mockResolvedValue('https://s/x.jpg?token=1')
@@ -48,6 +51,23 @@ test('sem status e sem agente: Sem agente configurado', async () => {
   await seed(prof('p1', 'Neptune'))
   renderScreen()
   expect(await screen.findByText('Sem agente configurado')).toBeInTheDocument()
+})
+
+test('agentes não carregaram por falta de internet: não diz "Sem agente configurado"', async () => {
+  await seed(prof('p1', 'Neptune'))
+  m.agentsError = 'Não consegui carregar os agentes. Confira a internet.'
+  renderScreen()
+  expect(await screen.findByRole('alert')).toHaveTextContent('Não consegui carregar os agentes. Confira a internet.')
+  expect(within(await screen.findByTestId('printer-card')).getByText('Não consegui carregar os agentes. Confira a internet.')).toBeInTheDocument()
+  expect(screen.queryByText('Sem agente configurado')).toBeNull()
+})
+
+test('sem internet: o cartão explica em vez de dizer "Sem agente configurado"', async () => {
+  await seed(prof('p1', 'Neptune'))
+  m.agentsOnline = false
+  renderScreen()
+  expect(await screen.findByText('Sem internet: o estado aparece quando a conexão voltar.')).toBeInTheDocument()
+  expect(screen.queryByText('Sem agente configurado')).toBeNull()
 })
 
 test('cartão mostra estado, progresso, restante, temperaturas, foto e há X s', async () => {

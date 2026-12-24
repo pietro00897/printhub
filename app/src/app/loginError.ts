@@ -1,3 +1,5 @@
+import { friendlyError } from '../cloud/friendlyError'
+
 // Traduz o erro do Supabase Auth numa mensagem que diz o que fazer.
 export function loginErrorMessage(err: unknown): string {
   const e = err as { message?: string; code?: string; status?: number } | null
@@ -36,5 +38,6 @@ export function loginErrorMessage(err: unknown): string {
   if (msg.includes('failed to fetch') || msg.includes('network') || msg.includes('fetch')) {
     return 'Sem conexão com o servidor. Confira a internet e tente de novo.'
   }
-  return `Não foi possível entrar: ${e?.message ?? 'erro desconhecido'}`
+  // Resto: o tradutor comum (sessão, permissão, códigos do Auth); inglês desconhecido vira frase genérica.
+  return friendlyError(err, { fallback: 'Não foi possível entrar agora. Tente de novo em instantes.' })
 }

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useJob } from '../agents/useJob'
+import { friendlyError } from '../cloud/friendlyError'
 import type { PrinterCapability, PrinterCommand, PrinterStatus } from '../domain/types'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { effectiveState } from './effectiveState'
@@ -26,9 +27,11 @@ function JobState({ jobId, label }: { jobId: string; label: string }) {
     return <p role="status" className="text-sm text-zinc-500">{label}: enviando…</p>
   }
   if (job.status === 'done') return <p role="status" className="text-sm text-green-800 dark:text-green-300">{label}: feito</p>
+  // o motivo vem do agente; se chegar em inglês, vira uma frase genérica em português
+  const why = job.error ? friendlyError(job.error, { fallback: 'a impressora recusou o comando' }) : job.status === 'cancelled' ? 'cancelado' : ''
   return (
     <p role="alert" className="text-sm text-danger">
-      {label}: falhou{job.error ? ` (${job.error})` : job.status === 'cancelled' ? ' (cancelado)' : ''}
+      {label}: falhou{why ? ` (${why})` : ''}
     </p>
   )
 }
@@ -52,7 +55,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
       setLast({ jobId, label })
     } catch (e) {
       setLast(null)
-      setSendError(e instanceof Error ? e.message : String(e))
+      setSendError(friendlyError(e, { fallback: 'Não consegui enviar o comando. Tente de novo.' }))
     } finally {
       setBusy(false)
     }
@@ -116,7 +119,7 @@ export function PrinterControls({ printerId, status, capabilities, now }: { prin
                   <input
                     className={inputCls}
                     inputMode="decimal"
-                    aria-label={`Temperatura do ${t === 'nozzle' ? 'bico' : 'mesa'}`}
+                    aria-label={t === 'nozzle' ? 'Temperatura do bico' : 'Temperatura da mesa'}
                     value={temps[t]}
                     onChange={(e) => setTemps({ ...temps, [t]: e.target.value })}
                   />

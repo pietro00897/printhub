@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Field, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { LayersMark } from '../ui/icons'
 import { loginErrorMessage } from './loginError'
+import { PrivacyLink } from '../legal/PrivacyLink'
 
 export type SignUpResult = 'signed-in' | 'confirm-email'
 
@@ -10,6 +11,8 @@ export function LoginScreen({
   signUp,
   signInWithGoogle,
   initialError,
+  resetPassword,
+  resendConfirmation,
 }: {
   signIn: (email: string, password: string) => Promise<void>
   /** Sem esta função, a tela fica só com "Entrar". */
@@ -17,6 +20,10 @@ export function LoginScreen({
   signInWithGoogle?: () => Promise<void>
   /** Erro que voltou do navegador (login com Google ou link de confirmação). */
   initialError?: string | null
+  /** Manda o link para criar uma senha nova. */
+  resetPassword?: (email: string) => Promise<void>
+  /** Manda de novo o e-mail de confirmação da conta. */
+  resendConfirmation?: (email: string) => Promise<void>
 }) {
   const [mode, setMode] = useState<'entrar' | 'criar'>('entrar')
   const [email, setEmail] = useState('')
@@ -24,13 +31,18 @@ export function LoginScreen({
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  // e-mail que acabou de criar conta e ainda precisa confirmar (mostra "Reenviar")
+  const [awaitingConfirm, setAwaitingConfirm] = useState<string | null>(null)
+  // o erro que veio de fora (Google, link) some quando a pessoa faz outra coisa
+  const [hideInitial, setHideInitial] = useState(false)
   const creating = mode === 'criar'
-  const shownError = error ?? initialError ?? null
+  const shownError = error ?? (hideInitial ? null : initialError) ?? null
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
     setError(null)
     setNotice(null)
+    setHideInitial(true)
     try {
       await action()
     } catch (err) {
@@ -73,6 +85,7 @@ export function LoginScreen({
                 if (password.length < 8) throw Object.assign(new Error('Password should be at least 8 characters'), { code: 'weak_password' })
                 const r = await signUp(email.trim(), password)
                 if (r === 'confirm-email') {
+                  setAwaitingConfirm(email.trim())
                   setNotice('Confira seu e-mail: mandamos um link para confirmar a conta. Se você já tem conta com esse e-mail, é só entrar.')
                   setMode('entrar')
                 }
@@ -95,6 +108,37 @@ export function LoginScreen({
           {shownError && <p role="alert" className="text-sm text-danger">{shownError}</p>}
           {notice && <p role="status" className="text-sm text-zinc-600 dark:text-zinc-300">{notice}</p>}
           <button className={`${buttonCls} w-full`} disabled={busy}>{creating ? 'Criar conta' : 'Entrar'}</button>
+          {!creating && resetPassword && (
+            <button
+              type="button"
+              className="min-h-11 w-full text-sm font-medium text-zinc-600 underline underline-offset-2 dark:text-zinc-300"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  if (!email.trim()) throw Object.assign(new Error('Digite seu e-mail acima para receber o link.'), { code: 'local' })
+                  await resetPassword(email.trim())
+                  setNotice('Se existe conta com esse e-mail, mandamos um link para criar uma senha nova. Confira também o spam.')
+                })
+              }
+            >
+              Esqueci a senha
+            </button>
+          )}
+          {awaitingConfirm && resendConfirmation && (
+            <button
+              type="button"
+              className="min-h-11 w-full text-sm font-medium text-zinc-600 underline underline-offset-2 dark:text-zinc-300"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await resendConfirmation(awaitingConfirm)
+                  setNotice('Mandamos o e-mail de confirmação de novo. Confira também o spam.')
+                })
+              }
+            >
+              Reenviar e-mail de confirmação
+            </button>
+          )}
         </form>
         {signUp && (
           <p className="text-center text-sm text-zinc-600 dark:text-zinc-300">
@@ -106,12 +150,16 @@ export function LoginScreen({
                 setMode(creating ? 'entrar' : 'criar')
                 setError(null)
                 setNotice(null)
+                setHideInitial(true)
               }}
             >
               {creating ? 'Entrar' : 'Criar conta'}
             </button>
           </p>
         )}
+        <p className="text-center text-[12.5px] text-zinc-500">
+          <PrivacyLink />
+        </p>
       </main>
     </div>
   )

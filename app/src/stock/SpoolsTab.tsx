@@ -10,7 +10,7 @@ import { Chip, EmptyState, Swatch, WeightBar, h2Cls, listCls, rowCls, surfaceCls
 import { formatG, formatKg } from './format'
 import { SpoolActions } from './SpoolActions'
 import { SpoolForm } from './SpoolForm'
-import { duplicateCodes, isLowStock, usableLocationId, type SpoolView } from './stock'
+import { compareCodes, duplicateCodes, isLowStock, usableLocationId, type SpoolView } from './stock'
 import { useStock } from './useStock'
 import { useDraft } from '../draft/useDraft'
 
@@ -53,7 +53,8 @@ export function SpoolsTab() {
     const hay = `${v.spool.code} ${f ? filamentLabel(f) : ''}`.toLowerCase()
     return hay.includes(q)
   }
-  const shown = views.filter(matches)
+  // Dentro de cada local, os rolos vêm pelo código em ordem natural (R-2 antes de R-10).
+  const shown = views.filter(matches).sort((a, b) => compareCodes(a.spool.code, b.spool.code))
   const groups = locations
     .map((l) => ({ location: l, items: shown.filter((v) => v.spool.locationId === l.id) }))
     .filter((g) => g.items.length > 0)
@@ -126,7 +127,7 @@ export function SpoolsTab() {
                     <Swatch color={color} />
                     <Link
                       to={`/rolo/${v.spool.id}`}
-                      className="-my-1 min-w-0 flex-1 rounded-lg py-1 transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05]"
+                      className="-my-1 min-w-0 flex-[1_1_12rem] rounded-lg py-1 transition-colors duration-150 hover:bg-zinc-900/[0.04] dark:hover:bg-white/[0.05]"
                     >
                       <span className="font-medium">{v.spool.code}</span>
                       {dups.has(v.spool.code) && <span className="ml-2 align-middle"><Chip tone="warn">código repetido</Chip></span>}

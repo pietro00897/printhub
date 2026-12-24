@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { ChunkLoadError } from '../platform/loadChunk'
 import { QuoteActions } from './QuoteActions'
+import { friendlyError } from './friendlyError'
 
 const handlers = () => ({ onSave: vi.fn().mockResolvedValue(undefined), onWhatsApp: vi.fn().mockResolvedValue(undefined), onPdf: vi.fn().mockResolvedValue(undefined), onDuplicate: vi.fn().mockResolvedValue(undefined) })
 
@@ -74,4 +75,12 @@ test('falha ao baixar o jsPDF mostra a mensagem em português', async () => {
   render(<QuoteActions online frozen={false} {...h} />)
   await userEvent.click(screen.getByRole('button', { name: 'PDF' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível gerar o PDF. Verifique a conexão e tente de novo.')
+})
+
+test('erro de rede e do Storage aparecem em português', () => {
+  expect(friendlyError(new TypeError('Failed to fetch'))).toBe('Sem conexão com o servidor. Confira a internet e tente de novo.')
+  const storage = new Error('Bucket not found')
+  storage.name = 'StorageApiError'
+  expect(friendlyError(storage)).toBe('Não foi possível enviar o PDF agora. Tente de novo em instantes.')
+  expect(friendlyError(new Error('Orçamento sem cálculo.'))).toBe('Orçamento sem cálculo.')
 })
