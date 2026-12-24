@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Field, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { LayersMark } from '../ui/icons'
 import { loginErrorMessage } from './loginError'
+import { PrivacyLink } from '../legal/PrivacyLink'
 
 export type SignUpResult = 'signed-in' | 'confirm-email'
 
@@ -112,6 +113,9 @@ export function LoginScreen({
             </button>
           </p>
         )}
+        <p className="text-center text-[12.5px] text-zinc-500">
+          <PrivacyLink />
+        </p>
       </main>
     </div>
   )

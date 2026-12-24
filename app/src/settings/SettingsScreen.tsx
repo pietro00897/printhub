@@ -15,6 +15,7 @@ import { DEFAULT_FILL_PERCENT, DEFAULT_GRAMS_PER_HOUR } from '../quote/estimate'
 import { PdfStylePicker } from './PdfStylePicker'
 import { LocationsSection } from './LocationsSection'
 import { PasswordSection } from './PasswordSection'
+import { DeleteAccountSection } from './DeleteAccountSection'
 import { NotificationsSection } from './NotificationsSection'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
@@ -283,7 +284,7 @@ function ChannelRow({ channel }: { channel: SalesChannel }) {
   )
 }
 
-export function SettingsScreen({ onLogout, changePassword }: { onLogout?: () => void; changePassword?: (password: string) => Promise<void> }) {
+export function SettingsScreen({ onLogout, changePassword, deleteAccount }: { onLogout?: () => void; changePassword?: (password: string) => Promise<void>; deleteAccount?: () => Promise<void> }) {
   const settings = useLiveQuery(() => repo.settings.get(SETTINGS_ID), [])
   const printers = useLiveQuery(() => repo.printers.list(), []) ?? []
   const channels = useLiveQuery(() => repo.channels.list(), []) ?? []
@@ -334,6 +335,8 @@ export function SettingsScreen({ onLogout, changePassword }: { onLogout?: () => 
       </section>
 
       {changePassword && <PasswordSection changePassword={changePassword} />}
+
+      {deleteAccount && <DeleteAccountSection deleteAccount={deleteAccount} />}
 
       {onLogout && (
         <div className="border-t border-zinc-300 pt-8 dark:border-zinc-700">

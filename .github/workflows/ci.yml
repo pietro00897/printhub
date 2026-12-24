@@ -32,6 +32,7 @@ jobs:
       - run: deno check cloud/supabase/functions/market-search/index.ts
       - run: deno check cloud/supabase/functions/ai-action/index.ts
       - run: deno check cloud/supabase/functions/feedback/index.ts
+      - run: deno check cloud/supabase/functions/delete-account/index.ts
       - name: Check ai-action local package boundary (no deploy)
         run: |
           deno info --json --no-remote --no-npm --no-config --no-lock cloud/supabase/functions/ai-action/index.ts > "$RUNNER_TEMP/ai-action-graph.json"

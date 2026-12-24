@@ -38,6 +38,8 @@ jobs:
 
   android:
     runs-on: ubuntu-latest
+    env:
+      HAS_UPLOAD_KEY: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 != '' }}
     defaults:
       run:
         working-directory: app
@@ -63,6 +65,25 @@ jobs:
         with:
           name: printhub-android
           path: app/android/app/build/outputs/apk/debug/app-debug.apk
+      # Pacote assinado para a Play Store (.aab). Só roda quando a chave de upload está nos secrets.
+      - name: Gera o pacote da Play Store
+        if: ${{ env.HAS_UPLOAD_KEY == 'true' }}
+        working-directory: app/android
+        env:
+          ANDROID_UPLOAD_KEYSTORE_BASE64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_BASE64 }}
+          ANDROID_UPLOAD_STORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_STORE_PASSWORD }}
+          ANDROID_UPLOAD_KEY_ALIAS: ${{ secrets.ANDROID_UPLOAD_KEY_ALIAS }}
+          ANDROID_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
+        run: |
+          export ANDROID_UPLOAD_KEYSTORE="$RUNNER_TEMP/upload.jks"
+          printf '%s' "$ANDROID_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$ANDROID_UPLOAD_KEYSTORE"
+          ./gradlew bundleRelease
+          rm -f "$ANDROID_UPLOAD_KEYSTORE"
+      - uses: actions/upload-artifact@v5
+        if: ${{ env.HAS_UPLOAD_KEY == 'true' }}
+        with:
+          name: printhub-android-playstore
+          path: app/android/app/build/outputs/bundle/release/app-release.aab
 
   agent:
     runs-on: ubuntu-latest
