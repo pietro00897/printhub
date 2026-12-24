@@ -30,3 +30,42 @@ test('com 1 item não mostra a lista e mantém o campo Preço final', () => {
   expect(screen.getByLabelText('Preço final')).toBeInTheDocument()
   expect(screen.getByRole('button', { name: 'Voltar ao preço sugerido' })).toBeInTheDocument()
 })
+
+test('sem nada de produção mostra "Preencha tempo e gramas" no lugar do valor', () => {
+  render(<PricePlate {...props} breakdown={{ ...b, finalPriceCents: 320, suggestedPriceCents: 320 }} items={[{ name: '', quantity: 1, subtotalCents: 320 }]} pending />)
+  expect(screen.getByTestId('price-pending')).toHaveTextContent('Preencha tempo e gramas')
+  expect(screen.getByText('Preço: preencha tempo e gramas')).toBeInTheDocument()
+  expect(screen.getByRole('region', { name: 'Resumo do preço' })).toHaveTextContent('Preencha tempo e gramas')
+  // o valor de embalagem + margem não aparece como se fosse o preço
+  expect(screen.queryByText(/Lucro de/)?.closest('[hidden]')).not.toBeNull()
+})
+
+test('com quantidade 3 mostra quanto sai cada unidade', () => {
+  render(<PricePlate {...props} breakdown={{ ...b, finalPriceCents: 10000 }} items={[{ name: 'Suporte', quantity: 3, subtotalCents: 10000 }]} />)
+  expect(screen.getByTestId('price-each').textContent?.replace(/\s/g, ' ')).toBe('R$ 33,33 cada · 3 unidades')
+})
+
+test('com quantidade 1 não mostra preço por unidade', () => {
+  render(<PricePlate {...props} items={[{ name: 'Suporte', quantity: 1, subtotalCents: 3814 }]} />)
+  expect(screen.queryByTestId('price-each')).toBeNull()
+})
+
+test('na lista de itens, quem tem 2 ou mais unidades mostra o preço de cada', () => {
+  render(<PricePlate {...props} items={[
+    { name: 'Suporte', quantity: 4, subtotalCents: 2500 },
+    { name: 'Gancho', quantity: 1, subtotalCents: 1314 },
+  ]} />)
+  const rows = within(screen.getByRole('list', { name: 'Itens' })).getAllByRole('listitem')
+  expect(rows[0]).toHaveTextContent('6,25 cada')
+  expect(rows[1]).not.toHaveTextContent('cada')
+})
+
+test('sem mão de obra mostra o aviso com atalho; sem o atalho, nada', async () => {
+  const onAddLabor = vi.fn()
+  const { rerender } = render(<PricePlate {...props} items={[{ name: 'Suporte', quantity: 1, subtotalCents: 3814 }]} onAddLabor={onAddLabor} />)
+  expect(screen.getByTestId('no-labor')).toHaveTextContent('Sem mão de obra: o seu tempo (tirar suporte, lixar, embalar) não está no preço.')
+  screen.getByRole('button', { name: 'Incluir horas' }).click()
+  expect(onAddLabor).toHaveBeenCalledOnce()
+  rerender(<PricePlate {...props} items={[{ name: 'Suporte', quantity: 1, subtotalCents: 3814 }]} />)
+  expect(screen.queryByTestId('no-labor')).toBeNull()
+})

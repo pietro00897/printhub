@@ -108,7 +108,8 @@ export function ItemEditor({
 
   const name = itemDisplayName(item, index)
   const titleId = `item-${item.id}-title`
-  const unitCents = breakdown?.unitPriceCents ?? item.unitPriceCents ?? 0
+  // O unitário pode ter fração de centavo (total digitado ÷ quantidade): o campo mostra arredondado.
+  const unitCents = Math.round(breakdown?.unitPriceCents ?? item.unitPriceCents ?? 0)
   const subtotalCents = breakdown?.subtotalCents ?? unitCents * item.quantity
 
   return (

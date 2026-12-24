@@ -190,3 +190,22 @@ test('grava estimated só quando verdadeiro', () => {
   expect(rec.items?.[0].estimated).toBe(true)
   expect(rec.items?.[1].estimated).toBeUndefined()
 })
+
+test('duplicateQuote marca a cópia com " (cópia)" para não ficar idêntica na lista', () => {
+  expect(duplicateQuote(buildQuoteRecord(form, ctx, breakdown)).description).toBe('Vaso (cópia)')
+  // sem descrição e com 1 item: o nome do item leva a marca
+  const solo = duplicateQuote(buildQuoteRecord({ ...form, description: '', items: [{ ...item1, name: 'Copo' }] }, ctx, breakdown))
+  expect(solo.description).toBe('')
+  expect(solo.items![0].name).toBe('Copo (cópia)')
+  // sem descrição e com vários itens: a descrição recebe o título
+  const many = duplicateQuote(buildQuoteRecord({ ...form2Items, description: '' }, ctx, breakdown2Items))
+  expect(many.description).toBe('Corpo e mais 1 item (cópia)')
+  expect(many.items!.map((i) => i.name)).toEqual(['Corpo', 'Tampa'])
+})
+
+test('preço final digitado com quantidade 3 grava o total exato no espelho antigo', () => {
+  const edited: QuoteForm = { ...form, items: [{ ...item1, quantity: 3, unitPriceCents: 10000 / 3 }] }
+  const rec = buildQuoteRecord(edited, ctx, calc(edited))
+  expect(rec.finalPriceCents).toBe(10000)
+  expect(rec.snapshot!.breakdown.finalPriceCents).toBe(10000)
+})

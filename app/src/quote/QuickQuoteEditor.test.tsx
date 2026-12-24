@@ -214,3 +214,53 @@ test('lista de itens usa coluna única com minmax(0,1fr) para não estourar a la
   const list = screen.getAllByRole('heading', { level: 3 })[0].closest('section')!.parentElement!
   expect(list).toHaveClass('grid', 'grid-cols-1')
 })
+
+test('orçamento em branco pede tempo e gramas em vez de mostrar R$ 3,20', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  expect(screen.getByTestId('price-pending')).toHaveTextContent('Preencha tempo e gramas')
+  expect(screen.queryByTestId('no-labor')).toBeNull()
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
+  expect(screen.queryByTestId('price-pending')).toBeNull()
+})
+
+test('preço final digitado com quantidade 3 ou 7 fica exatamente como digitado', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
+  await userEvent.type(screen.getByLabelText(/^Tempo de impressão/), '5h')
+  for (const qty of ['3', '7']) {
+    const quantity = screen.getByLabelText('Quantidade')
+    await userEvent.clear(quantity)
+    await userEvent.type(quantity, qty)
+    const field = screen.getByLabelText('Preço final')
+    await userEvent.clear(field)
+    await userEvent.type(field, '100,00')
+    await userEvent.tab()
+    expect(screen.getByLabelText('Preço final')).toHaveValue('100,00')
+    expect(screen.getByText('Preço R$ 100,00', { normalizer: (s) => s.replace(/\s/g, ' ') })).toBeInTheDocument()
+  }
+})
+
+test('sem mão de obra, "Incluir horas" abre os Ajustes e foca as horas', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
+  await userEvent.click(screen.getByRole('button', { name: 'Incluir horas' }))
+  expect(screen.getByLabelText('Horas de mão de obra')).toHaveFocus()
+  await userEvent.type(screen.getByLabelText('Horas de mão de obra'), '1')
+  expect(screen.queryByTestId('no-labor')).toBeNull()
+})
+
+test('orçamento enviado explica como corrigir', () => {
+  const breakdown = calculateQuote({
+    materials: [{ grams: 10, pricePerKgCents: 10000 }], printHours: 1, laborHours: 0, quantity: 1, packagingCents: 0, shippingCents: 0,
+    printer: TEST_PRINTERS[0], channel: SEED_CHANNELS[0], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0, finalPriceCents: 9900,
+  })
+  const quote: Quote = {
+    id: 'q9', customer: 'Ana', description: 'Vaso', quantity: 1, channelId: SEED_CHANNELS[0].id, printerId: TEST_PRINTERS[0].id,
+    printHours: 1, laborHours: 0, packagingCents: 0, shippingCents: 0, materials: [{ filamentId: SEED_FILAMENTS[0].id, grams: 10 }],
+    overrides: {}, finalPriceCents: 9900, status: 'sent', publicToken: 't', pdfUrl: null, createdAt: '', updatedAt: '', deleted: false,
+    snapshot: { breakdown, printerName: '', channelName: '', materials: [], energyCentsPerKwh: 90, laborCentsPerHour: 0, failureRatePct: 0, marginPct: 0 },
+  }
+  render(<QuickQuoteEditor ctx={ctx} initial={quote} />)
+  expect(screen.getByRole('status')).toHaveTextContent('Errou algo? Use Duplicar para editar e mandar de novo.')
+  expect(screen.queryByTestId('no-labor')).toBeNull()
+})

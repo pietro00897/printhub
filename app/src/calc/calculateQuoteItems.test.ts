@@ -24,7 +24,9 @@ describe('calculateQuoteItems', () => {
     const old = calculateQuote({ ...machine(85, 4), laborHours: 0, quantity: 3, packagingCents: 200, shippingCents: 0, channel: base.channel, laborCentsPerHour: 2500, failureRatePct: 10, marginPct: 60 })
     const [it] = r.items
     expect(it.unitPriceCents).toBe(Math.round(old.suggestedPriceCents / 3))
-    expect(it.subtotalCents).toBe(it.unitPriceCents * 3)
+    // o preço sem edição é exatamente o sugerido (sem perder centavo na divisão por 3)
+    expect(it.subtotalCents).toBe(r.suggestedPriceCents)
+    expect(r.finalPriceCents).toBe(r.suggestedPriceCents)
     expect(Math.abs(r.finalPriceCents - old.finalPriceCents)).toBeLessThanOrEqual(2)
   })
 
@@ -36,7 +38,7 @@ describe('calculateQuoteItems', () => {
     expect(r.items.reduce((s, x) => s + x.subtotalCents, 0)).toBe(r.finalPriceCents)
     const [a, b] = r.items
     expect(a.subtotalCents / b.subtotalCents).toBeCloseTo(a.costCents / b.costCents, 1)
-    expect(a.subtotalCents % 4).toBe(0) // unitário × 4
+    expect(r.finalPriceCents).toBe(r.suggestedPriceCents) // sem preço editado, bate com o sugerido
     expect(r.filamentCents).toBe(Math.round(20 * 10 * 4 + 120 * 10)) // totais do pedido
   })
 
@@ -51,6 +53,21 @@ describe('calculateQuoteItems', () => {
     expect(ed.items[0].subtotalCents).toBe(10000)
     expect(ed.finalPriceCents).toBe(10000 + sug.items[1].subtotalCents)
     expect(ed.profitCents).toBeGreaterThan(sug.profitCents)
+  })
+
+  test('total digitado com fração de centavo por unidade é respeitado', () => {
+    for (const quantity of [3, 7]) {
+      const r = calculateQuoteItems({ ...base, items: [{ id: 'a', quantity, laborHours: 0, machine: machine(85, 4), unitPriceCents: 10000 / quantity }] })
+      expect(r.items[0].subtotalCents).toBe(10000)
+      expect(r.finalPriceCents).toBe(10000)
+    }
+  })
+
+  test('preço sem edição bate com o sugerido em qualquer quantidade', () => {
+    for (const quantity of [1, 2, 3, 6, 7, 11]) {
+      const r = calculateQuoteItems({ ...base, items: [{ id: 'a', quantity, laborHours: 0.3, machine: machine(43.31, 2.7), unitPriceCents: null }] })
+      expect(r.finalPriceCents).toBe(r.suggestedPriceCents)
+    }
   })
 
   test('custo zero divide igualmente', () => {

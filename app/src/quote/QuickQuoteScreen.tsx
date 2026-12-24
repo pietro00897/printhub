@@ -23,6 +23,8 @@ import { openPdf, saveQuote, shareOnWhatsApp } from './quoteService'
 import { duplicateQuote } from './record'
 import { useQuoteContext } from './useQuoteContext'
 
+const EMPTY_QUOTE_MESSAGE = 'Preencha o tempo de impressão e os gramas (ou suba o arquivo fatiado) para salvar e enviar.'
+
 export function QuickQuoteScreen() {
   const { id } = useParams()
   const navigate = useNavigate()
@@ -104,11 +106,12 @@ export function QuickQuoteScreen() {
           />
         )
       }}
-      actions={({ form, breakdown, calc, frozen, clearDraft }) => {
+      actions={({ form, breakdown, calc, frozen, empty, clearDraft }) => {
         if (!breakdown) return null
         const persist = () => {
           if (frozen && existing) return Promise.resolve(existing)
           if (!calc) return Promise.reject(new Error('Orçamento sem cálculo.'))
+          if (empty) return Promise.reject(new Error(EMPTY_QUOTE_MESSAGE))
           // tempo que não deu pra ler viraria 0 h e baixaria o preço sem aviso
           if (hasUnreadableTime(form)) {
             return Promise.reject(new Error('Não entendi o tempo de impressão de um item. Corrija (ex.: 4h30) antes de salvar.'))
@@ -122,6 +125,7 @@ export function QuickQuoteScreen() {
           <QuoteActions
             online={online}
             frozen={frozen}
+            blocked={empty ? EMPTY_QUOTE_MESSAGE : null}
             onSave={async () => after(await persist())}
             onWhatsApp={async () => after(await shareOnWhatsApp(await persist(), ctx.settings, userId, online))}
             onPdf={async () => after(await openPdf(await persist(), ctx.settings, userId))}
