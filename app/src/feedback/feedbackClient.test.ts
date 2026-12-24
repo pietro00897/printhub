@@ -7,7 +7,7 @@ function client(result: { error: unknown } | Error) {
     if (result instanceof Error) throw result
     return { data: null, error: result.error }
   })
-  return { c: { functions: { invoke } } as FunctionsClient, invoke }
+  return { c: { functions: { invoke } } as unknown as FunctionsClient, invoke }
 }
 
 beforeEach(() => {

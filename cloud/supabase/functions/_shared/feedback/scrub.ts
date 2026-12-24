@@ -36,11 +36,11 @@ export const MAX_ERROR_CHARS = 1000
 export function cleanErrors(list: unknown): ErrorEntry[] {
   if (!Array.isArray(list)) return []
   const out: ErrorEntry[] = []
-  for (const e of list.slice(-MAX_ERRORS)) {
+  for (const e of list) {
     if (!e || typeof e !== 'object') continue
     const { at, text } = e as { at?: unknown; text?: unknown }
     if (typeof text !== 'string' || text.trim() === '') continue
     out.push({ at: typeof at === 'string' ? clip(at, 40) : '', text: clip(scrubText(text), MAX_ERROR_CHARS) })
   }
-  return out
+  return out.slice(-MAX_ERRORS)
 }

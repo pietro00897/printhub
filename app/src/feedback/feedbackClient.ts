@@ -1,3 +1,4 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { appPlatform, type AppPlatform } from '../platform/platform'
 import { scrubText, type ErrorEntry } from '../../../shared/feedbackScrub'
 import { recentErrors } from './errorLog'
@@ -22,9 +23,7 @@ export interface FeedbackContext {
 /** `sent`: chegou. `queued`: sem internet, fica guardado aqui e vai quando a conexão voltar. */
 export type SendResult = 'sent' | 'queued'
 
-export interface FunctionsClient {
-  functions: { invoke(name: string, opts: { body: unknown }): Promise<{ data: unknown; error: unknown }> }
-}
+export type FunctionsClient = Pick<SupabaseClient, 'functions'>
 
 interface Pending {
   userId: string
@@ -78,7 +77,7 @@ type Outcome = 'ok' | 'network' | 'rate-limited' | 'error'
 async function invoke(client: FunctionsClient, body: unknown): Promise<Outcome> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return 'network'
   try {
-    const { error } = await client.functions.invoke('feedback', { body })
+    const { error } = await client.functions.invoke('feedback', { body: body as Record<string, unknown> })
     if (!error) return 'ok'
     const e = error as { name?: string; context?: { status?: number } }
     if (e.name === 'FunctionsFetchError') return 'network'
