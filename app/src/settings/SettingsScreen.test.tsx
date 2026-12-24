@@ -35,7 +35,8 @@ test('lista impressoras e canais iniciais e chama sair', async () => {
   expect(await screen.findByDisplayValue('Flashforge AD5X')).toBeInTheDocument()
   expect(await screen.findByDisplayValue('Mercado Livre (Clássico)')).toBeInTheDocument()
   await userEvent.click(screen.getByRole('button', { name: 'Sair' }))
-  expect(onLogout).toHaveBeenCalled()
+  // Sair agora sincroniza e confere o que falta enviar antes de chamar onLogout
+  await waitFor(() => expect(onLogout).toHaveBeenCalled())
 })
 
 test('mostra o título da página', async () => {
