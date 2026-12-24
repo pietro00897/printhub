@@ -75,15 +75,15 @@ function Picker({
                         type="button"
                         aria-label={itemLabel(it)}
                         aria-current={it.current || undefined}
-                        className="flex min-h-14 w-full items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-zinc-900/[0.04] focus-visible:-outline-offset-2 dark:hover:bg-white/[0.05]"
+                        className="flex min-h-14 w-full flex-wrap items-center gap-3 px-4 py-2 text-left transition-colors duration-150 hover:bg-zinc-900/[0.04] focus-visible:-outline-offset-2 dark:hover:bg-white/[0.05]"
                         onClick={() => onPick(it.view)}
                       >
                         <Swatch color={it.filament?.colorHex ?? '#999999'} />
-                        <span className="min-w-0 flex-1">
+                        <span className="min-w-0 flex-[1_1_9rem]">
                           <span className="font-medium">{it.view.spool.code}</span>
                           <span className="ml-2 [overflow-wrap:anywhere]">{it.label}</span>
                         </span>
-                        <span className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                        <span className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
                           {it.current && <Chip tone="gold">atual</Chip>}
                           {it.loadedAt && !it.current && (
                             <Chip>{printerNames.get(it.loadedAt.printerId) ?? 'Impressora'} · {slotLabel(it.loadedAt.tool, ifsOf(it.loadedAt.printerId))}</Chip>
@@ -150,7 +150,7 @@ export function LoadedSpools({ printerId, printerName, ifs, locationId, agents }
                 {view ? (
                   <>
                     <Swatch color={color} />
-                    <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                    <span className="min-w-0 flex-[1_1_9rem] [overflow-wrap:anywhere]">
                       <Link to={`/rolo/${view.spool.id}`} className="font-medium underline-offset-2 hover:underline">{view.spool.code}</Link>
                       <span className="ml-2">{f ? filamentLabel(f) : 'Filamento removido'}</span>
                     </span>
@@ -159,11 +159,11 @@ export function LoadedSpools({ printerId, printerName, ifs, locationId, agents }
                     <span className="num whitespace-nowrap font-medium">{formatG(view.remainingG)}</span>
                   </>
                 ) : load ? (
-                  <span className="min-w-0 flex-1"><Chip tone="warn">Rolo não está mais no estoque</Chip></span>
+                  <span className="min-w-0 flex-[1_1_9rem]"><Chip tone="warn">Rolo não está mais no estoque</Chip></span>
                 ) : (
                   <>
                     <span aria-hidden className="inline-block size-5 shrink-0 rounded-full border border-dashed border-zinc-400 dark:border-zinc-500" />
-                    <span className="min-w-0 flex-1 text-zinc-500">Nenhum rolo marcado</span>
+                    <span className="min-w-0 flex-[1_1_9rem] text-zinc-500">Nenhum rolo marcado</span>
                   </>
                 )}
                 <button

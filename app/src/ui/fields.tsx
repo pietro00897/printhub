@@ -1,8 +1,9 @@
 import { useId, useState, type ReactNode } from 'react'
 import { parseBRL } from '../domain/money'
+import { parseBrNumber } from '../stock/importList'
 
 export const inputCls =
-  'min-h-[42px] w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-zinc-500/70 hover:border-zinc-400 focus:border-bed-top focus:ring-[3px] focus:ring-orange-300/30 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:focus:border-orange-300'
+  'min-h-[42px] w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-zinc-500/70 hover:border-zinc-400 focus:border-bed-top focus:ring-[3px] focus:ring-orange-300/30 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:focus:border-orange-300'
 export const buttonCls =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-orange-300 px-4 py-2 font-semibold text-zinc-950 transition-[background-color,transform] duration-150 hover:bg-accent-hover active:translate-y-px disabled:opacity-40'
 export const secondaryButtonCls =
@@ -33,7 +34,9 @@ export function TextInput(props: { id?: string; label: string; value: string; on
   )
 }
 
-const toNumber = (text: string) => Number(text.replace(',', '.'))
+// "1.250" no Brasil é mil duzentos e cinquenta; parseBrNumber entende milhar e vírgula decimal.
+// Negativos e outros formatos caem no Number simples.
+const toNumber = (text: string) => parseBrNumber(text) ?? Number(text.replace(',', '.'))
 
 export function NumberInput(props: { label: string; value: number; onChange: (n: number) => void; highlight?: boolean; id?: string; help?: string; error?: string; ariaLabel?: string }) {
   const [text, setText] = useState(String(props.value))

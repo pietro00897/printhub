@@ -17,7 +17,7 @@ test('loading: esqueleto escondido e status para leitor de tela', () => {
 
 test('empty com Atualizar', () => {
   const reload = r('empty')
-  expect(screen.getByText(/Nenhum fatiado ainda\. Eles aparecem aqui sozinhos quando o agente novo está rodando no notebook: é só fatiar no Flash Studio ou no OrcaSlicer\./)).toBeInTheDocument()
+  expect(screen.getByText(/Nenhum fatiado ainda\. Eles aparecem aqui sozinhos quando o agente do PrintHub está rodando no seu computador/)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Atualizar' }))
   expect(reload).toHaveBeenCalled()
 })
@@ -54,5 +54,5 @@ test('ready nao renderiza nada', () => {
 
 test('vazio curto para o seletor', () => {
   render(<SlicedStates status="empty" error={null} reload={vi.fn()} short />)
-  expect(screen.getByText('Nenhum fatiado ainda. Eles aparecem aqui quando o agente novo está rodando no notebook.')).toBeInTheDocument()
+  expect(screen.getByText('Nenhum fatiado ainda. Eles aparecem aqui quando o agente do PrintHub está rodando no seu computador.')).toBeInTheDocument()
 })

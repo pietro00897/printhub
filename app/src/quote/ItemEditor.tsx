@@ -56,6 +56,8 @@ export function ItemEditor({
     <div className="max-md:col-span-2">
       <Field label="Impressora" highlight={missing.includes('printerId')}>
         <select className={inputCls} value={item.printerId} onChange={(e) => onChange({ printerId: e.target.value })}>
+          {/* impressora apagada: mostra o aviso em vez de fingir que a primeira está escolhida */}
+          {!ctx.printers.some((p) => p.id === item.printerId) && <option value={item.printerId} disabled>Impressora removida: escolha outra</option>}
           {ctx.printers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
       </Field>

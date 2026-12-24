@@ -36,7 +36,8 @@ export const noticeCls = 'rounded-lg bg-amber-100 p-3 text-sm text-amber-900 dar
 export function EmptyState({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-dashed border-zinc-400 px-4 py-4 text-zinc-500 dark:border-zinc-600">
-      <p className="min-w-0 flex-1">{children}</p>
+      {/* base de 16rem: em tela estreita o texto ocupa a linha toda e os botões descem */}
+      <p className="min-w-0 flex-[1_1_16rem]">{children}</p>
       {action}
     </div>
   )
