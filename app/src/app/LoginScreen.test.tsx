@@ -29,3 +29,37 @@ test('explica falha de rede', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Entrar' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Sem conexão com o servidor')
 })
+
+test('cria conta e avisa para confirmar o e-mail', async () => {
+  const signUp = vi.fn().mockResolvedValue('confirm-email')
+  render(<LoginScreen signIn={vi.fn()} signUp={signUp} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  await userEvent.type(screen.getByLabelText('E-mail'), 'nova@exemplo.com')
+  await userEvent.type(screen.getByLabelText('Senha (mínimo 8 caracteres)'), 'segredo123')
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  expect(signUp).toHaveBeenCalledWith('nova@exemplo.com', 'segredo123')
+  expect(await screen.findByRole('status')).toHaveTextContent('Confira seu e-mail')
+})
+
+test('cadastro recusa senha curta sem chamar o servidor', async () => {
+  const signUp = vi.fn()
+  render(<LoginScreen signIn={vi.fn()} signUp={signUp} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  await userEvent.type(screen.getByLabelText('E-mail'), 'nova@exemplo.com')
+  await userEvent.type(screen.getByLabelText('Senha (mínimo 8 caracteres)'), 'curta')
+  await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }))
+  expect(await screen.findByRole('alert')).toHaveTextContent('pelo menos 8 caracteres')
+  expect(signUp).not.toHaveBeenCalled()
+})
+
+test('botão do Google chama o login do Google', async () => {
+  const google = vi.fn().mockResolvedValue(undefined)
+  render(<LoginScreen signIn={vi.fn()} signInWithGoogle={google} />)
+  await userEvent.click(screen.getByRole('button', { name: 'Continuar com Google' }))
+  expect(google).toHaveBeenCalled()
+})
+
+test('mostra o erro que voltou do navegador', () => {
+  render(<LoginScreen signIn={vi.fn()} initialError="O login com Google ainda não está ligado neste servidor." />)
+  expect(screen.getByRole('alert')).toHaveTextContent('Google ainda não está ligado')
+})
