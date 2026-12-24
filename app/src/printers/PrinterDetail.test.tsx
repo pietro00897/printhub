@@ -86,3 +86,21 @@ test('FT8: seção de rolos carregados vem antes da câmera', async () => {
   expect(section.compareDocumentPosition(camera) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   expect(await screen.findByRole('button', { name: 'Marcar rolo no bico' })).toBeInTheDocument()
 })
+
+test('sem agente: explica que orçar funciona e leva a editar em Config', async () => {
+  m.agents = []
+  m.statuses = new Map()
+  renderAt('p1')
+  expect(await screen.findByText('Sem agente configurado')).toBeInTheDocument()
+  expect(screen.getByText('Serve normalmente para orçar. Para ver o estado ao vivo, instale o agente (Config › Agentes).')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Editar custos e nome' })).toHaveAttribute('href', '/config?editar=p1')
+})
+
+test('Bambu Lab sem agente: não manda instalar o agente', async () => {
+  await repo.printers.save({ ...prof, name: 'Bambu Lab P1S' })
+  m.agents = []
+  m.statuses = new Map()
+  renderAt('p1')
+  expect(await screen.findByText('O acompanhamento ao vivo ainda não existe para Bambu Lab. Ela serve normalmente para orçar.')).toBeInTheDocument()
+  expect(screen.queryByText('Sem agente configurado')).toBeNull()
+})
