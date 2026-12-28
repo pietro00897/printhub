@@ -22,19 +22,35 @@ export function authRedirectUrl(): string {
   return `${window.location.origin}${window.location.pathname}`
 }
 
-export async function signInWithGoogle(client: AuthClient): Promise<void> {
+export type OAuthProvider = 'google' | 'apple'
+
+const PROVIDER_NAME: Record<OAuthProvider, string> = { google: 'Google', apple: 'Apple' }
+
+/** Login pelo navegador do sistema (Google não deixa entrar por dentro de um WebView; Apple segue o mesmo caminho). */
+export async function signInWithProvider(client: AuthClient, provider: OAuthProvider): Promise<void> {
   if (!isNativeApp()) {
-    const { error } = await client.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: authRedirectUrl() } })
+    const { error } = await client.auth.signInWithOAuth({ provider, options: { redirectTo: authRedirectUrl() } })
     if (error) throw error
     return
   }
   const { data, error } = await client.auth.signInWithOAuth({
-    provider: 'google',
+    provider,
     options: { redirectTo: NATIVE_REDIRECT, skipBrowserRedirect: true },
   })
   if (error) throw error
-  if (!data?.url) throw new Error('Não foi possível abrir o login do Google.')
+  if (!data?.url) throw new Error(`Não foi possível abrir o login com ${PROVIDER_NAME[provider]}.`)
   await openExternal(data.url)
+}
+
+export const signInWithGoogle = (client: AuthClient) => signInWithProvider(client, 'google')
+export const signInWithApple = (client: AuthClient) => signInWithProvider(client, 'apple')
+
+/**
+ * "Entrar com a Apple" aparece no iPhone (a App Store exige quando há login do Google) e na versão web.
+ * No Android e no Windows fica só o Google, que é o que quem usa esses aparelhos tem.
+ */
+export function showAppleSignIn(): boolean {
+  return Capacitor.getPlatform() === 'ios' || !isNativeApp()
 }
 
 const handledCodes = new Set<string>()
