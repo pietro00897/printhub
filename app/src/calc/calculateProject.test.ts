@@ -78,6 +78,21 @@ describe('calculateProject', () => {
     expect(b.parts).toEqual([])
     expect(b.totalCostCents).toBe(2200 + 300 + 500)
   })
+
+  test('frete repassado sem margem: R$ 5 de frete somam R$ 5 ao sugerido (canal sem comissão)', () => {
+    const ch = { commissionPct: 0, fixedFeeCents: 0 }
+    const sem = calculateProject({ ...base, channel: ch })
+    const com = calculateProject({ ...base, channel: ch, shippingCents: 500 })
+    expect(com.suggestedPriceCents - sem.suggestedPriceCents).toBe(500)
+    expect(com.profitCents).toBe(sem.profitCents)
+  })
+
+  test('taxa fixa por unidade conta as peças pedidas', () => {
+    const order = calculateProject({ ...base, channel: { commissionPct: 0, fixedFeeCents: 100 } })
+    const unit = calculateProject({ ...base, channel: { commissionPct: 0, fixedFeeCents: 100, feePer: 'unit' }, parts: base.parts.map((p) => ({ ...p, quantity: 2 })) })
+    expect(unit.commissionCents).toBe(100 * 2 * base.parts.length)
+    expect(order.commissionCents).toBe(100)
+  })
 })
 
 describe('FT10: desperdício da peça', () => {

@@ -41,6 +41,8 @@ export function buildWhatsAppText(i: ShareInfo): string {
   return lines.join('\n')
 }
 
-export function whatsappUrl(text: string): string {
-  return `https://wa.me/?text=${encodeURIComponent(text)}`
+/** Com `phone` (só dígitos com o código do país, ver whatsappNumber) abre direto a conversa com o cliente. */
+export function whatsappUrl(text: string, phone?: string | null): string {
+  const to = phone && /^\d{8,15}$/.test(phone) ? phone : ''
+  return `https://wa.me/${to}?text=${encodeURIComponent(text)}`
 }

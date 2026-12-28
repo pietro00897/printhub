@@ -19,7 +19,7 @@ import { QuickQuoteEditor } from './QuickQuoteEditor'
 import { flashSavedOnNextMount } from './motion'
 import { clearPendingFiles, peekPendingFiles } from './pendingFiles'
 import { QuoteActions } from './QuoteActions'
-import { openPdf, saveQuote, shareOnWhatsApp } from './quoteService'
+import { downloadPdf, linkNewClient, markQuoteSent, openPdf, saveQuote, setQuoteStatus, shareOnWhatsApp } from './quoteService'
 import { duplicateQuote } from './record'
 import { useQuoteContext } from './useQuoteContext'
 
@@ -129,6 +129,11 @@ export function QuickQuoteScreen() {
             onSave={async () => after(await persist())}
             onWhatsApp={async () => after(await shareOnWhatsApp(await persist(), ctx.settings, userId, online))}
             onPdf={async () => after(await openPdf(await persist(), ctx.settings, userId))}
+            quote={existing}
+            onDownloadPdf={async () => after(await downloadPdf(await persist(), ctx.settings))}
+            onMarkSent={async () => { if (existing) after(await markQuoteSent(existing.id)) }}
+            onStatus={async (status) => { if (existing) after(await setQuoteStatus(existing.id, status)) }}
+            onCreateClient={async (phone) => { if (existing) after(await linkNewClient(existing.id, phone)) }}
             project={projectAction(existing, persist)}
             onDuplicate={async () => {
               if (existing) after(await repo.quotes.save(duplicateQuote(existing)))

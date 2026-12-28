@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './app/AppShell'
+import { AgentModeProvider } from './app/agentMode'
+import { useHasAgent } from './app/agentModeContext'
+import { OnboardingProvider } from './app/onboarding/OnboardingProvider'
 import { LoginScreen } from './app/LoginScreen'
 import { loginErrorMessage } from './app/loginError'
 import { authRedirectUrl, listenForAuthRedirect, showAppleSignIn, signInWithApple, signInWithGoogle } from './app/oauth'
@@ -60,9 +63,21 @@ function ShellWithSync({ userId }: { userId: string }) {
     return () => window.removeEventListener('online', flush)
   }, [userId])
   return (
+    <AgentModeProvider userId={userId}>
+      <OnboardingProvider>
+        <ShellForMode userId={userId} status={status} />
+      </OnboardingProvider>
+    </AgentModeProvider>
+  )
+}
+
+function ShellForMode({ userId, status }: { userId: string; status: ReturnType<typeof useSync>['status'] }) {
+  const hasAgent = useHasAgent()
+  return (
     <AppShell
       syncLabel={SYNC_LABELS[status]}
       syncStatus={status}
+      simple={!hasAgent}
       sendFeedback={(input: FeedbackInput) => sendFeedback(supabase, userId, input)}
     />
   )
