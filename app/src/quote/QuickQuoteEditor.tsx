@@ -587,7 +587,7 @@ export function QuickQuoteEditor({
                   onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(picked, null) }} />
               </label>
             )}
-            {multi && (
+            {multi && hasAgent && (
               <button type="button" className={secondaryButtonCls} onClick={() => setPicker({ itemId: null, originId: null })}>
                 <SlicedIcon size={16} stroke={2} />
                 Escolher dos recentes
