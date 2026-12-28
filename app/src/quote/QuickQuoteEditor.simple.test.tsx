@@ -19,3 +19,12 @@ test('com agente: "Escolher dos fatiados recentes" continua', async () => {
   render(<QuickQuoteEditor ctx={ctx} />)
   expect(await screen.findByRole('button', { name: 'Escolher dos fatiados recentes' })).toBeInTheDocument()
 })
+
+test('modo simples com 2 itens: sem "Escolher dos recentes"', async () => {
+  localStorage.clear()
+  const { default: userEvent } = await import('@testing-library/user-event')
+  render(<AgentModeProvider userId="u1" load={async () => []}><QuickQuoteEditor ctx={ctx} /></AgentModeProvider>)
+  await userEvent.click(await screen.findByRole('button', { name: /Adicionar item/ }))
+  expect(await screen.findByRole('button', { name: 'Importar arquivos' }).catch(() => screen.getByLabelText('Importar arquivos'))).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Escolher dos recentes' })).not.toBeInTheDocument()
+})
