@@ -1,4 +1,5 @@
 import type { Filament } from '../domain/types'
+import { colorNameRelation } from './colorNames'
 
 /** Distância RGB máxima para duas cores serem consideradas a mesma. */
 export const COLOR_SAME = 24
@@ -42,7 +43,8 @@ export interface FilamentQuery {
 export type FilamentMatch =
   | { kind: 'igual'; filament: Filament; candidates: Filament[] }
   | { kind: 'parecidos'; candidates: Filament[] }
-  | { kind: 'novo'; candidates: [] }
+  /** Nenhum é o mesmo; `candidates` traz os da mesma marca/tipo com outra cor, só para a pessoa escolher à mão. */
+  | { kind: 'novo'; candidates: Filament[] }
 
 const isActive = (f: Filament) => !f.archived && !f.deleted
 
@@ -54,25 +56,37 @@ export function findFilamentMatch(query: FilamentQuery, filaments: Filament[], _
 
   const info = (f: Filament) => {
     const dist = hex && f.colorHex ? colorDistance(f.colorHex, hex) : Number.POSITIVE_INFINITY
-    const sameName = !!name && !!f.colorName && normalizeText(f.colorName) === name
-    // cor "casa": nome igual (ambos têm nome) ou distância <= COLOR_SAME (ambos têm hex)
-    const same = sameName || dist <= COLOR_SAME
-    // cor "perto": nome igual ou distância <= COLOR_NEAR
-    const near = sameName || dist <= COLOR_NEAR
+    // com nome de cor dos dois lados, o nome decide (a amostra é só aproximada: "Transparente" e "Branco" têm amostras quase iguais)
+    const rel = name && f.colorName?.trim() ? colorNameRelation(name, f.colorName) : null
+    const sameName = rel === 'same'
+    /** Nomes de cor diferentes ("Branco" x "Preto"): nunca é o mesmo filamento. */
+    const otherName = rel === 'other'
+    // cor "casa": nome igual, ou distância <= COLOR_SAME quando falta nome de algum lado
+    const same = sameName || (rel === null && dist <= COLOR_SAME)
+    // cor "perto": nome igual ou parecido ("Branco" x "Branco neve"), ou distância <= COLOR_NEAR quando falta nome
+    const near = sameName || rel === 'related' || (rel === null && dist <= COLOR_NEAR)
     const sameBrand = !!brand && normalizeBrand(f.brand) === brand
-    return { f, dist, same, near, sameBrand }
+    return { f, dist, same, near, sameBrand, sameName, otherName }
   }
   type Info = ReturnType<typeof info>
 
   const sameType = type ? filaments.filter(isActive).filter((f) => normalizeType(f.type) === type).map(info) : []
-  const cands = sameType.filter((i) => i.sameBrand || i.near)
-  if (!cands.length) return { kind: 'novo', candidates: [] }
+  const all = sameType.filter((i) => i.sameBrand || i.near)
+  if (!all.length) return { kind: 'novo', candidates: [] }
+
+  // ordem: mesmo filamento (marca + cor), nome de cor igual, mesma marca, menor distância; cor com outro nome por último
+  const rank = (a: Info, b: Info) =>
+    Number(a.otherName) - Number(b.otherName) ||
+    Number(b.sameBrand && b.same) - Number(a.sameBrand && a.same) ||
+    Number(b.sameName) - Number(a.sameName) ||
+    Number(b.sameBrand) - Number(a.sameBrand) ||
+    a.dist - b.dist
+  const sorted = [...all].sort(rank).slice(0, MAX_CANDIDATES).map((i) => i.f)
+  const cands = all.filter((i) => !i.otherName)
+  // só sobrou cor com outro nome: é filamento novo (os da lista ficam só para escolha manual)
+  if (!cands.length) return { kind: 'novo', candidates: sorted }
 
   const exact = cands.filter((i) => i.sameBrand && i.same)
-  const rank = (a: Info, b: Info) =>
-    Number(b.sameBrand && b.same) - Number(a.sameBrand && a.same) || Number(b.sameBrand) - Number(a.sameBrand) || a.dist - b.dist
-  const sorted = [...cands].sort(rank).slice(0, MAX_CANDIDATES).map((i) => i.f)
-
   if (exact.length === 1) return { kind: 'igual', filament: exact[0].f, candidates: sorted }
   return { kind: 'parecidos', candidates: sorted }
 }

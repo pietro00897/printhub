@@ -200,3 +200,8 @@ test('antes dos 2 min o job segue pendente e não é cancelado', async () => {
   expect(h.cancelJob).not.toHaveBeenCalled()
   expect(screen.getByText('Buscando no agente PC Casa A…')).toBeInTheDocument()
 })
+
+test('o painel diz o que compara', () => {
+  render(<MarketPanel defaultKeywords="vaso" priceCents={5000} online search={vi.fn()} />)
+  expect(screen.getByRole('region', { name: 'Comparar com preços de mercado' })).toHaveTextContent('Mercado Livre')
+})

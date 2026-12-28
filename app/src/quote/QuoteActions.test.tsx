@@ -84,3 +84,12 @@ test('erro de rede e do Storage aparecem em português', () => {
   expect(friendlyError(storage)).toBe('Não foi possível enviar o PDF agora. Tente de novo em instantes.')
   expect(friendlyError(new Error('Orçamento sem cálculo.'))).toBe('Orçamento sem cálculo.')
 })
+
+test('bloqueado (orçamento sem tempo e gramas): salvar, WhatsApp e PDF desligados, com o motivo', () => {
+  render(<QuoteActions online frozen={false} {...handlers()} blocked="Preencha o tempo e os gramas para salvar e enviar." />)
+  for (const name of ['Salvar', 'Enviar WhatsApp', 'PDF']) {
+    const btn = screen.getByRole('button', { name })
+    expect(btn).toBeDisabled()
+    expect(btn).toHaveAccessibleDescription('Preencha o tempo e os gramas para salvar e enviar.')
+  }
+})

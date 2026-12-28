@@ -329,3 +329,123 @@ test('validade do orçamento não aceita 0 dias e taxa de falha negativa não sa
   })
   expect(validade).toHaveValue('1')
 })
+
+test('remover impressora pede confirmação: cancelar mantém, confirmar remove', async () => {
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  await userEvent.click(within(form).getByRole('button', { name: 'Remover' }))
+  const dialog = within(form).getByRole('alertdialog', { name: 'Remover Flashforge AD5X' })
+  expect(dialog).toHaveTextContent('Remover a impressora Flashforge AD5X? Orçamentos já enviados não mudam.')
+  expect(within(dialog).getByRole('button', { name: 'Cancelar' })).toHaveFocus()
+  expect((await repo.printers.get('seed-printer-ad5x'))).toBeDefined()
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }))
+  expect(within(form).queryByRole('alertdialog')).toBeNull()
+  expect((await repo.printers.list()).some((p) => p.id === 'seed-printer-ad5x')).toBe(true)
+  await userEvent.click(within(form).getByRole('button', { name: 'Remover' }))
+  await userEvent.click(within(form).getByRole('button', { name: 'Confirmar remoção' }))
+  await waitFor(async () => expect((await repo.printers.list()).some((p) => p.id === 'seed-printer-ad5x')).toBe(false))
+})
+
+test('remover canal pede confirmação antes de apagar', async () => {
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Canal Shopee' })
+  await userEvent.click(within(form).getByRole('button', { name: 'Remover' }))
+  expect(within(form).getByRole('alertdialog', { name: 'Remover Shopee' })).toHaveTextContent('Remover o canal Shopee?')
+  expect((await repo.channels.list()).some((c) => c.name === 'Shopee')).toBe(true)
+  await userEvent.click(within(form).getByRole('button', { name: 'Confirmar remoção' }))
+  await waitFor(async () => expect((await repo.channels.list()).some((c) => c.name === 'Shopee')).toBe(false))
+})
+
+test('impressora sem nome não salva; com nome mostra "Impressora salva."', async () => {
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  const nome = within(form).getByLabelText('Nome')
+  await userEvent.clear(nome)
+  await userEvent.type(nome, '   ')
+  expect(nome).toHaveAttribute('aria-invalid', 'true')
+  expect(nome).toHaveAccessibleDescription('Dê um nome para a impressora.')
+  await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
+  expect(nome).toHaveFocus()
+  expect(within(form).queryByText('Impressora salva.')).toBeNull()
+  expect((await repo.printers.get('seed-printer-ad5x'))?.name).toBe('Flashforge AD5X')
+  await userEvent.clear(nome)
+  await userEvent.type(nome, ' AD5X da oficina ')
+  await userEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
+  expect(await within(form).findByText('Impressora salva.')).toHaveAttribute('role', 'status')
+  expect((await repo.printers.get('seed-printer-ad5x'))?.name).toBe('AD5X da oficina')
+  // editar de novo tira o aviso
+  await userEvent.type(within(form).getByLabelText('Potência média (W)'), '0')
+  expect(within(form).queryByText('Impressora salva.')).toBeNull()
+})
+
+test('campos da impressora explicam o que pedir', async () => {
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  expect(within(form).getByLabelText('Potência média (W)')).toHaveAccessibleDescription('Média real durante a impressão, não a da fonte. A1 Mini: uns 80 W; Ender: 100 a 150 W.')
+  expect(within(form).getByLabelText('Vida útil (h)')).toHaveAccessibleDescription('Em quantas horas de uso ela se paga. 5000 h é um bom começo.')
+  expect(within(form).getByLabelText('Manutenção por hora')).toHaveAccessibleDescription('Bico, correia, PTFE. Impressora simples: R$ 0,10 a R$ 0,30 por hora.')
+})
+
+test('sem agente: "Agente e IA" vem fechado e impressora nova não liga a IA nem cobra R$ 0,50/h', async () => {
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  const details = within(form).getByText('Agente e IA (opcional)').closest('details')!
+  expect(details).not.toHaveAttribute('open')
+  expect(details).toContainElement(within(form).getByLabelText('IA de falhas'))
+  expect(details).toContainElement(within(form).getByLabelText('Perfil de máquina'))
+  expect(details).toContainElement(within(form).getByLabelText('Fatiador'))
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar impressora' }))
+  await waitFor(async () => expect((await repo.printers.list()).some((p) => p.name === 'Nova impressora')).toBe(true))
+  const nova = (await repo.printers.list()).find((p) => p.name === 'Nova impressora')!
+  expect(nova.maintenanceCentsPerHour).toBe(20)
+  expect(nova.ai?.enabled).toBe(false)
+  const novaForm = await screen.findByRole('form', { name: 'Impressora Nova impressora' })
+  expect(within(novaForm).getByLabelText('IA de falhas')).not.toBeChecked()
+})
+
+test('com agente: "Agente e IA" vem aberto e impressora nova liga a IA', async () => {
+  agentsMock.agents = [orcaAgent]
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  expect(within(form).getByText('Agente e IA (opcional)').closest('details')).toHaveAttribute('open')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar impressora' }))
+  await waitFor(async () => expect((await repo.printers.list()).find((p) => p.name === 'Nova impressora')?.ai?.enabled).toBe(true))
+})
+
+test('"Copiar id" copia o id da impressora para o agente', async () => {
+  const writeText = vi.fn(async () => {})
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  render(<SettingsScreen />)
+  const form = await screen.findByRole('form', { name: 'Impressora Flashforge AD5X' })
+  expect(within(form).getByText('seed-printer-ad5x')).toBeInTheDocument()
+  await userEvent.click(within(form).getByRole('button', { name: 'Copiar id' }))
+  expect(writeText).toHaveBeenCalledWith('seed-printer-ad5x')
+  expect(await within(form).findByText('Id copiado.')).toBeInTheDocument()
+})
+
+test('com ?secao=impressoras, rola até a seção Impressoras', async () => {
+  const scroll = vi.fn()
+  const orig = Element.prototype.scrollIntoView
+  Element.prototype.scrollIntoView = scroll
+  window.location.hash = '#/config?secao=impressoras'
+  try {
+    render(<SettingsScreen />)
+    await screen.findByRole('heading', { name: 'Impressoras' })
+    await waitFor(() => expect(scroll).toHaveBeenCalled())
+    expect(scroll.mock.instances[0]).toHaveAttribute('id', 'impressoras')
+  } finally {
+    window.location.hash = ''
+    Element.prototype.scrollIntoView = orig
+  }
+})
+
+test('com ?editar=id, rola até a impressora e foca o nome', async () => {
+  window.location.hash = '#/config?editar=seed-printer-n4pro'
+  try {
+    render(<SettingsScreen />)
+    const neptune = await screen.findByRole('form', { name: 'Impressora Elegoo Neptune 4 Pro' })
+    await waitFor(() => expect(within(neptune).getByLabelText('Nome')).toHaveFocus())
+  } finally {
+    window.location.hash = ''
+  }
+})

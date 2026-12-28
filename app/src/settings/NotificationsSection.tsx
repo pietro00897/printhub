@@ -7,7 +7,7 @@ import { friendlyError } from '../cloud/friendlyError'
 import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import { openExternal } from '../platform/openExternal'
-import { DEFAULT_NTFY_SERVER, generateTopic } from './ntfyTopic'
+import { DEFAULT_NTFY_SERVER, generateTopic, ntfyServerError } from './ntfyTopic'
 import { TextInput, buttonCls, secondaryButtonCls } from '../ui/fields'
 import { SectionTitle } from '../ui/layout'
 
@@ -74,12 +74,16 @@ export function NotificationsSection() {
               label="Servidor ntfy"
               value={serverDraft ?? server}
               onChange={setServerDraft}
+              type="url"
+              autoCapitalize="none"
+              error={serverDraft === null ? undefined : ntfyServerError(serverDraft)}
             />
             {serverDraft !== null && serverDraft !== server && (
               <div>
                 <button
                   type="button"
                   className={secondaryButtonCls}
+                  disabled={!!ntfyServerError(serverDraft)}
                   onClick={() => { void patch({ ntfyServer: serverDraft.trim() || DEFAULT_NTFY_SERVER }).then(() => setServerDraft(null)) }}
                 >
                   Salvar servidor

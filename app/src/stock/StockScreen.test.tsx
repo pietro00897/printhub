@@ -161,3 +161,56 @@ test('rolos de um local vêm ordenados pelo código', async () => {
   const codes = within(casaA).getAllByText(/^R-\d+$/).map((el) => el.textContent)
   expect(codes).toEqual(['R-002', 'R-003', 'R-010'])
 })
+
+test('busca acha com as palavras em qualquer ordem, sem acento nem caixa', async () => {
+  const f = await repo.filaments.save({ ...filaments[0], id: 'f-3d', brand: '3D Fila', type: 'PETG', colorName: 'Azul Céu' })
+  const [a] = await createSpools({ filamentId: f.id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  await screen.findByText(a.code)
+  const busca = screen.getByLabelText('Busca')
+  for (const q of ['3d fila petg', 'PETG 3D', 'ceu azul fila', 'petg']) {
+    await userEvent.clear(busca)
+    await userEvent.type(busca, q)
+    const casaA = screen.getByRole('region', { name: 'Casa A' })
+    expect(within(casaA).getByText(a.code)).toBeInTheDocument()
+    expect(within(casaA).getAllByText(/^R-\d+$/)).toHaveLength(1)
+  }
+  await userEvent.clear(busca)
+  await userEvent.type(busca, '3d fila pla')
+  expect(screen.getByText(/Nenhum rolo encontrado/)).toBeInTheDocument()
+})
+
+test('"Acabando (N)" filtra só os rolos com estoque baixo e volta ao tocar de novo', async () => {
+  const [low] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  const [full] = await createSpools({ filamentId: filaments[0].id, locationId: locations[1].id, initialNetG: 1000, tareG: 200 })
+  await consumeSpool(low.id, 900)
+  await renderScreen()
+  const btn = await screen.findByRole('button', { name: 'Acabando (1)' })
+  expect(btn).toHaveAttribute('aria-pressed', 'false')
+  await userEvent.click(btn)
+  expect(btn).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText(low.code)).toBeInTheDocument()
+  expect(screen.queryByText(full.code)).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Casa B' })).toBeNull()
+  await userEvent.click(btn)
+  expect(screen.getByText(full.code)).toBeInTheDocument()
+})
+
+test('sem rolo acabando, o filtro "Acabando" não aparece', async () => {
+  const [a] = await createSpools({ filamentId: filaments[0].id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  await screen.findByText(a.code)
+  expect(screen.queryByRole('button', { name: /^Acabando/ })).toBeNull()
+})
+
+test('Total por filamento vem em ordem alfabética', async () => {
+  const z = await repo.filaments.save({ ...filaments[0], id: 'f-z', type: 'TPU', colorName: 'Azul', brand: 'Zeta' })
+  const a = await repo.filaments.save({ ...filaments[0], id: 'f-a', type: 'ABS', colorName: 'Preto', brand: 'Alfa' })
+  for (const f of [z, a]) await createSpools({ filamentId: f.id, locationId: locations[0].id, initialNetG: 1000, tareG: 200 })
+  await renderScreen()
+  const details = (await screen.findByText('Total por filamento')).closest('details') as HTMLElement
+  const names = within(details).getAllByRole('listitem').map((li) => li.textContent ?? '')
+  expect(names[0]).toMatch(/^ABS Preto \(Alfa\)/)
+  expect(names[names.length - 1]).toMatch(/^TPU Azul \(Zeta\)/)
+})

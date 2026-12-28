@@ -3,7 +3,7 @@ import { newId, nowIso } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import type { CalcBreakdown, Quote, QuoteItem, QuoteItemsBreakdown, QuoteSnapshot, SnapshotItem } from '../domain/types'
 import { filamentLabel, type ItemForm, type QuoteContext, type QuoteForm } from './form'
-import { normalizeQuote, showImagesOf } from './items'
+import { normalizeQuote, quoteTitle, showImagesOf } from './items'
 
 function snapshotItem(it: ItemForm, ctx: QuoteContext, breakdown: QuoteItemsBreakdown): SnapshotItem {
   const b = breakdown.items.find((x) => x.itemId === it.id)
@@ -85,7 +85,7 @@ function legacyMirror(items: QuoteItem[], orderFinalCents: number | null): Pick<
     printHours: first.printHours,
     laborHours: first.laborHours,
     materials: first.materials,
-    finalPriceCents: items.length >= 2 ? orderFinalCents : first.unitPriceCents != null ? first.unitPriceCents * first.quantity : null,
+    finalPriceCents: items.length >= 2 ? orderFinalCents : first.unitPriceCents != null ? Math.round(first.unitPriceCents * first.quantity) : null,
   }
 }
 
@@ -124,6 +124,8 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
   }
 }
 
+const COPY_SUFFIX = ' (cópia)'
+
 const hasItems = (b: CalcBreakdown): b is QuoteItemsBreakdown => 'items' in b
 
 export function duplicateQuote(q: Quote, now = nowIso()): Quote {
@@ -137,9 +139,15 @@ export function duplicateQuote(q: Quote, now = nowIso()): Quote {
     breakdown: hasItems(s.breakdown) ? { ...s.breakdown, items: s.breakdown.items.map((x) => ({ ...x, itemId: remap(x.itemId) })) } : s.breakdown,
   }
   // Os campos antigos são refeitos a partir dos itens da cópia (espelho para apps antigos).
-  const items = n.items.map((it) => ({ ...it, id: remap(it.id) }))
+  let items = n.items.map((it) => ({ ...it, id: remap(it.id) }))
+  // A cópia se distingue na lista: " (cópia)" na descrição; sem descrição, no nome do item único.
+  let description = n.description
+  if (description.trim()) description = `${description.trim()}${COPY_SUFFIX}`
+  else if (items.length === 1 && items[0].name.trim()) items = [{ ...items[0], name: `${items[0].name.trim()}${COPY_SUFFIX}` }]
+  else if (quoteTitle({ description, items })) description = `${quoteTitle({ description, items })}${COPY_SUFFIX}`
   return {
     ...n,
+    description,
     items,
     ...legacyMirror(items, s?.breakdown.finalPriceCents ?? null),
     snapshot,

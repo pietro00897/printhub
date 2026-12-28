@@ -1,6 +1,7 @@
 import { formatHours, parseHoursInput } from '../domain/duration'
 import { emptyItem, type ItemForm, type QuoteContext, type QuoteForm } from './form'
 import type { ImportRow } from './importFiles'
+import { defaultPrinterId } from './lastDefaults'
 
 export type ImportMode = 'separate' | 'single'
 
@@ -45,7 +46,7 @@ const isBlankItem = (it: ItemForm, ctx: QuoteContext, originPrinterId?: string) 
   !parseHoursInput(it.hoursText) &&
   it.materials.every((m) => m.grams <= 0) &&
   !it.image &&
-  (it.printerId === (ctx.printers[0]?.id ?? '') || it.printerId === originPrinterId) &&
+  (it.printerId === (ctx.printers[0]?.id ?? '') || it.printerId === defaultPrinterId(ctx.printers) || it.printerId === originPrinterId) &&
   !it.laborHours &&
   it.unitPriceCents === null &&
   it.quantity === 1

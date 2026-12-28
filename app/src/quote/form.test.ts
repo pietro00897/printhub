@@ -18,6 +18,19 @@ describe('emptyForm', () => {
     expect(f.packagingCents).toBe(SEED_SETTINGS.packagingCents)
     expect(f.items[0].unitPriceCents).toBeNull()
   })
+
+  test('sem histórico o canal é o de venda direta, mesmo fora da 1ª posição; depois, o último usado', () => {
+    const sorted = [...SEED_CHANNELS].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'))
+    expect(emptyForm({ ...ctx, channels: sorted }).channelId).toBe('seed-channel-direct')
+    localStorage.setItem('printhub:lastQuoteDefaults', JSON.stringify({ channelId: 'seed-channel-shopee', printerId: TEST_PRINTERS[1]?.id ?? TEST_PRINTERS[0].id }))
+    try {
+      const f = emptyForm({ ...ctx, channels: sorted })
+      expect(f.channelId).toBe('seed-channel-shopee')
+      expect(f.items[0].printerId).toBe(TEST_PRINTERS[1]?.id ?? TEST_PRINTERS[0].id)
+    } finally {
+      localStorage.removeItem('printhub:lastQuoteDefaults')
+    }
+  })
 })
 
 describe('buildItemsCalcInput', () => {

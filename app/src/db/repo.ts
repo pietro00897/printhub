@@ -17,10 +17,17 @@ function strip<T>(record: Stored<T>): T {
   return rest as T
 }
 
-export function createRepo<T extends Syncable>(table: Table<Stored<T>, string>): Repo<T> {
+/** Ordem por nome em pt-BR, sem diferenciar acento nem maiúscula; empate pelo id, para a ordem nunca variar. */
+export function byName<T extends { id: string; name: string }>(a: T, b: T): number {
+  return (a.name ?? '').localeCompare(b.name ?? '', 'pt-BR', { sensitivity: 'base', numeric: true }) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+}
+
+/** `order`: ordem estável de `list()` (sem ela, vem na ordem do id, que é aleatória para UUID). */
+export function createRepo<T extends Syncable>(table: Table<Stored<T>, string>, order?: (a: T, b: T) => number): Repo<T> {
   return {
     async list() {
-      return (await table.toArray()).filter((r) => !r.deleted).map(strip)
+      const rows = (await table.toArray()).filter((r) => !r.deleted).map(strip)
+      return order ? rows.sort(order) : rows
     },
     async get(id) {
       const r = await table.get(id)
@@ -54,9 +61,9 @@ export function createRepo<T extends Syncable>(table: Table<Stored<T>, string>):
 
 export function repos(db: PrintHubDB) {
   return {
-    printers: createRepo(db.printers),
+    printers: createRepo(db.printers, byName),
     filaments: createRepo(db.filaments),
-    channels: createRepo(db.channels),
+    channels: createRepo(db.channels, byName),
     settings: createRepo(db.settings),
     quotes: createRepo(db.quotes),
     marketSearches: createRepo(db.marketSearches),

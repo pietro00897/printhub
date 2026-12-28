@@ -79,3 +79,22 @@ test('descartar o rascunho recuperado esvazia o formulário', async () => {
   expect(screen.getByLabelText('Cliente')).toHaveValue('')
   expect(getDraft('quote:new')).toBeNull()
 })
+
+test('orçamento em branco não salva nem envia; depois de preencher, salva e o próximo novo lembra impressora e canal', async () => {
+  localStorage.removeItem('printhub:lastQuoteDefaults')
+  renderApp()
+  const save = await screen.findByRole('button', { name: 'Salvar' })
+  expect(save).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Enviar WhatsApp' })).toBeDisabled()
+  expect(save).toHaveAccessibleDescription(/Preencha o tempo de impressão e os gramas/)
+  // sem histórico, o canal padrão é o de venda direta
+  expect(screen.getByLabelText('Canal')).toHaveValue('seed-channel-direct')
+  await userEvent.selectOptions(screen.getByLabelText('Canal'), 'seed-channel-shopee')
+  await userEvent.type(screen.getByLabelText(/^Tempo de impressão/), '1h')
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '20')
+  expect(save).toBeEnabled()
+  await userEvent.click(save)
+  await waitFor(async () => expect(await repo.quotes.list()).toHaveLength(1))
+  expect(JSON.parse(localStorage.getItem('printhub:lastQuoteDefaults')!)).toMatchObject({ channelId: 'seed-channel-shopee' })
+  localStorage.removeItem('printhub:lastQuoteDefaults')
+})

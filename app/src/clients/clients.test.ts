@@ -77,3 +77,10 @@ test('posições empatadas não travam a ordem', async () => {
 test('toCollectCents soma os valores dos pedidos; sem valor conta zero', () => {
   expect(toCollectCents({ orders: [{ id: 'a', title: '', total: 1, delivered: 1, valueCents: 12050 }, { id: 'b', title: '', total: 1, delivered: 0 }, { id: 'c', title: '', total: 1, delivered: 0, valueCents: 500 }] })).toBe(12550)
 })
+
+test('nome repetido (maiúsculas, acentos, espaços) não vira outro cliente', async () => {
+  expect(await addClients(['João  Silva'], db)).toBe(1)
+  expect(await addClients(['joao silva', ' JOÃO SILVA ', 'Maria', 'maria'], db)).toBe(1)
+  expect(await names()).toEqual(['João Silva', 'Maria'])
+  expect(parseNames('Joao Silva\nJoão  silva\nAna', ['JOÃO SILVA'])).toEqual(['Ana'])
+})
