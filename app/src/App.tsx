@@ -3,7 +3,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AppShell } from './app/AppShell'
 import { LoginScreen } from './app/LoginScreen'
 import { loginErrorMessage } from './app/loginError'
-import { authRedirectUrl, listenForAuthRedirect, signInWithGoogle } from './app/oauth'
+import { authRedirectUrl, listenForAuthRedirect, showAppleSignIn, signInWithApple, signInWithGoogle } from './app/oauth'
 import { SessionContext } from './app/session'
 import { SyncProvider } from './app/SyncProvider'
 import { SYNC_LABELS, useSync } from './app/syncContext'
@@ -132,6 +132,10 @@ export default function App() {
           const { error } = await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: authRedirectUrl() } })
           if (error) throw error
         }}
+        signInWithApple={showAppleSignIn() ? async () => {
+          setAuthError(null)
+          await signInWithApple(supabase)
+        } : undefined}
         signInWithGoogle={async () => {
           setAuthError(null)
           await signInWithGoogle(supabase)
