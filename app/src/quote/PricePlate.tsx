@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { unitPriceText } from './unitText'
 import { formatBRL, parseBRL } from '../domain/money'
 import type { CalcBreakdown } from '../domain/types'
 import { canAnimate, EASE_OUT, EASE_PRINT, prefersReducedMotion } from './motion'
@@ -98,12 +99,11 @@ function printRows(rows: HTMLElement[], baseDelay: number) {
 
 const centsToText = (c: number) => (c / 100).toFixed(2).replace('.', ',')
 
-function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents: number) => void }) {
+function PlateMoneyField({ cents, onChange, pending = false }: { cents: number; onChange: (cents: number) => void; pending?: boolean }) {
   const [text, setText] = useState(centsToText(cents))
   const [seen, setSeen] = useState(cents)
   const [focused, setFocused] = useState(false)
-  // Com quantidade 2 ou mais o total guardado pode diferir do digitado por arredondamento (R$ 100 em 3 vira
-  // 3 × 33,33): não reescreve o campo enquanto a pessoa digita, só quando ela sai dele.
+  // Não reescreve o campo enquanto a pessoa digita (ex.: "100," no meio), só quando ela sai dele.
   if (seen !== cents && !focused) {
     setSeen(cents)
     if (parseBRL(text) !== cents) setText(centsToText(cents))
@@ -114,7 +114,9 @@ function PlateMoneyField({ cents, onChange }: { cents: number; onChange: (cents:
       <input
         className={`min-h-[42px] w-full rounded-lg border border-graphite-field bg-white/5 px-3 py-2 text-xl font-semibold tabular-nums transition-[border-color,box-shadow] duration-150 outline-none [font-stretch:80%] hover:border-graphite-muted focus:border-orange-300 focus:ring-[3px] focus:ring-orange-300/30 ${INK}`}
         inputMode="decimal"
-        value={text}
+        // Orçamento vazio: sem tempo nem gramas não há preço pra mostrar
+        value={pending && !focused ? '' : text}
+        placeholder={pending ? 'Opcional' : undefined}
         onChange={(e) => {
           setText(e.target.value)
           const next = parseBRL(e.target.value)
@@ -146,6 +148,10 @@ export function PricePlate(props: {
   onFinalPrice: (cents: number) => void
   onResetFinal: () => void
   actions?: ReactNode
+  /** Nada de produção preenchido (sem tempo e sem gramas): o valor ainda não quer dizer nada. */
+  pending?: boolean
+  /** Mão de obra zerada em todos os itens: aviso discreto com atalho para o campo. */
+  onAddLabor?: () => void
 }) {
   const b = props.breakdown
   const layers = priceLayers(b, { quantity: props.quantity, extrasCents: props.extrasCents })
@@ -186,6 +192,8 @@ export function PricePlate(props: {
   const differs = b.finalPriceCents !== b.suggestedPriceCents
   const positive = layers.filter((l) => l.cents > 0)
   const multi = props.items.length > 1
+  const pending = !!props.pending
+  const singleQty = multi ? 1 : (props.items[0]?.quantity ?? 1)
 
   return (
     <>
@@ -194,12 +202,23 @@ export function PricePlate(props: {
         aria-label="Preço do orçamento"
         className={`scroll-mt-4 rounded-2xl p-[22px] pb-5 min-[1100px]:sticky min-[1100px]:top-6 ${PLATE_SURFACE}`}
       >
-        <p aria-hidden="true" className="flex items-baseline gap-1 text-[58px] leading-none tabular-nums [font-stretch:68%] [font-weight:720]">
+        {pending && (
+          <div data-testid="price-pending">
+            <p className="text-[26px] leading-[1.1] [font-stretch:80%] [font-weight:680]">Preencha tempo e gramas</p>
+            <p className={`mt-2 text-sm ${MUTED}`}>Suba o arquivo fatiado ou digite o tempo de impressão e os gramas para ver o preço.</p>
+          </div>
+        )}
+        <p aria-hidden="true" hidden={pending} className="flex items-baseline gap-1 text-[58px] leading-none tabular-nums [font-stretch:68%] [font-weight:720]">
           <small className={`text-[26px] [font-weight:600] ${MUTED}`}>R$</small>
           <span ref={priceRef} />
         </p>
-        <p className="sr-only" aria-live="polite">{`Preço ${formatBRL(b.finalPriceCents)}`}</p>
-        <p className={`mt-2 text-sm ${MUTED}`}>
+        <p className="sr-only" aria-live="polite">{pending ? 'Preço: preencha tempo e gramas' : `Preço ${formatBRL(b.finalPriceCents)}`}</p>
+        {!pending && singleQty > 1 && (
+          <p className={`mt-1.5 text-sm ${MUTED}`} data-testid="price-each">
+            <b className={`num font-[650] ${INK}`}>{unitPriceText(b.finalPriceCents, singleQty)}</b> cada · {singleQty} unidades
+          </p>
+        )}
+        <p hidden={pending} className={`mt-2 text-sm ${MUTED}`}>
           {loss ? (
             <>Prejuízo de <b className="num font-[650] text-graphite-loss">R$ {fmt(-b.profitCents)}</b> com esse preço</>
           ) : (
@@ -207,6 +226,7 @@ export function PricePlate(props: {
           )}
         </p>
 
+        <div hidden={pending}>
         <ol ref={stackRef} aria-label="Como o preço se forma, da base para o topo" className="mt-[22px] flex list-none flex-col-reverse p-0">
           {layers.map((l) => {
             const isLoss = l.kind === 'profit' && l.cents < 0
@@ -251,6 +271,15 @@ export function PricePlate(props: {
             Sugerido <b className={`num font-medium ${INK}`} data-testid="stat-Preço sugerido">{formatBRL(b.suggestedPriceCents)}</b>
           </span>
         </div>
+        {props.onAddLabor && (
+          <p className={`mt-2.5 text-[12.5px] ${MUTED}`} data-testid="no-labor">
+            Sem mão de obra: o seu tempo (tirar suporte, lixar, embalar) não está no preço.{' '}
+            <button type="button" className="rounded font-semibold text-orange-300 hover:underline focus-visible:outline-orange-300" onClick={props.onAddLabor}>
+              Incluir horas
+            </button>
+          </p>
+        )}
+        </div>
 
         {multi && (
           <ul aria-label="Itens" className="mt-4 list-none border-t border-graphite-line p-0">
@@ -259,7 +288,10 @@ export function PricePlate(props: {
                 <span className={`min-w-0 truncate ${MUTED}`}>
                   <span className={`num ${INK}`}>{it.quantity}×</span> {it.name}
                 </span>
-                <b className={`num shrink-0 font-[550] ${INK}`}>{formatBRL(it.subtotalCents)}</b>
+                <span className="shrink-0 text-right">
+                  <b className={`num block font-[550] ${INK}`}>{formatBRL(it.subtotalCents)}</b>
+                  {it.quantity > 1 && <small className={`num block text-[12px] ${MUTED}`}>{unitPriceText(it.subtotalCents, it.quantity)} cada</small>}
+                </span>
               </li>
             ))}
           </ul>
@@ -272,7 +304,7 @@ export function PricePlate(props: {
           </p>
         ) : multi ? null : (
           <>
-            <PlateMoneyField cents={b.finalPriceCents} onChange={props.onFinalPrice} />
+            <PlateMoneyField cents={b.finalPriceCents} onChange={props.onFinalPrice} pending={pending} />
             {props.overridden && (
               <button type="button" className="mt-1.5 rounded py-0.5 text-[13.5px] font-semibold text-orange-300 hover:underline focus-visible:outline-orange-300" onClick={props.onResetFinal}>
                 Voltar ao preço sugerido
@@ -290,8 +322,9 @@ export function PricePlate(props: {
         inert={plateVisible}
         className={`fixed inset-x-2 bottom-[calc(60px+env(safe-area-inset-bottom))] z-[9] flex items-center gap-3 rounded-[14px] py-2.5 pr-3 pl-3.5 transition-[opacity,transform] duration-200 ease-[cubic-bezier(.16,1,.3,1)] md:hidden ${PLATE_SURFACE} ${plateVisible ? 'pointer-events-none translate-y-3 opacity-0' : ''}`}
       >
-        <span ref={barPriceRef} className="text-[26px] leading-none tabular-nums [font-stretch:68%] [font-weight:720]" />
-        <span aria-hidden="true" className="flex h-2 flex-1 gap-px overflow-hidden rounded-[3px]">
+        {pending && <span className="text-[15px] leading-tight font-semibold">Preencha tempo e gramas</span>}
+        <span ref={barPriceRef} hidden={pending} className="text-[26px] leading-none tabular-nums [font-stretch:68%] [font-weight:720]" />
+        <span aria-hidden="true" hidden={pending} className="flex h-2 flex-1 gap-px overflow-hidden rounded-[3px]">
           {positive.map((l) => (
             <i
               key={l.key}

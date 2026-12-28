@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { cancelJob, createMarketJob, watchJob } from '../agents/jobsClient'
 import { formatBRL } from '../domain/money'
 import type { Agent, Job, MarketPayload, MarketSource, MarketSourceResult } from '../domain/types'
@@ -73,6 +73,7 @@ export function MarketPanel(props: {
   /** Resultado de um job do agente que chegou depois de onResults (substitui ou acrescenta a fonte). */
   onSourceResult?: (keywords: string, result: MarketSourceResult) => void
 }) {
+  const titleId = useId()
   const [keywords, setKeywords] = useState('')
   const [results, setResults] = useState<MarketSourceResult[] | null>(null)
   const [searched, setSearched] = useState<string | null>(null)
@@ -222,7 +223,11 @@ export function MarketPanel(props: {
   })
 
   return (
-    <section aria-label="Mercado" className="space-y-3 rounded-xl bg-white p-4 shadow-sm dark:bg-zinc-900">
+    <section aria-labelledby={titleId} className="space-y-3 rounded-xl bg-white p-4 shadow-sm dark:bg-zinc-900">
+      <div>
+        <h2 id={titleId} className="text-base [font-stretch:108%] [font-weight:650]">Comparar com preços de mercado</h2>
+        <p className="text-[13px] text-zinc-500">Veja quanto peças parecidas custam no Mercado Livre, na Shopee e na Amazon.</p>
+      </div>
       <div className="flex gap-2">
         <input
           aria-label="Palavras-chave"

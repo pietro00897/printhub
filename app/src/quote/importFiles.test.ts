@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { SEED_CHANNELS, SEED_FILAMENTS, SEED_SETTINGS } from '../db/seeds'
 import type { QuoteContext } from './form'
-import { importSummary, readImportFile, readImportFiles, reestimateRow, rowFromParsed } from './importFiles'
+import { baseName, importSummary, readImportFile, readImportFiles, reestimateRow, rowFromParsed } from './importFiles'
 import { gcodeFile, tetraFile } from './testFixtures'
 import { TEST_PRINTERS } from '../test/fixtures'
 
@@ -81,4 +81,11 @@ test('rowFromParsed marca o filamento que não casou e a troca manual limpa a ma
   expect(row.filamentUnmatched).toBe(true)
   expect(rowFromParsed(model, parsed, ctx).filamentUnmatched).toBeUndefined()
   expect(reestimateRow(row, 'abs', ctx).filamentUnmatched).toBeUndefined()
+})
+
+test('nome sugerido do arquivo troca _ e - por espaço e tira a extensão', () => {
+  expect(baseName('suporte_vizinho.gcode')).toBe('suporte vizinho')
+  expect(baseName('caixa-de-som__v2.gcode.3mf')).toBe('caixa de som v2')
+  expect(baseName('Vaso Grande.stl')).toBe('Vaso Grande')
+  expect(baseName('peca.gx')).toBe('peca')
 })

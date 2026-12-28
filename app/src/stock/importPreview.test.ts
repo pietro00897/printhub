@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import type { Filament } from '../domain/types'
 import { parseStockList } from './importList'
 import {
@@ -30,12 +30,14 @@ test('novo', () => {
 })
 
 test('parecidos viram conferir; preselect escolhe o primeiro candidato', () => {
-  const l = line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco neve', colorHex: '#fafafa', locationId: 'loc2' })
+  // sem marca na linha: "Branco" e "Branco gelo" são parecidos; o de nome igual vem primeiro
+  const l = line({ type: 'PLA', colorName: 'Branco', colorHex: '#fafafa', locationId: 'loc2' })
   const [a] = buildPreviewRows([l], ctx)
   expect(a).toMatchObject({ status: 'conferir', filamentId: null, choice: null, locationId: 'loc2' })
   expect(a.candidates.length).toBeGreaterThan(1)
   const [b] = buildPreviewRows([l], { ...ctx, preselectConferir: true })
   expect(b).toMatchObject({ status: 'conferir', choice: 'existing', filamentId: a.candidates[0] })
+  expect(a.candidates[0]).toBe('f2')
 })
 
 test('não entendida e chaves estáveis com startKey', () => {
@@ -64,7 +66,9 @@ test('erros da linha', () => {
   expect(rowErrors(base({ priceCents: null }))).toEqual([])
   const novo = buildPreviewRows([line({ brand: 'A', type: 'ABS', colorName: 'Azul' })], ctx)[0]
   expect(rowErrors(novo)).toEqual(['Informe o preço.'])
-  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: ' ' } })).toEqual(['Informe marca, tipo e cor.'])
+  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: ' ' } })).toEqual(['Falta a marca.'])
+  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: '', colorName: '' } })).toEqual(['Falta a marca e a cor.'])
+  expect(rowErrors({ ...novo, priceCents: 5000, newFilament: { ...novo.newFilament, brand: '', type: '', colorName: '' } })).toEqual(['Falta a marca, o tipo e a cor.'])
   const conf = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco neve', colorHex: '#fafafa' })], ctx)[0]
   expect(rowErrors(conf)).toEqual(['Escolha o filamento.'])
   const nao = buildPreviewRows([{ raw: 'q', lineNo: 1, ok: false }], ctx)[0]
@@ -105,7 +109,7 @@ test('integra com o leitor', () => {
   expect(rows[1].status).toBe('novo')
 })
 
-const confLine = line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco neve', colorHex: '#fafafa', quantity: 2 })
+const confLine = line({ type: 'PLA', colorName: 'Branco', colorHex: '#fafafa', quantity: 2 })
 
 test('D3: conferir pré-escolhido vem autoPicked, segue conferir e não tem erro', () => {
   const [r] = buildPreviewRows([confLine], { ...ctx, preselectConferir: true })
@@ -365,14 +369,85 @@ test('sem marca na linha ou com a mesma marca, o parecido continua escolhido', (
   expect(mesma).toMatchObject({ status: 'existe', choice: 'existing', filamentId: 'g1' })
 })
 
-test('com parecidos de marcas mistas, o da mesma marca é o escolhido', () => {
+test('com parecidos de marcas mistas, nunca escolhe a mesma marca com outra cor', () => {
+  // antes: "Voolt PLA Preto" casava com "PLA Branco (Voolt)" só por ser da mesma marca
   const fs = [generico, fil('v1', 'Voolt', 'PLA', 'Branco', '#ffffff')]
   const [r] = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Preto', colorHex: '#1a1a1a' })], { filaments: fs, defaultLocationId: 'loc1', preselectConferir: true })
-  expect(r).toMatchObject({ status: 'conferir', choice: 'existing', filamentId: 'v1' })
+  expect(r).toMatchObject({ status: 'novo', choice: 'new', filamentId: null })
+})
+
+test('com parecidos de marcas mistas, o da mesma marca e mesma cor é o escolhido', () => {
+  const fs = [generico, fil('v1', 'Voolt', 'PLA', 'Preto', '#101010'), fil('v2', 'Voolt', 'PLA', 'preta', '#202020')]
+  const [r] = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Preto', colorHex: '#1a1a1a' })], { filaments: fs, defaultLocationId: 'loc1', preselectConferir: true })
+  expect(r).toMatchObject({ status: 'conferir', choice: 'existing', autoPicked: true })
+  expect(['v1', 'v2']).toContain(r.filamentId)
 })
 
 test('sugestão (IA) de filamento de outra marca não é escolhida sozinha', () => {
   const [r] = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Preto', filamentId: 'g1', priceCents: 8990 })], { filaments: [generico], defaultLocationId: 'loc1' })
   expect(r).toMatchObject({ status: 'novo', choice: 'new', filamentId: null })
   expect(r.candidates).toContain('g1')
+})
+
+describe('cor diferente nunca vira o mesmo filamento (relato dos testes com usuários)', () => {
+  const hints = { brands: ['Voolt'], types: ['PLA', 'PETG'], colorNames: [] as string[] }
+  const read = (text: string, fs: Filament[]) => {
+    const parsed = parseStockList(text, { ...hints, colorNames: fs.map((f) => f.colorName) })
+    return buildPreviewRows(parsed.lines, { filaments: fs, defaultLocationId: 'loc1', preselectConferir: true })
+  }
+
+  test('lista "Voolt PLA Branco/Vermelho/Azul" não casa com "PLA Preto (Voolt)"', () => {
+    const fs = [fil('p1', 'Voolt', 'PLA', 'Preto', '#1a1a1a')]
+    const rows = read(['2 Voolt PLA Branco 1kg 79', '1 Voolt PLA Vermelho 1kg 79', '1 Voolt PLA Azul 1kg 79'].join('\n'), fs)
+    expect(rows).toHaveLength(3)
+    for (const r of rows) {
+      expect(r).toMatchObject({ status: 'novo', choice: 'new', filamentId: null, autoPicked: false })
+      expect(priceChange(r, fs)).toBeNull()
+    }
+    expect(rows.map((r) => r.newFilament.colorName)).toEqual(['Branco', 'Vermelho', 'Azul'])
+  })
+
+  test('"PETG Preto" e "PETG Transparente" não viram "PETG Branco" nem mudam o preço dele', () => {
+    const fs = [fil('b1', 'Voolt', 'PETG', 'Branco', '#f5f5f5', { pricePaidCents: 9900 })]
+    const rows = read(['1 PETG Preto Voolt 1kg 85', '1 PETG Transparente Voolt 1kg 95'].join('\n'), fs)
+    for (const r of rows) {
+      expect(r).toMatchObject({ status: 'novo', choice: 'new', filamentId: null })
+      expect(priceChange(r, fs, priceConflicts(rows, fs))).toBeNull()
+    }
+    expect(rows.map((r) => r.newFilament.colorName)).toEqual(['Preto', 'Transparente'])
+    // sem marca na linha também não
+    const [semMarca] = read('1 PETG Transparente 1kg 95', fs)
+    expect(semMarca).toMatchObject({ status: 'novo', choice: 'new', filamentId: null })
+  })
+
+  test('"PLA amarelo Voolt" não vira "PLA Vermelho (Voolt)"', () => {
+    const fs = [fil('v1', 'Voolt', 'PLA', 'Vermelho', '#d32f2f')]
+    const [r] = read('1 PLA amarelo Voolt 1kg 79', fs)
+    expect(r).toMatchObject({ status: 'novo', choice: 'new', filamentId: null })
+    expect(r.newFilament.colorName).toBe('Amarelo')
+    // o existente segue no select para escolha manual
+    expect(r.candidates).toEqual(['v1'])
+  })
+
+  test('nome de cor igual (ou sinônimo) casa; material diferente nunca', () => {
+    const fs = [fil('w1', 'Voolt', 'PLA', 'Branca', '#ffffff'), fil('w2', 'Voolt', 'PETG', 'Branco', '#ffffff')]
+    const [pla] = read('1 PLA branco Voolt 1kg 79', fs)
+    expect(pla).toMatchObject({ status: 'existe', filamentId: 'w1' })
+    const [abs] = read('1 ABS branco Voolt 1kg 79', fs)
+    expect(abs).toMatchObject({ status: 'novo', choice: 'new', candidates: [] })
+  })
+
+  test('sugestão (IA) com outra cor ou outro material é ignorada', () => {
+    const fs = [fil('p1', 'Voolt', 'PLA', 'Preto', '#1a1a1a'), fil('g1', 'Voolt', 'PETG', 'Branco', '#ffffff')]
+    const [cor] = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco', filamentId: 'p1' })], { filaments: fs, defaultLocationId: 'loc1' })
+    expect(cor).toMatchObject({ status: 'novo', choice: 'new', filamentId: null })
+    const [tipo] = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco', filamentId: 'g1' })], { filaments: fs, defaultLocationId: 'loc1' })
+    expect(tipo.filamentId).not.toBe('g1')
+  })
+
+  test('nome só parecido ("Branco" x "Branco neve") fica para conferir, sem escolha automática', () => {
+    const fs = [fil('w1', 'Voolt', 'PLA', 'Branco neve', '#fafafa')]
+    const [r] = buildPreviewRows([line({ brand: 'Voolt', type: 'PLA', colorName: 'Branco', colorHex: '#f5f5f5' })], { filaments: fs, defaultLocationId: 'loc1', preselectConferir: true })
+    expect(r).toMatchObject({ status: 'conferir', choice: null, filamentId: null, autoPicked: false, candidates: ['w1'] })
+  })
 })

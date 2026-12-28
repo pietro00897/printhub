@@ -6,7 +6,7 @@ import { ArrowDownIcon, ArrowUpIcon, ChevronRightIcon } from '../ui/icons'
 import { EmptyState, PageHeader, errorCls, listCls, noticeCls } from '../ui/layout'
 import { ClientDialog } from './ClientDialog'
 import { PasteDialog } from './PasteDialog'
-import { STAGE_LABEL, addClients, deliveredSummary, moveClient, moveClientTo, setStage, toCollectCents, useClients } from './clients'
+import { STAGE_LABEL, addClients, deliveredSummary, findClientByName, moveClient, moveClientTo, setStage, toCollectCents, useClients } from './clients'
 
 const STAGE_CLS: Record<ClientStage, string> = {
   orcamento: 'border border-zinc-500 bg-transparent text-zinc-700 dark:border-zinc-500 dark:text-zinc-300',
@@ -110,7 +110,7 @@ export function ClientsScreen() {
   const [ordering, setOrdering] = useState(false)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState<{ text: string; undo?: () => void } | null>(null)
+  const [notice, setNotice] = useState<{ text: string; undo?: () => void; undoLabel?: string } | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
@@ -127,9 +127,9 @@ export function ClientsScreen() {
   const toCollect = active.filter((c) => c.stage === 'entregue').length
   const open = clients?.find((c) => c.id === openId)
 
-  function say(text: string, undo?: () => void) {
+  function say(text: string, undo?: () => void, undoLabel?: string) {
     clearTimeout(noticeTimer.current)
-    setNotice({ text, undo })
+    setNotice({ text, undo, undoLabel })
     noticeTimer.current = setTimeout(() => setNotice(null), 6000)
   }
   async function guard(fn: () => Promise<void>) {
@@ -175,6 +175,13 @@ export function ClientsScreen() {
           e.preventDefault()
           const n = name.trim()
           if (!n) return
+          // Nome que já existe (sem olhar maiúsculas, acentos e espaços): não cria outro; oferece abrir o que já está lá.
+          const same = findClientByName(clients ?? [], n)
+          if (same) {
+            setName('')
+            say(`${same.name} já está na lista${same.stage === 'pago' ? ', em Pagos' : ''}. Não criei outro.`, () => setOpenId(same.id), `Abrir ${same.name}`)
+            return
+          }
           void guard(async () => {
             // Entra no fim da lista, como a colagem; quem usa o app decide a prioridade.
             await addClients([n])
@@ -189,7 +196,7 @@ export function ClientsScreen() {
       {notice && (
         <p role="status" className={`${noticeCls} flex items-center gap-3`}>
           <span className="flex-1">{notice.text}</span>
-          {notice.undo && <button type="button" className="min-h-11 font-semibold underline" onClick={() => { notice.undo?.(); setNotice(null) }}>Desfazer</button>}
+          {notice.undo && <button type="button" className="min-h-11 font-semibold underline" onClick={() => { notice.undo?.(); setNotice(null) }}>{notice.undoLabel ?? 'Desfazer'}</button>}
         </p>
       )}
 

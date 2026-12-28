@@ -1,3 +1,4 @@
+import { COLORS, hexByName } from '../filaments/colorNames'
 import { normalizeType } from '../filaments/match'
 
 // Leitor puro de planilha/lista de compras de filamento. Não toca em banco nem em tela.
@@ -104,35 +105,7 @@ function canonicalType(raw: string, hints?: ParsedStockHints): string {
 
 // ---------- cores ----------
 
-const COLORS: Array<{ names: string[]; hex: string }> = [
-  { names: ['preto', 'preta', 'black'], hex: '#1a1a1a' },
-  { names: ['branco', 'branca', 'white'], hex: '#f5f5f5' },
-  { names: ['cinza claro', 'cinza clara'], hex: '#bdbdbd' },
-  { names: ['cinza escuro', 'cinza escura', 'grafite'], hex: '#4a4a4a' },
-  { names: ['cinza', 'gray', 'grey'], hex: '#808080' },
-  { names: ['prata', 'prateado', 'prateada', 'silver'], hex: '#c0c0c0' },
-  { names: ['vermelho', 'vermelha', 'red'], hex: '#d32f2f' },
-  { names: ['vinho', 'bordo'], hex: '#7b1f35' },
-  { names: ['azul claro', 'azul clara', 'celeste'], hex: '#64b5f6' },
-  { names: ['azul escuro', 'azul escura', 'azul marinho'], hex: '#0d2b6b' },
-  { names: ['azul', 'blue'], hex: '#1976d2' },
-  { names: ['ciano', 'turquesa'], hex: '#00acc1' },
-  { names: ['verde claro', 'verde clara'], hex: '#81c784' },
-  { names: ['verde escuro', 'verde escura'], hex: '#1b5e20' },
-  { names: ['verde', 'green'], hex: '#388e3c' },
-  { names: ['amarelo', 'amarela', 'yellow'], hex: '#fdd835' },
-  { names: ['laranja', 'orange'], hex: '#fb8c00' },
-  { names: ['roxo', 'roxa', 'lilas', 'violeta', 'purple'], hex: '#7b1fa2' },
-  { names: ['rosa', 'pink'], hex: '#f48fb1' },
-  { names: ['marrom', 'castanho', 'brown'], hex: '#6d4c41' },
-  { names: ['dourado', 'dourada', 'ouro', 'gold'], hex: '#d4af37' },
-  { names: ['bege', 'creme'], hex: '#e6d5b8' },
-  { names: ['natural'], hex: '#efe6d2' },
-  { names: ['transparente', 'translucido', 'translucida', 'cristal'], hex: '#e8f1f5' },
-]
-
-const COLOR_BY_NAME = new Map<string, string>(COLORS.flatMap((c) => c.names.map((n) => [n, c.hex] as const)))
-const hexByName = (name: string): string | undefined => COLOR_BY_NAME.get(fold(squash(name)))
+// A tabela de nomes de cor fica em filaments/colorNames (o Catálogo usa a mesma).
 
 
 // ---------- extração em linha de texto livre ----------

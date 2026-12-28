@@ -7,14 +7,15 @@ import type { SyncStatus } from './syncContext'
 import { FeedbackButton } from '../feedback/FeedbackButton'
 import type { FeedbackInput, SendResult } from '../feedback/feedbackClient'
 
-const LINKS: { to: string; label: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
-  { to: '/', label: 'Orçamento', end: true, Icon: CalculatorIcon },
-  { to: '/orcamentos', label: 'Orçamentos', end: false, Icon: DocumentIcon },
+// `short`: rótulo da barra de baixo do celular (7 itens em 360px: cerca de 8 letras cabem).
+const LINKS: { to: string; label: string; short?: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
+  { to: '/', label: 'Orçamento', short: 'Orçar', end: true, Icon: CalculatorIcon },
+  { to: '/orcamentos', label: 'Orçamentos', short: 'Orçados', end: false, Icon: DocumentIcon },
   { to: '/fatiados', label: 'Fatiados', railOnly: true, end: false, Icon: SlicedIcon },
   { to: '/projetos', label: 'Projetos', end: false, Icon: FolderIcon },
   { to: '/clientes', label: 'Clientes', end: false, Icon: UsersIcon },
   { to: '/estoque', label: 'Estoque', end: false, Icon: SpoolIcon },
-  { to: '/impressoras', label: 'Impressoras', end: false, Icon: PrinterIcon },
+  { to: '/impressoras', label: 'Impressoras', short: 'Máquinas', end: false, Icon: PrinterIcon },
   { to: '/config', label: 'Config', end: false, Icon: SlidersIcon },
 ]
 
@@ -103,11 +104,12 @@ export function AppShell({
                 aria-label={l.label}
                 title={l.label}
                 className={({ isActive }) =>
-                  `flex flex-col items-center justify-center gap-[3px] min-h-11 px-0.5 py-3 text-[11px] whitespace-nowrap transition-colors hover:text-rail-ink md:flex-row md:justify-start md:gap-3 md:min-h-0 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-rail-ink md:bg-white/6' : 'text-graphite-muted'}`
+                  `flex flex-col items-center justify-center gap-[3px] min-h-11 px-0.5 py-2 text-[11px] whitespace-nowrap transition-colors hover:text-rail-ink md:flex-row md:justify-start md:gap-3 md:min-h-0 md:rounded-lg md:py-[9px] md:pr-2.5 md:pl-3.5 md:text-[14.5px] md:hover:bg-white/5 ${isActive ? 'font-semibold text-rail-ink md:bg-white/6' : 'text-graphite-muted'}`
                 }
               >
                 <l.Icon />
-                {/* No celular a barra mostra só o ícone; o nome vai no aria-label e no title (segurar). */}
+                {/* No celular, rótulo curto de 11px sob o ícone (levemente condensado); o nome inteiro fica no aria-label e no title. */}
+                <span aria-hidden="true" className="max-w-full overflow-hidden text-ellipsis leading-[13px] [font-stretch:92%] md:hidden">{l.short ?? l.label}</span>
                 <span className="max-md:hidden">{l.label}</span>
                 {l.to === '/impressoras' && pending > 0 && (
                   <span

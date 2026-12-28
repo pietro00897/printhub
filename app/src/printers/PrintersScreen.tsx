@@ -13,7 +13,10 @@ import { agentPrinter, printerCapabilities, snapshotUrl } from './printersClient
 import { FinishedPrintsBanner } from './FinishedPrintsBanner'
 import { effectiveState } from './effectiveState'
 import { formatAgo, formatRemaining, formatTemp } from './format'
-import { Chip, EmptyState, PageHeader, Swatch, errorCls, surfaceCls } from '../ui/layout'
+import { Chip, EmptyState, PageHeader, Swatch, errorCls, rowLinkCls, surfaceCls } from '../ui/layout'
+import { secondaryButtonCls } from '../ui/fields'
+import { PRINTERS_CONFIG_PATH } from '../settings/configLinks'
+import { NO_AGENT_TEXT, liveUnsupportedBrand, liveUnsupportedText } from './liveSupport'
 import { STATE_COLORS, STATE_LABELS } from './stateStyle'
 import { agentsUnavailable } from './agentsUnavailable'
 import { useAiAlerts } from './useAiAlerts'
@@ -79,23 +82,24 @@ function PrinterCard({ printer, status, agents, unavailable, now, locationName, 
   const listed = !!agentPrinter(agents, printer.id)
   const state: PrinterState = effectiveState(status, now)
   const dim = state === 'offline'
-  if (!status && !listed && unavailable) {
-    return (
-      <li className={`space-y-1 p-4 ${surfaceCls}`} data-testid="printer-card">
-        <div className="truncate font-[650]">{printer.name}</div>
-        <p className="text-sm text-zinc-500">{unavailable}</p>
-      </li>
-    )
-  }
   if (!status && !listed) {
+    // Sem agente (ou lista de agentes indisponível): o cartão inteiro abre a tela da impressora.
+    const brand = liveUnsupportedBrand(printer.name)
     return (
-      <li className={`space-y-1 p-4 ${surfaceCls}`} data-testid="printer-card">
-        <div className="truncate font-[650]">{printer.name}</div>
-        <p className="text-sm text-zinc-500">Sem agente configurado</p>
-        <p className="text-sm text-zinc-500">
-          Instale o agente para ver o estado.{' '}
-          <Link to="/config" className="font-semibold text-orange-700 underline underline-offset-2 dark:text-orange-300">Ver agentes em Config</Link>
-        </p>
+      <li className={surfaceCls} data-testid="printer-card">
+        <Link to={`/impressora/${printer.id}`} className={`${rowLinkCls} space-y-1 p-4`}>
+          <span className="block truncate font-[650]">{printer.name}</span>
+          {unavailable ? (
+            <span className="block text-sm text-zinc-500">{unavailable}</span>
+          ) : brand ? (
+            <span className="block text-sm text-zinc-500">{liveUnsupportedText(brand)}</span>
+          ) : (
+            <>
+              <span className="block text-sm text-zinc-500">Sem agente configurado</span>
+              <span className="block text-sm text-zinc-500">{NO_AGENT_TEXT}</span>
+            </>
+          )}
+        </Link>
       </li>
     )
   }
@@ -171,7 +175,7 @@ export function PrintersScreen() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="Impressoras" />
+      <PageHeader title="Impressoras" action={<Link to={PRINTERS_CONFIG_PATH} className={secondaryButtonCls}>Adicionar ou editar impressoras</Link>} />
       <FinishedPrintsBanner />
       {agentsError && <p role="alert" className={errorCls}>{agentsError}</p>}
       {error && !agentsError && <p role="alert" className={errorCls}>{error}</p>}

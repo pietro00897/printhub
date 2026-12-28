@@ -32,7 +32,13 @@ export interface ImportRow {
   filamentUnmatched?: boolean
 }
 
-const baseName = (name: string) => name.replace(/(\.gcode)?\.(gcode|gco|gx|3mf|stl|obj)$/i, '')
+/** Nome sugerido a partir do arquivo: sem extensão e com _ e - virando espaço ("suporte_vizinho.gcode" → "suporte vizinho"). */
+export const baseName = (name: string) =>
+  name
+    .replace(/(\.gcode)?\.(gcode|gco|gx|3mf|stl|obj)$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim() || name
 const defaultFilamentId = (ctx: QuoteContext) => ctx.filaments.find((f) => !f.archived)?.id ?? ''
 
 function estimateModel(volumeCm3: number | undefined, filamentId: string, ctx: QuoteContext, printer: PrinterProfile | undefined = ctx.printers[0]): { grams: number; hours: number; message?: string } {
