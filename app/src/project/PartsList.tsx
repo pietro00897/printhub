@@ -1,3 +1,4 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { repo } from '../db/repo'
 import { formatHours } from '../domain/duration'
@@ -6,12 +7,12 @@ import { PART_STATUS_LABELS, type FileRef, type Part, type PartStatus, type Proj
 import type { QuoteContext } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { PlusIcon } from '../ui/icons'
-import { EmptyState, SectionTitle, listCls, noticeCls, rowCls } from '../ui/layout'
+import { Chip, EmptyState, SectionTitle, listCls, noticeCls, rowCls } from '../ui/layout'
 import { partDeductions, revertPart } from '../stock/stockService'
 import { formatG } from '../stock/format'
 import { DeductDialog } from './DeductDialog'
 import { PartForm } from './PartForm'
-import { newPart, partGrams, partWasteCents, partWasteGrams } from './record'
+import { newPart, partGrams, partWasteCents, partWasteGrams, progress, unitsPrinted, withPartStatus, withUnitsPrinted } from './record'
 import { useDraft } from '../draft/useDraft'
 
 export function PartsList(props: {
@@ -30,11 +31,19 @@ export function PartsList(props: {
   const [deducting, setDeducting] = useState<string | null>(null)
   const [reverting, setReverting] = useState<{ partId: string; name: string; grams: number } | null>(null)
   const { parts, ctx, onChange } = props
+  // Gramas já baixadas do estoque por peça (consumos ligados a esta peça): mostra "Baixado do estoque" e evita baixar duas vezes.
+  const deducted = useLiveQuery(async () => {
+    const m = new Map<string, number>()
+    for (const e of await repo.spoolEvents.list()) {
+      if (e.kind === 'consume' && e.projectId === props.projectId && e.partId) m.set(e.partId, (m.get(e.partId) ?? 0) + (e.deltaG ?? 0))
+    }
+    return m
+  }, [props.projectId])
   const setParts = (fn: (parts: Part[]) => Part[]) => onChange((cur) => ({ ...cur, parts: fn(cur.parts) }))
   const changeStatus = async (part: Part, status: PartStatus) => {
     // Status anterior lido do banco (a prop pode estar velha); a leitura começa antes do patch
     const stored = repo.projects.get(props.projectId).then((p) => p?.parts.find((x) => x.id === part.id)?.status)
-    patch(part.id, { status })
+    setParts((all) => all.map((x) => (x.id === part.id ? withPartStatus(x, status) : x)))
     if (status !== 'printed') setDeducting((cur) => (cur === part.id ? null : cur))
     else setReverting((cur) => (cur?.partId === part.id ? null : cur))
     if (props.frozen) return
@@ -48,11 +57,25 @@ export function PartsList(props: {
     }
   }
   const patch = (id: string, p: Partial<Part>) => setParts((all) => all.map((x) => (x.id === id ? { ...x, ...p } : x)))
+  // Valor absoluto (não "+1" sobre o banco): dois toques rápidos nunca passam do total sem passar pela baixa do estoque.
+  const setUnits = (part: Part, count: number) => {
+    if (part.quantity > 0 && count >= part.quantity) void changeStatus(part, 'printed')
+    else if (part.status === 'printed') {
+      // Saiu de "impressa": passa pelo status (oferece estornar a baixa) e depois grava o contador.
+      const next = withUnitsPrinted(part, count)
+      void changeStatus(part, next.status)
+      patch(part.id, { printedCount: next.printedCount })
+    } else setParts((all) => all.map((x) => (x.id === part.id ? withUnitsPrinted(x, count) : x)))
+  }
+  const total = progress({ parts } as Project)
 
   return (
     <section aria-label="Peças" className="space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <SectionTitle>Peças</SectionTitle>
+        <div className="flex flex-wrap items-baseline gap-x-3">
+          <SectionTitle>Peças</SectionTitle>
+          {total.total > 0 && <span className="num text-sm text-zinc-500" data-testid="units-total">{total.printed}/{total.total} impressas</span>}
+        </div>
         <button
           type="button"
           className={secondaryButtonCls}
@@ -106,6 +129,37 @@ export function PartsList(props: {
                     <span className="text-[13px] text-zinc-500">Custo</span>
                     <span className="num text-lg font-semibold">{formatBRL(cost)}</span>
                   </span>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <div role="group" aria-label={`Unidades impressas de ${part.name}`} className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`Uma impressa a menos em ${part.name}`}
+                    className={`${secondaryButtonCls} w-11 px-0`}
+                    disabled={unitsPrinted(part) === 0}
+                    onClick={() => setUnits(part, unitsPrinted(part) - 1)}
+                  >
+                    −
+                  </button>
+                  <UnitsField part={part} onCommit={(n) => setUnits(part, n)} />
+                  <button
+                    type="button"
+                    aria-label={`Mais uma impressa em ${part.name}`}
+                    className={`${secondaryButtonCls} px-3`}
+                    disabled={part.quantity <= 0 || unitsPrinted(part) >= part.quantity}
+                    onClick={() => setUnits(part, unitsPrinted(part) + 1)}
+                  >
+                    +1
+                  </button>
+                </div>
+                {(deducted?.get(part.id) ?? 0) > 0 && (
+                  <span title="O filamento desta peça já saiu do estoque">
+                    <Chip tone="ok">Baixado do estoque · {formatG(deducted?.get(part.id) ?? 0)}</Chip>
+                  </span>
+                )}
+                {!props.frozen && part.status === 'printed' && deducted !== undefined && !deducted.has(part.id) && partGrams(part) > 0 && deducting !== part.id && (
+                  <button type="button" className={secondaryButtonCls} onClick={() => setDeducting(part.id)}>Descontar do estoque</button>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -185,5 +239,36 @@ export function PartsList(props: {
         })}
       </ul>
     </section>
+  )
+}
+
+/** "8/20 impressas": o número é editável e grava ao sair do campo (ou Enter). */
+function UnitsField({ part, onCommit }: { part: Part; onCommit: (n: number) => void }) {
+  const value = unitsPrinted(part)
+  const [text, setText] = useState<string | null>(null)
+  const commit = () => {
+    if (text === null) return
+    const n = Number(text.replace(',', '.'))
+    setText(null)
+    if (text.trim() !== '' && Number.isFinite(n) && Math.round(n) !== value) onCommit(n)
+  }
+  return (
+    <label className="flex items-center gap-1 whitespace-nowrap">
+      <input
+        aria-label={`Impressas de ${part.name}`}
+        inputMode="numeric"
+        className={`${inputCls} num w-16 px-2 text-center`}
+        value={text ?? String(value)}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            commit()
+          }
+        }}
+      />
+      <span className="num text-sm">/{part.quantity} impressas</span>
+    </label>
   )
 }

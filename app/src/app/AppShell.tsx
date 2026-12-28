@@ -8,10 +8,10 @@ import { FeedbackButton } from '../feedback/FeedbackButton'
 import type { FeedbackInput, SendResult } from '../feedback/feedbackClient'
 
 // `short`: rótulo da barra de baixo do celular (7 itens em 360px: cerca de 8 letras cabem).
-const LINKS: { to: string; label: string; short?: string; railOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
+const LINKS: { to: string; label: string; short?: string; railOnly?: boolean; agentOnly?: boolean; end: boolean; Icon: ComponentType<{ size?: number }> }[] = [
   { to: '/', label: 'Orçamento', short: 'Orçar', end: true, Icon: CalculatorIcon },
   { to: '/orcamentos', label: 'Orçamentos', short: 'Orçados', end: false, Icon: DocumentIcon },
-  { to: '/fatiados', label: 'Fatiados', railOnly: true, end: false, Icon: SlicedIcon },
+  { to: '/fatiados', label: 'Fatiados', railOnly: true, agentOnly: true, end: false, Icon: SlicedIcon },
   { to: '/projetos', label: 'Projetos', end: false, Icon: FolderIcon },
   { to: '/clientes', label: 'Clientes', end: false, Icon: UsersIcon },
   { to: '/estoque', label: 'Estoque', end: false, Icon: SpoolIcon },
@@ -66,11 +66,14 @@ export function AppShell({
   syncLabel,
   syncStatus = 'idle',
   sendFeedback,
+  simple = false,
 }: {
   syncLabel?: string
   syncStatus?: SyncStatus
   /** Quando presente, mostra o atalho "Reportar problema". */
   sendFeedback?: (input: FeedbackInput) => Promise<SendResult>
+  /** Modo simples (conta sem agente): some o que só funciona com o agente, como "Fatiados". */
+  simple?: boolean
 }) {
   const { open } = useAiAlerts()
   const alerts = open.length
@@ -96,7 +99,7 @@ export function AppShell({
             style={{ opacity: 0 }}
             className="pointer-events-none absolute top-0 left-0 h-[3px] w-[22px] rounded-sm bg-orange-300 transition-transform duration-[320ms] ease-[cubic-bezier(.16,1,.3,1)] md:h-5 md:w-1"
           />
-          {LINKS.map((l) => (
+          {LINKS.filter((l) => !(simple && l.agentOnly)).map((l) => (
             <li key={l.to} className={l.railOnly ? 'relative max-md:hidden' : 'relative'}>
               <NavLink
                 to={l.to}

@@ -92,7 +92,7 @@ test('sem agente: explica que orçar funciona e leva a editar em Config', async 
   m.statuses = new Map()
   renderAt('p1')
   expect(await screen.findByText('Sem agente configurado')).toBeInTheDocument()
-  expect(screen.getByText('Serve normalmente para orçar. Para ver o estado ao vivo, instale o agente (Config › Agentes).')).toBeInTheDocument()
+  expect(screen.getByText('Serve normalmente para orçar. Para ver o estado ao vivo, instale o agente no PC (veja em Config).')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Editar custos e nome' })).toHaveAttribute('href', '/config?editar=p1')
 })
 

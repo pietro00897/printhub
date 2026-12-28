@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { getDeviceLocation } from '../db/deviceLocation'
 import type { Filament, SpoolStatus } from '../domain/types'
+import { formatBRL } from '../domain/money'
 import { filamentLabel } from '../quote/form'
 import { buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { PlusIcon } from '../ui/icons'
@@ -12,7 +13,7 @@ import { SpoolActions } from './SpoolActions'
 import { SpoolForm } from './SpoolForm'
 import { sortFilaments } from '../filaments/sort'
 import { matchesWords, searchWords } from './search'
-import { compareCodes, duplicateCodes, isLowStock, usableLocationId, type SpoolView } from './stock'
+import { compareCodes, duplicateCodes, isLowStock, stockValue, usableLocationId, type SpoolView } from './stock'
 import { useStock } from './useStock'
 import { useDraft } from '../draft/useDraft'
 
@@ -43,6 +44,7 @@ export function SpoolsTab() {
 
   const activeViews = views.filter((v) => v.spool.status === 'active')
   const activeTotal = activeViews.reduce((sum, v) => sum + v.remainingG, 0)
+  const value = stockValue(views, filaments)
 
   const archivedIds = new Set(locations.filter((l) => l.archived).map((l) => l.id))
   const words = searchWords(query)
@@ -74,7 +76,14 @@ export function SpoolsTab() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 sm:w-auto">
-          <p className="num m-0 font-medium">{countLabel(activeViews.length)} · {formatKg(activeTotal)}</p>
+          <div className="m-0">
+            <p className="num m-0 font-medium">{countLabel(activeViews.length)} · {formatKg(activeTotal)}</p>
+            {activeViews.length > 0 && (
+              <p className="m-0 text-sm text-zinc-500" data-testid="stock-value">
+                Valor em estoque: <span className="num font-medium text-zinc-900 dark:text-zinc-100">{formatBRL(value.cents)}</span>
+              </p>
+            )}
+          </div>
           {(lowCount > 0 || lowOnly) && (
             <button
               type="button"

@@ -167,7 +167,7 @@ test('sem agente: o cartão inteiro abre a tela da impressora e diz que orçar f
   const link = within(card).getByRole('link')
   expect(link).toHaveAttribute('href', '/impressora/p1')
   expect(link).toHaveTextContent('Neptune')
-  expect(link).toHaveTextContent('Serve normalmente para orçar. Para ver o estado ao vivo, instale o agente (Config › Agentes).')
+  expect(link).toHaveTextContent('Serve normalmente para orçar. Para ver o estado ao vivo, instale o agente no PC (veja em Config).')
 })
 
 test('Bambu Lab: não manda instalar o agente, diz que o ao vivo ainda não existe', async () => {

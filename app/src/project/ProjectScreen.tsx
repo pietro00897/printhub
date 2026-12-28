@@ -68,7 +68,7 @@ export function ProjectScreen() {
 
       <div className="grid gap-x-4 gap-y-3 md:grid-cols-2">
         <BlurText key={`name-${project.id}`} label="Nome" value={project.name} onCommit={(name) => void save((cur) => ({ ...cur, name }))} />
-        <BlurText key={`customer-${project.id}`} label="Cliente" value={project.customer} onCommit={(customer) => void save((cur) => ({ ...cur, customer }))} />
+        <BlurText key={`customer-${project.id}`} label="Cliente" value={project.customer} onCommit={(customer) => void save(({ clientId: _old, ...cur }) => ({ ...cur, customer }))} />
         <Field label="Status">
           <select
             className={inputCls}
