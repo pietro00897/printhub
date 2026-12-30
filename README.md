@@ -3,7 +3,8 @@
 App para orçar impressões 3D com o custo real, controlar o estoque de filamento e
 acompanhar as suas impressoras, com uma IA que avisa quando uma impressão falha.
 Qualquer pessoa pode criar uma conta (e-mail e senha ou Google) e usar no celular
-e no computador com os mesmos dados.
+e no computador com os mesmos dados, direto no navegador ou instalado como app
+pelo site: https://pietro00897.github.io/printhub/
 
 > **In English:** an app for pricing 3D prints from their real cost (filament,
 > energy, machine wear, labor, failure rate and marketplace fees), tracking
@@ -51,6 +52,7 @@ conta, e sincronizam entre celular e computador.
 | [`agent/`](agent) | Node.js que roda no PC ou num Raspberry Pi: fatiador, impressoras, busca de preços e IA de falhas |
 | [`cloud/`](cloud) | Supabase: migrações, políticas e funções em Deno |
 | [`shared/`](shared) | Código usado pelo app e pelo agente |
+| [`site/`](site) | Página de apresentação e montagem do site instalável (GitHub Pages) |
 | [`docs/`](docs) | Configuração, especificações de design e planos de cada fase |
 
 ## Testes e CI

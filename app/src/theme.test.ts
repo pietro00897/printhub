@@ -16,6 +16,7 @@ const EXCECOES: Record<string, string> = {
   'printers/loadView.ts': 'fallback da cor do filamento (dado)',
   'filaments/colorNames.ts': 'dicionário nome de cor → colorHex do filamento (dado)',
   'stock/importPreview.ts': 'colorHex padrão do filamento novo (dado)',
+  'support/SupportNudge.tsx': 'QR do Pix vira imagem; fundo claro fixo para o leitor do banco ler nos dois temas',
 }
 
 const PADROES = [/\[#[0-9a-fA-F]{3,8}\]/, /fill="#/, /['"]#[0-9a-fA-F]{3,8}['"]/]

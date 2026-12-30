@@ -6,7 +6,9 @@
    Em **Email**, deixe **Confirm email** ligado: a conta só entra depois do link de confirmação.
 3. Em **Authentication → URL Configuration**, adicione em **Redirect URLs**:
    - `com.pietro.printhub://login-callback` (volta do login no app do Windows e do Android)
-   - o endereço onde você roda a versão web, se tiver (ex.: `http://localhost:5173`).
+   - `https://pietro00897.github.io/printhub/**` (site instalável, passo 4.1)
+   - o endereço onde você roda a versão web local, se tiver (ex.: `http://localhost:5173`).
+   Em **Site URL**, use `https://pietro00897.github.io/printhub/app/` (é para onde vai o link de confirmação de e-mail).
 4. Em **Project Settings → API**, copie a **Project URL** e a chave **anon/publishable**.
 5. Na raiz do repositório (o `npx supabase db push` pede a senha do banco definida ao criar o projeto):
    ```bash
@@ -24,7 +26,9 @@
    **Authentication → Sign In / Providers → Google** (algo como `https://SEU-PROJETO.supabase.co/auth/v1/callback`).
 3. Copie o **ID do cliente** e a **Chave secreta** para o provedor **Google** no Supabase e ligue o provedor.
 4. Enquanto a tela de consentimento estiver em **Teste**, só os e-mails cadastrados como testadores conseguem entrar.
-   Publique o app no Google Cloud para abrir para todo mundo.
+   Publique o app no Google Cloud para abrir para todo mundo. O Google pede a página inicial e a política
+   de privacidade: `https://pietro00897.github.io/printhub/` e `https://pietro00897.github.io/printhub/privacidade.html`,
+   e o domínio autorizado `pietro00897.github.io`.
 
 O app abre o login do Google no navegador do sistema e volta pelo link `com.pietro.printhub://login-callback`.
 Quem entra pelo Google e quer usar o agente define uma senha no app em **Config → Trocar senha**.
@@ -57,6 +61,23 @@ Crie `app/.env.local` a partir de `app/.env.example`, com a URL e a chave do pas
 gh secret set VITE_SUPABASE_URL
 gh secret set VITE_SUPABASE_ANON_KEY
 ```
+
+### 4.1 Site instalável (GitHub Pages, grátis)
+O workflow `pages.yml` publica em `https://pietro00897.github.io/printhub/` a cada push na `main`:
+a página de apresentação (`site/`), o app em `/printhub/app/` (instalável como app no celular e no PC,
+abre sem internet) e a política de privacidade em `/printhub/privacidade.html`.
+1. **Settings → Pages → Build and deployment → Source: GitHub Actions** (uma vez).
+2. Usa os mesmos secrets `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` do passo 4.
+3. Pix de apoio (opcional): em **Settings → Secrets and variables → Actions → Variables**, crie `PIX_KEY` com uma
+   chave aleatória. `PIX_NAME` e `PIX_CITY` são opcionais (o padrão é "PrintHub" e "BRASIL", sem dado pessoal).
+   Sem `PIX_KEY`, o lembrete e a seção de apoio não aparecem. O lembrete aparece só no site, a cada 5 orçamentos
+   diferentes enviados, e tem "Não mostrar mais".
+4. Para testar a montagem na sua máquina: `cd app && npm run build -- --base=./ && cd .. && node site/build.mjs app/dist _site`.
+
+### 4.2 Manter o Supabase ativo
+O plano grátis pausa o projeto depois de 7 dias sem uso. O workflow `supabase-ativo.yml` faz uma consulta leve
+a cada 3 dias com a chave pública (sem ler dado nenhum). O GitHub desliga agendamentos de repositório sem commits
+por 60 dias: se isso acontecer, é só reativar em **Actions → Manter o Supabase ativo → Enable workflow**.
 
 ## 5. Agente (Fase 1c)
 

@@ -1,0 +1,55 @@
+name: Site (GitHub Pages)
+
+# Publica o PrintHub como site instalável em https://pietro00897.github.io/printhub/
+# Antes da primeira vez: Settings → Pages → Source: GitHub Actions.
+# Pix (opcional): Settings → Secrets and variables → Actions → Variables: PIX_KEY (e, se quiser, PIX_NAME e PIX_CITY).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      VITE_PIX_KEY: ${{ vars.PIX_KEY }}
+      VITE_PIX_NAME: ${{ vars.PIX_NAME }}
+      VITE_PIX_CITY: ${{ vars.PIX_CITY }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      # Caminhos relativos: o app fica em /printhub/app/
+      - run: npm run build -- --base=./
+        working-directory: app
+      - run: node site/build.mjs app/dist _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

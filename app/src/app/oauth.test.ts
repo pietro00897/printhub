@@ -33,6 +33,6 @@ test('Entrar com a Apple no navegador usa o provedor apple e volta para esta pá
   expect(signInWithOAuth).toHaveBeenCalledWith({ provider: 'apple', options: { redirectTo: `${window.location.origin}${window.location.pathname}` } })
 })
 
-test('na versão web o botão da Apple aparece', () => {
-  expect(showAppleSignIn()).toBe(true)
+test('na versão web o botão da Apple não aparece (precisaria da conta paga da Apple)', () => {
+  expect(showAppleSignIn()).toBe(false)
 })

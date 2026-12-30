@@ -9,6 +9,7 @@ Código: `quote/QuickQuoteScreen.tsx`, `quote/QuickQuoteEditor.tsx`, `quote/Pric
 - **Ajustes deste orçamento** (recolhido): taxa de falha, margem, mão de obra, embalagem, frete, imagens e estilo do PDF.
 - **Ações**: Enviar WhatsApp, PDF, Salvar, Duplicar, Criar projeto / Abrir projeto.
 - **Comparar com preços de mercado** (fim da página): Mercado Livre, Shopee e Amazon.
+- **Lembrete de apoio por Pix** (`support/`): só no site e só com `VITE_PIX_KEY`. Aparece dentro da placa a cada 5 orçamentos diferentes enviados (WhatsApp ou PDF), com QR, copia e cola, "Agora não" e "Não mostrar mais". Para ver: build com a chave e `localStorage['printhub:apoio'] = {"ids":["a","b","c","d"],"count":4,"muted":false}`, depois enviar um orçamento.
 - **Lista** (`#/orcamentos`): busca por cliente ou descrição, status, Duplicar.
 
 ## Como testar
