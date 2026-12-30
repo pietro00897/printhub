@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Filament, QuoteMaterial } from '../domain/types'
-import { Field, NumberInput, highlightCls, inputCls } from '../ui/fields'
+import { Field, NumberInput, inputCls } from '../ui/fields'
+import { highlightCls } from '../ui/highlight'
 import { CloseIcon, PlusIcon } from '../ui/icons'
 import { formatG } from '../stock/format'
 import { useStock } from '../stock/useStock'

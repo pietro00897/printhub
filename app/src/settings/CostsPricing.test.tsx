@@ -33,3 +33,12 @@ test('Custos: ajuda curta em Falhas e Margem', async () => {
   expect(screen.getByText('Margem 60% = o lucro é 60% do custo.')).toBeInTheDocument()
   expect(screen.getByLabelText('Taxa de falha (%)')).toHaveAccessibleDescription('Falhas 10% = de cada 10 peças, 1 dá errado e você imprime de novo.')
 })
+
+test('#88: Orçamentos antigos começa em Nunca e salva o prazo na hora', async () => {
+  render(<SettingsScreen />)
+  const select = await screen.findByLabelText('Apagar sozinho')
+  expect(select).toHaveValue('0')
+  await userEvent.selectOptions(select, '90')
+  expect(await screen.findByText('Escolha salva.')).toBeInTheDocument()
+  expect((await repo.settings.get(SETTINGS_ID))?.quoteCleanupDays).toBe(90)
+})
