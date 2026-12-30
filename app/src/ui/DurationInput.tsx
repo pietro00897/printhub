@@ -1,6 +1,6 @@
 import { useId } from 'react'
 import { formatHours, parseHoursInput } from '../domain/duration'
-import { inputCls } from './fields'
+import { highlightCls, inputCls } from './fields'
 
 export function DurationInput({
   label = 'Tempo de impressão',
@@ -20,7 +20,7 @@ export function DurationInput({
   const hours = empty ? undefined : parseHoursInput(value)
   const invalid = !empty && hours === undefined
   return (
-    <div className={highlight ? 'rounded-lg p-1 ring-2 ring-amber-400' : ''}>
+    <div className={highlight === undefined ? '' : highlightCls(highlight)}>
       <label className="block space-y-1">
         <span className="text-[13px] font-medium text-zinc-500">{`${label} (ex.: 4h20)`}</span>
         <input

@@ -9,9 +9,17 @@ export const buttonCls =
 export const secondaryButtonCls =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-zinc-300 px-4 py-2 font-semibold transition-[background-color,border-color,transform] duration-150 hover:border-zinc-400 hover:bg-zinc-900/5 active:translate-y-px disabled:opacity-40 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:bg-white/5'
 
+/**
+ * Borda amarela de "confira este campo" (ex.: o arquivo não trouxe o dado). É um contorno, que não mexe no layout,
+ * e some com fade quando `on` vira false; com movimento reduzido, some sem animação.
+ */
+export function highlightCls(on?: boolean): string {
+  return `rounded-lg outline-2 outline-offset-4 transition-[outline-color] duration-700 ease-out motion-reduce:transition-none ${on ? 'outline-solid outline-amber-400' : 'outline-solid outline-transparent'}`
+}
+
 export function Field({ label, highlight, children }: { label: string; highlight?: boolean; children: ReactNode }) {
   return (
-    <label className={`block space-y-1 ${highlight ? 'rounded-lg p-1 ring-2 ring-amber-400' : ''}`}>
+    <label className={`block space-y-1 ${highlight === undefined ? '' : highlightCls(highlight)}`}>
       <span className="text-[13px] font-medium text-zinc-500">{label}</span>
       {children}
     </label>
