@@ -11,3 +11,6 @@ app/src-tauri/gen/
 
 # cache local do hook do impeccable
 .impeccable/hook.cache.json
+
+# config real do agente (tem chave do Supabase)
+agent/agent.json
