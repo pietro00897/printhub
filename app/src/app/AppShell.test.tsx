@@ -72,3 +72,11 @@ test('atalho "Reportar problema" aparece quando o app passa o envio', () => {
   // um no trilho do PC e outro no topo da tela do celular
   expect(screen.getAllByRole('button', { name: 'Reportar problema' })).toHaveLength(2)
 })
+
+test('modo simples (sem agente): "Fatiados" some da navegação; o resto fica', () => {
+  render(<MemoryRouter><AppShell simple /></MemoryRouter>)
+  expect(screen.queryByRole('link', { name: 'Fatiados' })).not.toBeInTheDocument()
+  for (const name of ['Orçamento', 'Orçamentos', 'Projetos', 'Clientes', 'Estoque', 'Impressoras', 'Config']) {
+    expect(screen.getByRole('link', { name })).toBeInTheDocument()
+  }
+})

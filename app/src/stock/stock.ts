@@ -1,4 +1,4 @@
-import type { CostSettings, Location, QuoteMaterial, Spool, SpoolEvent } from '../domain/types'
+import type { CostSettings, Filament, Location, QuoteMaterial, Spool, SpoolEvent } from '../domain/types'
 
 const BASE_KINDS = new Set(['create', 'weigh', 'adjust'])
 
@@ -130,4 +130,33 @@ export function suggestAllocations(
     out.push({ filamentId: m.filamentId, grams: m.grams * copies, spoolId: pick ? pick.spool.id : null, index })
   }
   return out
+}
+
+/**
+ * Custo por grama do rolo (centavos/g): o preço pago neste rolo quando existe; rolos antigos (sem preço próprio)
+ * usam o preço atual do filamento. 0 se não há como saber.
+ */
+export function spoolCentsPerGram(spool: Spool, filament: Filament | undefined): number {
+  if (spool.pricePaidCents !== undefined && spool.pricePaidCents > 0 && spool.initialNetG > 0) return spool.pricePaidCents / spool.initialNetG
+  if (filament && filament.pricePaidCents > 0 && filament.spoolWeightG > 0) return filament.pricePaidCents / filament.spoolWeightG
+  return 0
+}
+
+/** Preço sugerido para um rolo novo: o do filamento, proporcional ao peso líquido do rolo. */
+export function defaultSpoolPriceCents(filament: Filament | undefined, netG: number): number {
+  if (!filament || !(filament.spoolWeightG > 0) || !(netG > 0)) return 0
+  return Math.round((filament.pricePaidCents * netG) / filament.spoolWeightG)
+}
+
+/** Valor e peso do que sobra nos rolos ativos (restante × custo por grama de cada rolo). */
+export function stockValue(views: SpoolView[], filaments: Filament[]): { cents: number; grams: number } {
+  const byId = new Map(filaments.map((f) => [f.id, f]))
+  let cents = 0
+  let grams = 0
+  for (const v of views) {
+    if (v.spool.status !== 'active') continue
+    grams += v.remainingG
+    cents += v.remainingG * spoolCentsPerGram(v.spool, byId.get(v.spool.filamentId))
+  }
+  return { cents: Math.round(cents), grams }
 }

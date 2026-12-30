@@ -4,11 +4,11 @@ import { useEffect, useRef, useState } from 'react'
 import { repo } from '../db/repo'
 import { SETTINGS_ID } from '../db/seeds'
 import { newId } from '../domain/ids'
-import { DEFAULT_PRINTER_AI, type AiSensitivity, type Agent, type CostSettings, type PrinterProfile, type SalesChannel, type SlicePresets, type SlicerKind } from '../domain/types'
+import { DEFAULT_PRINTER_AI, type AiSensitivity, type Agent, type CostSettings, type PrinterProfile, type SlicePresets, type SlicerKind } from '../domain/types'
 import { Field, MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { focusFirstInvalid } from '../ui/formValidity'
 import { PlusIcon } from '../ui/icons'
-import { PageHeader, SectionTitle, dialogCls, surfaceCls } from '../ui/layout'
+import { PageHeader, SectionTitle, surfaceCls } from '../ui/layout'
 import { presetOptions, printerSlicer } from '../agents/agentsClient'
 import { useAgents } from '../agents/useAgents'
 import { AgentsSection } from './AgentsSection'
@@ -22,6 +22,13 @@ import { NotificationsSection } from './NotificationsSection'
 import { DraftNotice } from '../draft/DraftNotice'
 import { PRINTERS_SECTION, hashParam } from './configLinks'
 import { useDraft } from '../draft/useDraft'
+import { useHasAgent } from '../app/agentModeContext'
+import { AdvancedFeatures } from './AdvancedFeatures'
+import { AddPrinterFromModel } from './AddPrinterFromModel'
+import { OnboardingRedoSection } from './OnboardingRedoSection'
+import { ChannelsSection } from './ChannelsSection'
+import { RemoveConfirm } from './RemoveConfirm'
+import { FAILURE_HELP, MARGIN_HELP } from '../quote/helpTexts'
 
 const grid = 'grid gap-x-4 gap-y-3 md:grid-cols-2'
 const card = `p-4 ${grid} ${surfaceCls}`
@@ -40,7 +47,7 @@ function CostForm({ initial }: { initial: CostSettings }) {
   const { value: s, setValue: setS, recovered, clear, discard } = useDraft('settings:cost', () => ({
     energyCentsPerKwh: initial.energyCentsPerKwh, laborCentsPerHour: initial.laborCentsPerHour, failureRatePct: initial.failureRatePct,
     marginPct: initial.marginPct, packagingCents: initial.packagingCents, quoteValidityDays: initial.quoteValidityDays,
-    lowStockG: initial.lowStockG, estimateFillPercent: initial.estimateFillPercent,
+    lowStockG: initial.lowStockG, estimateFillPercent: initial.estimateFillPercent, minOrderCents: initial.minOrderCents ?? 0,
   }))
   const [saved, setSaved] = useState(false)
   const set = (patch: Partial<CostSettings>) => {
@@ -71,6 +78,7 @@ function CostForm({ initial }: { initial: CostSettings }) {
           quoteValidityDays: s.quoteValidityDays,
           lowStockG: s.lowStockG,
           estimateFillPercent: s.estimateFillPercent,
+          minOrderCents: s.minOrderCents ?? 0,
         })
         clear()
         setSaved(true)
@@ -78,10 +86,14 @@ function CostForm({ initial }: { initial: CostSettings }) {
     >
       <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
       <MoneyInput label="Tarifa de energia (R$/kWh)" min={0} cents={s.energyCentsPerKwh} onChange={(energyCentsPerKwh) => set({ energyCentsPerKwh })} />
-      <MoneyInput label="Valor da sua hora (R$)" min={0} cents={s.laborCentsPerHour} onChange={(laborCentsPerHour) => set({ laborCentsPerHour })} />
-      <NumberInput label="Taxa de falha (%)" min={0} max={100} value={s.failureRatePct} onChange={(failureRatePct) => set({ failureRatePct })} />
-      <NumberInput label="Margem padrão (%)" min={0} value={s.marginPct} onChange={(marginPct) => set({ marginPct })} />
-      <MoneyInput label="Embalagem padrão" min={0} cents={s.packagingCents} onChange={(packagingCents) => set({ packagingCents })} />
+      <MoneyInput label="Valor da sua hora (R$)" min={0} cents={s.laborCentsPerHour} onChange={(laborCentsPerHour) => set({ laborCentsPerHour })}
+        help="Vale para o acabamento de cada peça (tirar suporte, lixar, embalar)." />
+      <NumberInput label="Taxa de falha (%)" min={0} max={100} value={s.failureRatePct} onChange={(failureRatePct) => set({ failureRatePct })} help={FAILURE_HELP} />
+      <NumberInput label="Margem padrão (%)" min={0} value={s.marginPct} onChange={(marginPct) => set({ marginPct })} help={MARGIN_HELP} />
+      <MoneyInput label="Embalagem padrão" min={0} cents={s.packagingCents} onChange={(packagingCents) => set({ packagingCents })}
+        help="Caixa, plástico, etiqueta: entra no custo e recebe margem. O frete é à parte, sem margem." />
+      <MoneyInput label="Preço mínimo por pedido" min={0} cents={s.minOrderCents ?? 0} onChange={(minOrderCents) => set({ minOrderCents })}
+        help="Pedido pequeno não sai por menos que isso. 0 = sem mínimo." />
       <NumberInput label="Validade do orçamento (dias)" min={1} value={s.quoteValidityDays} onChange={(quoteValidityDays) => set({ quoteValidityDays })} />
       <NumberInput label="Estoque baixo abaixo de (g)" min={0} value={s.lowStockG ?? 150} onChange={(lowStockG) => set({ lowStockG })} />
       <NumberInput
@@ -181,20 +193,6 @@ function newPrinter(hasAgent: boolean): PrinterProfile {
 const presetFieldId = (printerId: string, key: keyof SlicePresets) => `printer-${printerId}-preset-${key}`
 
 /** Confirmação inline antes de remover (o padrão do app: Confirmar remoção / Cancelar). */
-function RemoveConfirm({ label, question, onConfirm, onCancel }: { label: string; question: string; onConfirm: () => void; onCancel: () => void }) {
-  const cancelRef = useRef<HTMLButtonElement>(null)
-  useEffect(() => { cancelRef.current?.focus() }, [])
-  return (
-    <div role="alertdialog" aria-label={label} className={`space-y-2 p-3 md:col-span-2 ${dialogCls}`}>
-      <p className="text-sm">{question}</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={buttonCls} onClick={onConfirm}>Confirmar remoção</button>
-        <button ref={cancelRef} type="button" className={secondaryButtonCls} onClick={onCancel}>Cancelar</button>
-      </div>
-    </div>
-  )
-}
-
 /** Copia o id da impressora (o agente precisa dele no agent.json). */
 function CopyId({ id }: { id: string }) {
   const [msg, setMsg] = useState<string | null>(null)
@@ -370,40 +368,13 @@ function PrinterRow({ printer, agents }: { printer: PrinterProfile; agents: Agen
   )
 }
 
-function ChannelRow({ channel }: { channel: SalesChannel }) {
-  const { value: c, setValue: setC, recovered, clear, discard } = useDraft(`channel:${channel.id}`, () => channel)
-  const [confirmingRemove, setConfirmingRemove] = useState(false)
-  return (
-    <form aria-label={`Canal ${channel.name}`} className={card} onSubmit={(e) => {
-      e.preventDefault()
-      if (focusFirstInvalid(e.currentTarget)) return
-      void repo.channels.save(c).then(clear)
-    }}>
-      <div className="md:col-span-2 empty:hidden"><DraftNotice recovered={recovered} onDiscard={discard} /></div>
-      <TextInput label="Nome" value={c.name} onChange={(name) => setC({ ...c, name })} />
-      <NumberInput label="Comissão (%)" min={0} max={99} value={c.commissionPct} onChange={(commissionPct) => setC({ ...c, commissionPct })} />
-      <MoneyInput label="Taxa fixa por venda" min={0} cents={c.fixedFeeCents} onChange={(fixedFeeCents) => setC({ ...c, fixedFeeCents })} />
-      <div className="flex items-end gap-2">
-        <button className={buttonCls}>Salvar</button>
-        {!confirmingRemove && <button type="button" className={secondaryButtonCls} onClick={() => setConfirmingRemove(true)}>Remover</button>}
-      </div>
-      {confirmingRemove && (
-        <RemoveConfirm
-          label={`Remover ${channel.name}`}
-          question={`Remover o canal ${channel.name}? Orçamentos já enviados não mudam. Nos rascunhos que usam ele, você vai escolher outro.`}
-          onCancel={() => setConfirmingRemove(false)}
-          onConfirm={() => { discard(); void repo.channels.remove(c.id) }}
-        />
-      )}
-    </form>
-  )
-}
-
 export function SettingsScreen({ onLogout, changePassword, deleteAccount }: { onLogout?: () => void; changePassword?: (password: string) => Promise<void>; deleteAccount?: () => Promise<void> }) {
   const settings = useLiveQuery(() => repo.settings.get(SETTINGS_ID), [])
   const printers = useLiveQuery(() => repo.printers.list(), []) ?? []
   const channels = useLiveQuery(() => repo.channels.list(), []) ?? []
   const { agents } = useAgents()
+  // Modo simples: sem agente na conta, Agentes e Notificações ficam recolhidos em "Recursos avançados".
+  const hasAgent = useHasAgent()
   // Vindo de "Adicionar ou editar impressoras" (`#/config?secao=impressoras`): rola até a seção uma vez.
   const scrolledToPrinters = useRef(false)
   const printersRef = (el: HTMLElement | null) => {
@@ -416,6 +387,7 @@ export function SettingsScreen({ onLogout, changePassword, deleteAccount }: { on
   return (
     <div className="space-y-8 [&>section:not(:first-of-type)]:border-t [&>section:not(:first-of-type)]:border-zinc-300 [&>section:not(:first-of-type)]:pt-8 dark:[&>section:not(:first-of-type)]:border-zinc-700">
       <PageHeader title="Configurações" />
+      <OnboardingRedoSection />
       <section className="space-y-4">
         <SectionTitle>Custos</SectionTitle>
         <CostForm initial={settings} />
@@ -425,36 +397,34 @@ export function SettingsScreen({ onLogout, changePassword, deleteAccount }: { on
 
       <LocationsSection />
 
-      <AgentsSection />
+      {hasAgent && <AgentsSection />}
 
       <section id={PRINTERS_SECTION} ref={printersRef} className="scroll-mt-4 space-y-4">
         <SectionTitle>Impressoras</SectionTitle>
         {printers.map((p) => <PrinterRow key={p.id} printer={p} agents={agents} />)}
-        <button
-          type="button"
-          className={secondaryButtonCls}
-          onClick={() => void repo.printers.save(newPrinter(agents.length > 0))}
-        >
-          <PlusIcon />
-          Adicionar impressora
-        </button>
+        <div className="flex flex-wrap items-start gap-2">
+          <button
+            type="button"
+            className={secondaryButtonCls}
+            onClick={() => void repo.printers.save(newPrinter(agents.length > 0))}
+          >
+            <PlusIcon />
+            Adicionar impressora
+          </button>
+          <AddPrinterFromModel hasAgent={agents.length > 0} />
+        </div>
       </section>
 
-      <NotificationsSection />
+      {hasAgent && <NotificationsSection />}
 
-      <section className="space-y-4">
-        <SectionTitle>Canais de venda</SectionTitle>
-        <p className="text-[12.5px] text-zinc-500">Confira as taxas atuais de cada marketplace: elas mudam com frequência.</p>
-        {channels.map((c) => <ChannelRow key={c.id} channel={c} />)}
-        <button
-          type="button"
-          className={secondaryButtonCls}
-          onClick={() => void repo.channels.save({ id: newId(), name: 'Novo canal', commissionPct: 0, fixedFeeCents: 0, updatedAt: '', deleted: false })}
-        >
-          <PlusIcon />
-          Adicionar canal
-        </button>
-      </section>
+      <ChannelsSection channels={channels} />
+
+      {!hasAgent && (
+        <AdvancedFeatures>
+          <AgentsSection />
+          <NotificationsSection />
+        </AdvancedFeatures>
+      )}
 
       {changePassword && <PasswordSection changePassword={changePassword} recovering={window.location.hash.includes('senha=nova')} />}
 

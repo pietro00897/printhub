@@ -4,6 +4,7 @@ import { formatBRL, parseBRL } from '../domain/money'
 import type { CalcBreakdown } from '../domain/types'
 import { canAnimate, EASE_OUT, EASE_PRINT, prefersReducedMotion } from './motion'
 import { priceLayers, type LayerKey, type PriceLayer } from './priceLayers'
+import { centsPerGram, type RoundMode } from '../calc/pricing'
 
 const numFmt = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmt = (cents: number) => numFmt.format(Math.round(cents) / 100)
@@ -21,6 +22,8 @@ const LOSS_COLOR = 'var(--color-graphite-loss)'
 const MIN_SHARE = 0.035
 const INK = 'text-graphite-ink'
 const MUTED = 'text-graphite-muted'
+const ROUND_BTN =
+  'min-h-11 min-w-11 rounded-lg border border-graphite-field px-3 font-semibold tabular-nums transition-colors duration-150 hover:border-graphite-muted hover:bg-white/5 focus-visible:outline-orange-300 md:min-h-9'
 const PLATE_SURFACE =
   'border border-plate-edge bg-plate text-graphite-ink shadow-plate'
 
@@ -152,6 +155,10 @@ export function PricePlate(props: {
   pending?: boolean
   /** Mão de obra zerada em todos os itens: aviso discreto com atalho para o campo. */
   onAddLabor?: () => void
+  /** Botões "Inteiro" e ",90": arredondam para cima o preço por unidade. Ausente = sem os botões. */
+  onRound?: (mode: RoundMode) => void
+  /** Gramas do pedido todo, para o "R$ por grama". */
+  totalGrams?: number
 }) {
   const b = props.breakdown
   const layers = priceLayers(b, { quantity: props.quantity, extrasCents: props.extrasCents })
@@ -194,6 +201,8 @@ export function PricePlate(props: {
   const multi = props.items.length > 1
   const pending = !!props.pending
   const singleQty = multi ? 1 : (props.items[0]?.quantity ?? 1)
+  const discounted = !!b.discountCents && b.listPriceCents != null
+  const perGram = centsPerGram(b.finalPriceCents, props.totalGrams ?? 0)
 
   return (
     <>
@@ -213,6 +222,12 @@ export function PricePlate(props: {
           <span ref={priceRef} />
         </p>
         <p className="sr-only" aria-live="polite">{pending ? 'Preço: preencha tempo e gramas' : `Preço ${formatBRL(b.finalPriceCents)}`}</p>
+        {!pending && discounted && (
+          <p className={`mt-1.5 text-sm ${MUTED}`} data-testid="price-discount">
+            <s className="num" aria-label={`Sem desconto: ${formatBRL(b.listPriceCents!)}`}>{formatBRL(b.listPriceCents!)}</s>
+            {' '}· desconto de <b className={`num font-[650] ${INK}`}>{formatBRL(b.discountCents!)}</b>
+          </p>
+        )}
         {!pending && singleQty > 1 && (
           <p className={`mt-1.5 text-sm ${MUTED}`} data-testid="price-each">
             <b className={`num font-[650] ${INK}`}>{unitPriceText(b.finalPriceCents, singleQty)}</b> cada · {singleQty} unidades
@@ -271,11 +286,17 @@ export function PricePlate(props: {
             Sugerido <b className={`num font-medium ${INK}`} data-testid="stat-Preço sugerido">{formatBRL(b.suggestedPriceCents)}</b>
           </span>
         </div>
+        {(perGram != null || b.minimumCents != null) && (
+          <div className={`mt-1 flex flex-wrap justify-between gap-x-3 text-[12.5px] ${MUTED}`}>
+            {perGram != null && <span className="num" data-testid="per-gram">{formatBRL(perGram)}/g</span>}
+            {b.minimumCents != null && <span data-testid="min-order">Subiu pro mínimo de {formatBRL(b.minimumCents)}</span>}
+          </div>
+        )}
         {props.onAddLabor && (
           <p className={`mt-2.5 text-[12.5px] ${MUTED}`} data-testid="no-labor">
             Sem mão de obra: o seu tempo (tirar suporte, lixar, embalar) não está no preço.{' '}
             <button type="button" className="rounded font-semibold text-orange-300 hover:underline focus-visible:outline-orange-300" onClick={props.onAddLabor}>
-              Incluir horas
+              Incluir acabamento
             </button>
           </p>
         )}
@@ -311,6 +332,14 @@ export function PricePlate(props: {
               </button>
             )}
           </>
+        )}
+
+        {props.onRound && !pending && !props.frozen && (
+          <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px]" role="group" aria-label="Arredondar o preço por unidade para cima">
+            <span className={MUTED}>Arredondar</span>
+            <button type="button" className={ROUND_BTN} onClick={() => props.onRound?.('whole')}>Inteiro</button>
+            <button type="button" className={ROUND_BTN} onClick={() => props.onRound?.('ninety')}>,90</button>
+          </div>
         )}
 
         {props.actions && <div className="mt-5">{props.actions}</div>}

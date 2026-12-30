@@ -3,6 +3,7 @@ import { repos } from '../db/repo'
 import { newId, nowIso } from '../domain/ids'
 import { withWaste } from '../project/record'
 import type { PartWaste, Spool, SpoolEvent, SpoolEventKind, SpoolStatus } from '../domain/types'
+import { queueLowStockCheck } from './lowStockAlert'
 import { netFromGross, nextSpoolCode, type Allocation } from './stock'
 
 export interface NewSpoolInput {
@@ -12,6 +13,8 @@ export interface NewSpoolInput {
   tareG: number
   notes?: string
   quantity?: number
+  /** Preço pago por rolo (centavos); ausente = o rolo usa o preço do filamento. */
+  pricePaidCents?: number
 }
 
 export function blankEvent(spoolId: string, kind: SpoolEventKind, now: Date, extra: Partial<SpoolEvent>): SpoolEvent {
@@ -36,6 +39,7 @@ export async function createSpools(input: NewSpoolInput, now: Date = new Date(),
       id: newId(), updatedAt: '', deleted: false, filamentId: input.filamentId, locationId: input.locationId, code,
       initialNetG: input.initialNetG, tareG: input.tareG, status: 'active', tagUid: null, notes: input.notes ?? '',
       createdAt: now.toISOString(),
+      ...(input.pricePaidCents !== undefined && input.pricePaidCents > 0 ? { pricePaidCents: Math.round(input.pricePaidCents) } : {}),
     })
     await r.spoolEvents.save(blankEvent(spool.id, 'create', now, { netG: input.initialNetG, toLocationId: input.locationId }))
     created.push(spool)
@@ -57,7 +61,9 @@ export async function weighSpool(
     tare = opts.tareG
     await r.spools.update(spoolId, (s) => ({ ...s, tareG: tare }))
   }
-  return r.spoolEvents.save(blankEvent(spoolId, 'weigh', opts.now ?? new Date(), { netG: netFromGross(grossG, tare), note: opts.note ?? '' }))
+  const saved = await r.spoolEvents.save(blankEvent(spoolId, 'weigh', opts.now ?? new Date(), { netG: netFromGross(grossG, tare), note: opts.note ?? '' }))
+  queueLowStockCheck([spoolId], db)
+  return saved
 }
 
 export async function consumeSpool(
@@ -66,16 +72,20 @@ export async function consumeSpool(
   opts: { note?: string; projectId?: string; partId?: string; now?: Date; id?: string } = {},
   db: PrintHubDB = defaultDb,
 ): Promise<SpoolEvent> {
-  return repos(db).spoolEvents.save(
+  const saved = await repos(db).spoolEvents.save(
     blankEvent(spoolId, 'consume', opts.now ?? new Date(), {
       ...(opts.id ? { id: opts.id } : {}),
       deltaG: grams, note: opts.note ?? '', projectId: opts.projectId ?? null, partId: opts.partId ?? null,
     }),
   )
+  queueLowStockCheck([spoolId], db)
+  return saved
 }
 
 export async function adjustSpool(spoolId: string, netG: number, note = '', now: Date = new Date(), db: PrintHubDB = defaultDb): Promise<SpoolEvent> {
-  return repos(db).spoolEvents.save(blankEvent(spoolId, 'adjust', now, { netG, note }))
+  const saved = await repos(db).spoolEvents.save(blankEvent(spoolId, 'adjust', now, { netG, note }))
+  queueLowStockCheck([spoolId], db)
+  return saved
 }
 
 // Sem evento se o rolo já está no destino (ou não existe).
@@ -117,7 +127,7 @@ export async function deductForPart(
   opts: DeductForPartOptions = {},
 ): Promise<SpoolEvent[]> {
   const r = repos(db)
-  return db.transaction('rw', db.projects, db.spoolEvents, async () => {
+  const done = await db.transaction('rw', db.projects, db.spoolEvents, async () => {
     // Estado atual do banco: a peça pode ter saído de "impressa" enquanto o diálogo estava aberto
     const part = (await r.projects.get(projectId))?.parts.find((p) => p.id === partId)
     if (!part || (part.status !== 'printed' && !opts.markPrinted)) return []
@@ -133,10 +143,12 @@ export async function deductForPart(
       )
     }
     if (opts.markPrinted && part.status !== 'printed' && out.length > 0) {
-      await r.projects.update(projectId, (cur) => ({ ...cur, parts: cur.parts.map((p) => (p.id === partId ? { ...p, status: 'printed' } : p)) }))
+      await r.projects.update(projectId, (cur) => ({ ...cur, parts: cur.parts.map((p) => (p.id === partId ? { ...p, status: 'printed', printedCount: p.quantity } : p)) }))
     }
     return out
   })
+  queueLowStockCheck(done.map((e) => e.spoolId), db)
+  return done
 }
 
 export async function revertPart(projectId: string, partId: string, db: PrintHubDB = defaultDb): Promise<number> {

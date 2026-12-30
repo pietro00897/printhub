@@ -30,6 +30,23 @@ export const findClientByName = (clients: Client[], name: string): Client | unde
   return key ? clients.find((c) => clientNameKey(c.name) === key) : undefined
 }
 
+const MAX_SUGGESTIONS = 6
+
+/** Clientes cujo nome contém o que foi digitado (sem acento nem caixa); quem começa com o texto vem antes. */
+export function suggestClients(clients: Client[], text: string): Client[] {
+  const key = clientNameKey(text)
+  if (!key) return []
+  const starts: Client[] = []
+  const contains: Client[] = []
+  for (const c of clients) {
+    const k = clientNameKey(c.name)
+    if (k === key) continue // já está escrito
+    if (k.startsWith(key)) starts.push(c)
+    else if (k.includes(key)) contains.push(c)
+  }
+  return [...starts, ...contains].slice(0, MAX_SUGGESTIONS)
+}
+
 /** Uma linha por cliente; ignora linhas vazias e marcadores de lista ("-", "•", "1."), e nomes repetidos. */
 export function parseNames(text: string, existing: string[] = []): string[] {
   const seen = new Set(existing.map(clientNameKey))
@@ -60,6 +77,25 @@ export async function addClients(names: string[], db: PrintHubDB = defaultDb): P
   return n
 }
 
+/**
+ * Cliente com esse nome: o que já existe (mesma regra de nome repetido) ou um novo no fim da lista.
+ * Com `phone`, grava o WhatsApp no novo e no existente que ainda não tem um.
+ */
+export async function ensureClient(name: string, phone = '', db: PrintHubDB = defaultDb): Promise<Client> {
+  const r = repos(db).clients
+  const all = await r.list()
+  const clean = name.trim().replace(/\s+/g, ' ')
+  const tel = phone.trim()
+  if (!clean) throw new Error('Cliente sem nome.')
+  const same = findClientByName(all, clean)
+  if (same) {
+    if (!tel || same.phone?.trim()) return same
+    return (await r.update(same.id, (c) => ({ ...c, phone: tel }))) ?? same
+  }
+  const position = all.reduce((m, c) => Math.max(m, c.position), -1) + 1
+  return r.save({ id: newId(), name: clean, stage: 'orcamento', position, orders: [], notes: '', updatedAt: '', deleted: false, ...(tel && { phone: tel }) })
+}
+
 export async function setStage(id: string, stage: ClientStage, db: PrintHubDB = defaultDb, keepPosition = false): Promise<void> {
   const r = repos(db).clients
   const top = (await r.list()).reduce((m, c) => Math.min(m, c.position), 0) - 1
@@ -67,7 +103,7 @@ export async function setStage(id: string, stage: ClientStage, db: PrintHubDB = 
   await r.update(id, (c) => (c.stage === stage ? c : { ...c, stage, position: c.stage === 'pago' && !keepPosition ? top : c.position }))
 }
 
-export async function updateClient(id: string, patch: Partial<Pick<Client, 'name' | 'notes' | 'orders'>>, db: PrintHubDB = defaultDb): Promise<void> {
+export async function updateClient(id: string, patch: Partial<Pick<Client, 'name' | 'notes' | 'orders' | 'phone'>>, db: PrintHubDB = defaultDb): Promise<void> {
   await repos(db).clients.update(id, (c) => ({ ...c, ...patch }))
 }
 

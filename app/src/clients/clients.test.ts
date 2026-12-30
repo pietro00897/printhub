@@ -84,3 +84,15 @@ test('nome repetido (maiúsculas, acentos, espaços) não vira outro cliente', a
   expect(await names()).toEqual(['João Silva', 'Maria'])
   expect(parseNames('Joao Silva\nJoão  silva\nAna', ['JOÃO SILVA'])).toEqual(['Ana'])
 })
+
+test('ensureClient não duplica pelo nome e só preenche o WhatsApp de quem ainda não tem', async () => {
+  const { ensureClient } = await import('./clients')
+  const a = await ensureClient('  Ana   Teste ', '', db)
+  expect(a.name).toBe('Ana Teste')
+  const again = await ensureClient('ana teste', '(32) 99999-1234', db)
+  expect(again.id).toBe(a.id)
+  expect(again.phone).toBe('(32) 99999-1234')
+  const keep = await ensureClient('ANA TESTE', '(11) 98888-0000', db)
+  expect(keep.phone).toBe('(32) 99999-1234')
+  expect(await repos(db).clients.list()).toHaveLength(1)
+})
