@@ -10,6 +10,7 @@ import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls
 import { AlertIcon, ChevronRightIcon, PlusIcon, SlicedIcon, UploadIcon } from '../ui/icons'
 import { SlicedPickerDialog } from '../sliced/SlicedPicker'
 import { ClientNameField } from '../clients/ClientNameField'
+import { rememberQuoteDefaults } from './lastDefaults'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, reestimate, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
 import { IMPORT_ACCEPT, rowFromParsed, type ImportRow } from './importFiles'
@@ -89,7 +90,7 @@ export function QuickQuoteEditor({
 }) {
   const frozen = !!initial && initial.status !== 'draft'
   // O formulário é rascunho: trocar de aba e voltar (ou reabrir o app) não perde o que foi digitado.
-  const { value: form, setValue: setForm, recovered, clear: clearDraft, discard: discardDraft } = useDraft<QuoteForm>(
+  const { value: form, setValue: setForm, recovered, clear: clearDraft, discard: discardDraft, reset: resetDraft } = useDraft<QuoteForm>(
     initial ? `quote:${initial.id}` : 'quote:new',
     () => (initial ? formFromQuote(initial) : emptyForm(ctx)),
     { version: initial?.updatedAt },
@@ -174,6 +175,8 @@ export function QuickQuoteEditor({
   const updateItem = (id: string, patch: Partial<ItemForm>) => {
     // Outra impressora: o fatiamento em curso (ou o aviso dele) era da anterior.
     if (patch.printerId !== undefined && patch.printerId !== itemsRef.current.find((it) => it.id === id)?.printerId) slices.discard(id)
+    // A impressora escolhida fica: o próximo orçamento (mesmo depois de fechar o app) já começa com ela.
+    if (patch.printerId && !frozen) rememberQuoteDefaults({ printerId: patch.printerId })
     const table = tables[id]
     const exact = table && { hours: table.exactHours, materials: table.exactMaterials }
     setForm((f) => {
@@ -244,10 +247,11 @@ export function QuickQuoteEditor({
     const old = form.items.find((it) => it.id === itemId)
     if (!t || !old) return
     slices.discard(itemId)
-    // As horas das linhas estimadas vieram da impressora padrão; recalcula pela do conjunto.
+    // As horas das linhas estimadas vieram da impressora padrão da importação; recalcula sempre pela do
+    // conjunto (o item novo pode já nascer com ela como padrão, e aí `reestimate` acharia que nada mudou).
     const created = rowsToItems(t.rows, 'separate', '', ctx).map((n) => ({
       ...n,
-      ...reestimate(n, { printerId: old.printerId }, ctx),
+      ...reestimate({ ...n, printerId: '' }, { printerId: old.printerId }, ctx),
       quantity: n.quantity * old.quantity,
     }))
     setForm((f) => ({ ...f, items: f.items.flatMap((it) => (it.id === itemId ? created : [it])) }))
@@ -444,7 +448,27 @@ export function QuickQuoteEditor({
         )}
         <header className="mb-5 flex flex-col gap-1 md:flex-row md:items-baseline md:justify-between md:gap-4">
           <h1 className="text-[26px] leading-[1.1] tracking-[-0.02em] text-balance [font-stretch:112%] [font-weight:680] md:text-[30px]">{title}</h1>
-          <p className="shrink-0 text-[13px] text-zinc-500">{statusLine}</p>
+          <div className="flex shrink-0 items-center gap-3">
+            <p className="text-[13px] text-zinc-500">{statusLine}</p>
+            {!initial && (
+              <button
+                type="button"
+                className="inline-flex min-h-9 items-center rounded-full border border-zinc-300 px-3 text-[13px] font-semibold hover:bg-zinc-900/5 dark:border-zinc-600 dark:hover:bg-white/5"
+                onClick={() => {
+                  // Limpa tudo; a impressora fica (a última escolhida).
+                  Object.keys(slices.states).forEach(slices.discard)
+                  setMissing({})
+                  setParseWarnings([])
+                  setModelFiles({})
+                  setTables({})
+                  resetDraft(emptyForm(ctx))
+                  setAnnounce('Orçamento limpo. A impressora continua a mesma.')
+                }}
+              >
+                Começar outro
+              </button>
+            )}
+          </div>
         </header>
 
         {frozen && initial && (

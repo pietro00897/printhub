@@ -5,6 +5,7 @@ import { flushDraft, getDraft, removeDraft, setDraft } from './drafts'
  * Como `useState`, mas o valor vira rascunho: sobrevive a trocar de aba e voltar.
  * - `clear()`: salvou; apaga o rascunho e o valor atual passa a ser a nova base.
  * - `discard()`: descartou; apaga o rascunho e volta ao valor inicial.
+ * - `reset(next)`: começar de novo com `next` como base (ex.: "Novo orçamento"); apaga o rascunho.
  * A `key` identifica a tela e o registro (ex.: `quote:new`, `printer:<id>`) e não muda durante a vida da tela.
  * `version` (ex.: o `updatedAt` do registro) invalida um rascunho de uma versão antiga.
  * O valor precisa ser JSON puro (sem File, Date, função) e sem segredos.
@@ -65,8 +66,20 @@ export function useDraft<T>(key: string, initial: () => T, opts: { version?: str
     setRecovered(false)
   }, [key])
 
+  const reset = useCallback(
+    (next: T) => {
+      removeDraft(key)
+      ref.current = next
+      baseValue.current = next
+      baseJson.current = JSON.stringify(next)
+      setValueState(next)
+      setRecovered(false)
+    },
+    [key],
+  )
+
   // Ao sair da tela, grava o que ainda estava pendente (a memória já está em dia).
   useEffect(() => () => flushDraft(key), [key])
 
-  return { value, setValue, recovered, clear, discard }
+  return { value, setValue, recovered, clear, discard, reset }
 }
