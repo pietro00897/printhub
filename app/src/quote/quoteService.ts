@@ -4,6 +4,7 @@ import type { CostSettings, Quote, QuoteItemsBreakdown } from '../domain/types'
 import { openExternal } from '../platform/openExternal'
 import { generateQuotePdf } from '../share/pdf'
 import { uploadQuotePdf } from '../share/upload'
+import { recordQuoteShared } from '../support/support'
 import { buildWhatsAppText, type ShareItem, whatsappUrl } from '../share/whatsapp'
 import type { QuoteContext, QuoteForm } from './form'
 import { effectivePdfStyle, itemDisplayName, normalizeQuote, quoteTitle, showImagesOf } from './items'
@@ -78,11 +79,13 @@ export async function shareOnWhatsApp(q: Quote, settings: CostSettings, userId: 
     ),
   )
   if (quote.status === 'draft') quote = await repo.quotes.save({ ...quote, status: 'sent' })
+  recordQuoteShared(quote.id)
   return quote
 }
 
 export async function openPdf(q: Quote, settings: CostSettings, userId: string): Promise<Quote> {
   const quote = await ensurePdf(q, settings, userId)
   await openExternal(quote.pdfUrl!)
+  recordQuoteShared(quote.id)
   return quote
 }

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { ChunkLoadError } from '../platform/loadChunk'
 import { FileIcon, WhatsAppIcon } from '../ui/icons'
 import { buttonCls } from '../ui/fields'
+import { SupportNudge } from '../support/SupportNudge'
 import { canAnimate, EASE_OUT, flashUntil, prefersReducedMotion } from './motion'
 
 type Handler = () => Promise<void>
@@ -110,6 +111,7 @@ export function QuoteActions(props: { online: boolean; frozen: boolean; onSave: 
         <p className="text-xs text-graphite-muted">Offline: o WhatsApp vai só com o texto. PDF e link ficam para quando houver internet.</p>
       )}
       {error && <p role="alert" className="text-sm text-graphite-loss">{error}</p>}
+      <SupportNudge />
     </div>
   )
 }

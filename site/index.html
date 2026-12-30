@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>PrintHub · Orçamento de impressão 3D grátis</title>
+    <meta name="description" content="Calcule o preço certo da sua impressão 3D, mande o orçamento no WhatsApp ou em PDF e controle o estoque de filamento. Grátis, no celular e no computador." />
+    <meta name="theme-color" content="#20262C" />
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="PrintHub" />
+    <meta property="og:title" content="PrintHub · Orçamento de impressão 3D grátis" />
+    <meta property="og:description" content="Preço certo da impressão 3D em segundos, orçamento no WhatsApp e estoque de filamento. Grátis." />
+    <meta property="og:image" content="icons/icon-512.png" />
+    <!-- FONTS -->
+    <link rel="stylesheet" href="landing.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./" aria-label="PrintHub, início">
+        <img src="icons/icon-192.png" alt="" width="30" height="30" />
+        <span>PrintHub</span>
+      </a>
+      <a class="top-link" href="app/">Abrir o app</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <div class="hero-text">
+          <p class="eyebrow">Para quem vende impressão 3D</p>
+          <h1>O preço certo da sua peça, em segundos.</h1>
+          <p class="lead">
+            Filamento, energia, desgaste da máquina, mão de obra, falhas e lucro entram na conta. Depois é só mandar o
+            orçamento no WhatsApp ou em PDF. Grátis, no celular e no computador.
+          </p>
+          <div class="cta">
+            <a class="btn primary" href="app/">Usar agora</a>
+            <button class="btn secondary" type="button" id="install">Instalar no celular</button>
+          </div>
+          <p class="cta-note" id="install-note" role="status"></p>
+        </div>
+
+        <figure class="plate" aria-label="Exemplo de orçamento: chaveiro em PLA, 3 unidades, R$ 38,90">
+          <figcaption class="plate-head">
+            <span>Chaveiro personalizado</span>
+            <span class="chip">PLA · 3 un</span>
+          </figcaption>
+          <div class="layers" aria-hidden="true">
+            <div class="layer profit"><span>Lucro</span><b>R$ 12,40</b></div>
+            <div class="layer" style="--c: #c3cad0; --t: #22282e"><span>Taxas</span><b>R$ 2,10</b></div>
+            <div class="layer" style="--c: #97a2ab; --t: #22282e"><span>Falhas</span><b>R$ 1,30</b></div>
+            <div class="layer" style="--c: #828e98; --t: #22282e"><span>Mão de obra</span><b>R$ 9,00</b></div>
+            <div class="layer" style="--c: #6c7882"><span>Desgaste</span><b>R$ 3,20</b></div>
+            <div class="layer" style="--c: #56616b"><span>Energia</span><b>R$ 1,90</b></div>
+            <div class="layer filament" style="--c: #3b82c4"><span>Filamento azul · 74 g</span><b>R$ 9,00</b></div>
+            <div class="bed"></div>
+          </div>
+          <div class="price">
+            <span>Preço final</span>
+            <strong>R$ 38,90</strong>
+          </div>
+        </figure>
+      </section>
+
+      <section class="features" aria-labelledby="features-title">
+        <h2 id="features-title">Tudo que a oficina precisa, sem planilha</h2>
+        <ul>
+          <li>
+            <h3>Orçamento completo</h3>
+            <p>Várias peças no mesmo pedido, preço por canal de venda (Shopee, Mercado Livre, direto), desconto e preço mínimo.</p>
+          </li>
+          <li>
+            <h3>Pronto pro cliente</h3>
+            <p>Manda no WhatsApp com o link do PDF, já com a validade. O cliente aprovou? Marca e vira projeto.</p>
+          </li>
+          <li>
+            <h3>Estoque de filamento</h3>
+            <p>Quanto sobrou em cada bobina, o que está acabando e quanto vale o seu estoque.</p>
+          </li>
+          <li>
+            <h3>Funciona sem internet</h3>
+            <p>Faça orçamentos offline. Quando a conexão volta, tudo sincroniza entre celular e computador.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="install" id="instalar" aria-labelledby="install-title">
+        <h2 id="install-title">Como instalar</h2>
+        <p class="section-lead">Não precisa de loja: o PrintHub vira um ícone na tela inicial e abre como app.</p>
+        <div class="steps">
+          <article data-os="android">
+            <h3>Android</h3>
+            <ol>
+              <li>Abra esta página no <b>Chrome</b>.</li>
+              <li>Toque em <b>Instalar no celular</b> aqui em cima, ou no menu <b>⋮</b> e em <b>Instalar app</b>.</li>
+              <li>Confirme. O ícone aparece na tela inicial.</li>
+            </ol>
+          </article>
+          <article data-os="ios">
+            <h3>iPhone e iPad</h3>
+            <ol>
+              <li>Abra esta página no <b>Safari</b>.</li>
+              <li>Toque em <b>Compartilhar</b> (o quadrado com a seta).</li>
+              <li>Escolha <b>Adicionar à Tela de Início</b> e toque em <b>Adicionar</b>.</li>
+            </ol>
+          </article>
+          <article data-os="desktop">
+            <h3>Computador</h3>
+            <ol>
+              <li>Abra no <b>Chrome</b> ou no <b>Edge</b>.</li>
+              <li>Clique no ícone de instalar na barra de endereço, ou em <b>Instalar no celular</b> aqui em cima.</li>
+              <li>Ou use direto no navegador, em <b>Usar agora</b>.</li>
+            </ol>
+          </article>
+        </div>
+      </section>
+
+      <section class="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Os dados dos seus clientes são só seus</h2>
+        <p>
+          Você entra com o Google ou com e-mail e senha. Cada conta só enxerga os próprios orçamentos, clientes e
+          estoque: o banco de dados recusa qualquer leitura de outra conta. O PrintHub não mostra anúncios e não vende
+          dados.
+        </p>
+        <a class="text-link" href="https://github.com/pietro00897/printhub/blob/main/docs/privacidade.md">Ler a política de privacidade</a>
+      </section>
+
+      <!-- PIX -->
+    </main>
+
+    <footer class="foot">
+      <span>PrintHub · grátis e de código aberto</span>
+      <a href="https://github.com/pietro00897/printhub">Código no GitHub</a>
+    </footer>
+
+    <script src="landing.js" defer></script>
+  </body>
+</html>

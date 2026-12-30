@@ -1,0 +1,35 @@
+name: Manter o Supabase ativo
+
+# O plano grátis do Supabase pausa o projeto depois de 7 dias sem uso.
+# Uma consulta leve a cada 3 dias evita isso. Usa só a chave pública (anon), a mesma que vai dentro do app;
+# a RLS devolve lista vazia para quem não está logado, então nenhum dado sai daqui.
+# Observação: o GitHub desliga agendamentos de repositório sem nenhum commit por 60 dias.
+on:
+  schedule:
+    - cron: '23 11 */3 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta leve no banco
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "Faltam os secrets VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY."
+            exit 1
+          fi
+          code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 \
+            -H "apikey: $SUPABASE_ANON_KEY" -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$SUPABASE_URL/rest/v1/records?select=id&limit=1")
+          echo "Supabase respondeu $code"
+          case "$code" in
+            2*|401|403) exit 0 ;;
+            *) exit 1 ;;
+          esac

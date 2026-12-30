@@ -6,7 +6,7 @@ Código: `settings/`, `app/LoginScreen.tsx`, `app/SyncProvider.tsx`, `draft/`, `
 Tudo em `#/config`, nesta ordem: Custos, Orçamento em PDF (nome, contato, estilo), Locais, Agentes (com as pastas dos fatiados), Impressoras, Notificações, Canais de venda, Trocar senha, Conta e privacidade (excluir conta), Sair.
 
 - **Links diretos**: `#/config?secao=impressoras`, `#/config?impressora=<id>`, `#/config?senha=nova`.
-- **Login**: e-mail e senha, Google, Apple, criar conta, reenviar confirmação, esqueci a senha.
+- **Login**: e-mail e senha, Google, Apple (só no iPhone; não aparece na web), criar conta, reenviar confirmação, esqueci a senha.
 - **Reportar problema**: rodapé do menu no PC, topo da tela no celular.
 
 ## Como testar

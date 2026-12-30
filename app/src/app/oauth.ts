@@ -46,11 +46,12 @@ export const signInWithGoogle = (client: AuthClient) => signInWithProvider(clien
 export const signInWithApple = (client: AuthClient) => signInWithProvider(client, 'apple')
 
 /**
- * "Entrar com a Apple" aparece no iPhone (a App Store exige quando há login do Google) e na versão web.
- * No Android e no Windows fica só o Google, que é o que quem usa esses aparelhos tem.
+ * "Entrar com a Apple" aparece só no iPhone (a App Store exige quando há login do Google).
+ * Na versão web ficaria dependendo da conta paga de desenvolvedor da Apple, então o site mostra
+ * Google e e-mail. No Android e no Windows fica só o Google, que é o que quem usa esses aparelhos tem.
  */
 export function showAppleSignIn(): boolean {
-  return Capacitor.getPlatform() === 'ios' || !isNativeApp()
+  return Capacitor.getPlatform() === 'ios'
 }
 
 const handledCodes = new Set<string>()
