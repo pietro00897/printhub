@@ -8,12 +8,13 @@ import { itemColorHex, itemDisplayName } from './items'
 import type { ItemForm, MissingField, QuoteContext } from './form'
 import { IMPORT_ACCEPT } from './importFiles'
 import { ItemImageField } from './ItemImageField'
+import { LABOR_MINUTES_LABEL, hoursToMinutes, minutesToHours } from './helpTexts'
 import { MaterialsEditor } from './MaterialsEditor'
 import { SliceControl, type SliceMulti } from './SliceControl'
 import type { BlockerLink, SliceState } from './useSliceJobs'
 
 /**
- * Um item do orçamento. Com `single`, devolve só as células de impressora, tempo e quantidade
+ * Um item do orçamento. Com `single`, devolve só as células de impressora, tempo, quantidade e acabamento
  * (a tela de 1 item continua como era); com vários itens, é um bloco completo.
  */
 export function ItemEditor({
@@ -69,6 +70,16 @@ export function ItemEditor({
     </div>
   )
   const quantity = <NumberInput label="Quantidade" min={1} value={item.quantity} onChange={(n) => onChange({ quantity: Math.max(1, Math.round(n)) })} />
+  // Acabamento em minutos por unidade (tirar suporte, lixar, embalar): guarda nas horas de mão de obra de sempre.
+  const finishing = (
+    <NumberInput
+      label="Acabamento (min)"
+      ariaLabel={LABOR_MINUTES_LABEL}
+      min={0}
+      value={hoursToMinutes(item.laborHours)}
+      onChange={(min) => onChange({ laborHours: minutesToHours(min) })}
+    />
+  )
   const parts = table ? table.parts.reduce((sum, p) => sum + p.copies, 0) : 0
   const multi: SliceMulti | undefined = table ? { parts, itemName: itemDisplayName(item, index), printerName: table.printerName } : undefined
   const showStrip = item.estimated || slice?.state?.status === 'done'
@@ -102,6 +113,7 @@ export function ItemEditor({
         {printer}
         {time}
         {quantity}
+        {finishing}
       </>
     )
   }
@@ -109,8 +121,9 @@ export function ItemEditor({
   const name = itemDisplayName(item, index)
   const titleId = `item-${item.id}-title`
   // O unitário pode ter fração de centavo (total digitado ÷ quantidade): o campo mostra arredondado.
-  const unitCents = Math.round(breakdown?.unitPriceCents ?? item.unitPriceCents ?? 0)
-  const subtotalCents = breakdown?.subtotalCents ?? unitCents * item.quantity
+  // Com desconto, o campo é o unitário antes dele (o desconto vale para o pedido todo).
+  const unitCents = Math.round(breakdown?.listUnitPriceCents ?? breakdown?.unitPriceCents ?? item.unitPriceCents ?? 0)
+  const subtotalCents = breakdown?.listSubtotalCents ?? breakdown?.subtotalCents ?? unitCents * item.quantity
 
   return (
     <section aria-labelledby={titleId} data-item-id={item.id} className="min-w-0 rounded-xl border border-zinc-300 p-4 dark:border-zinc-700">
@@ -172,7 +185,7 @@ export function ItemEditor({
         {printer}
         {time}
         {quantity}
-        <NumberInput label="Mão de obra (h/un)" min={0} ariaLabel="Mão de obra, em horas por unidade" value={item.laborHours} onChange={(laborHours) => onChange({ laborHours })} />
+        {finishing}
       </div>
 
       <div className="mt-4">

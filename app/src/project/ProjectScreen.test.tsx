@@ -287,3 +287,19 @@ test('a peça mostra o rótulo Custo ao lado do valor', async () => {
   expect(parts.length).toBeGreaterThan(0)
   expect(parts[0].nextElementSibling?.textContent).toMatch(/^R\$\s\d/)
 })
+
+test('trocar o nome do cliente desfaz o vínculo com o cliente cadastrado (volta a valer o nome)', async () => {
+  const project = { ...projectFromQuote(quote), clientId: 'c1' }
+  await repo.projects.save(project)
+  render(
+    <MemoryRouter initialEntries={[`/projeto/${project.id}`]}>
+      <Routes><Route path="/projeto/:id" element={<ProjectScreen />} /></Routes>
+    </MemoryRouter>,
+  )
+  const field = await screen.findByLabelText('Cliente')
+  await userEvent.clear(field)
+  await userEvent.type(field, 'Bruno')
+  await userEvent.tab()
+  await waitFor(async () => expect((await repo.projects.get(project.id))!.customer).toBe('Bruno'))
+  expect((await repo.projects.get(project.id))!.clientId).toBeUndefined()
+})

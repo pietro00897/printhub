@@ -209,3 +209,30 @@ test('preço final digitado com quantidade 3 grava o total exato no espelho anti
   expect(rec.finalPriceCents).toBe(10000)
   expect(rec.snapshot!.breakdown.finalPriceCents).toBe(10000)
 })
+
+test('desconto: gravado no orçamento e no snapshot, volta ao formulário; sem desconto o registro fica como antes', async () => {
+  const { formFromQuote } = await import('./form')
+  const withDiscount: QuoteForm = { ...form, discount: { kind: 'pct', value: 10 } }
+  const b = calc(withDiscount)
+  const rec = buildQuoteRecord(withDiscount, ctx, b)
+  expect(rec.discount).toEqual({ kind: 'pct', value: 10 })
+  expect(rec.snapshot!.breakdown.discountCents).toBe(b.discountCents)
+  expect(rec.snapshot!.items![0].subtotalCents).toBe(b.finalPriceCents)
+  expect(formFromQuote(rec).discount).toEqual({ kind: 'pct', value: 10 })
+  expect('discount' in buildQuoteRecord(form, ctx, breakdown)).toBe(false)
+  expect('discount' in buildQuoteRecord({ ...form, discount: { kind: 'cents', value: 0 } }, ctx, breakdown)).toBe(false)
+  expect(formFromQuote(buildQuoteRecord(form, ctx, breakdown)).discount).toBeNull()
+})
+
+test('preço mínimo das Config entra no cálculo do formulário', () => {
+  const input = buildItemsCalcInput(form, { ...ctx, settings: { ...SEED_SETTINGS, minOrderCents: 99900 } })!
+  expect(input.minOrderCents).toBe(99900)
+  expect(calculateQuoteItems(input).finalPriceCents).toBe(99900)
+})
+
+test('com desconto, o campo antigo finalPriceCents leva o total já com desconto (apps antigos e projeto)', () => {
+  const f: QuoteForm = { ...form, items: [{ ...item1, unitPriceCents: 5000 }], discount: { kind: 'cents', value: 1000 } }
+  const rec = buildQuoteRecord(f, ctx, calc(f))
+  expect(rec.finalPriceCents).toBe(4000)
+  expect(duplicateQuote(rec).finalPriceCents).toBe(4000)
+})

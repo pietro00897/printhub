@@ -3,7 +3,8 @@ import type { CostSettings, Filament, Location, PrinterProfile, SalesChannel, Sy
 import type { PrintHubDB, Stored } from './db'
 
 // Data antiga: qualquer edição real (local ou vinda da nuvem) sempre vence o seed.
-const EPOCH = '1970-01-01T00:00:00.000Z'
+export const SEED_EPOCH = '1970-01-01T00:00:00.000Z'
+const EPOCH = SEED_EPOCH
 export const SETTINGS_ID = 'singleton'
 
 // Uma impressora de exemplo para o orçamento funcionar logo na primeira abertura. Cada pessoa edita,
@@ -16,7 +17,16 @@ export const SEED_PRINTERS: PrinterProfile[] = [
 export const SEED_CHANNELS: SalesChannel[] = [
   { id: 'seed-channel-direct', name: 'Venda direta', commissionPct: 0, fixedFeeCents: 0, updatedAt: EPOCH, deleted: false },
   { id: 'seed-channel-ml', name: 'Mercado Livre (Clássico)', commissionPct: 14, fixedFeeCents: 675, updatedAt: EPOCH, deleted: false },
-  { id: 'seed-channel-shopee', name: 'Shopee', commissionPct: 20, fixedFeeCents: 400, updatedAt: EPOCH, deleted: false },
+  // Shopee 2026, segundo vendedores (as taxas mudam): faixas por preço da unidade, taxa fixa por item vendido
+  {
+    id: 'seed-channel-shopee', name: 'Shopee', commissionPct: 14, fixedFeeCents: 2600, feePer: 'unit',
+    tiers: [
+      { upToCents: 7999, commissionPct: 20, fixedFeeCents: 450 },
+      { upToCents: 9999, commissionPct: 14, fixedFeeCents: 1600 },
+      { upToCents: 19999, commissionPct: 14, fixedFeeCents: 2000 },
+    ],
+    updatedAt: EPOCH, deleted: false,
+  },
 ]
 
 export const SEED_FILAMENTS: Filament[] = [

@@ -94,7 +94,7 @@ export function ProjectsScreen({ today = localToday() }: { today?: string }) {
                     {p.dueDate && (
                       <span data-testid="due" className={`num ${overdue ? 'font-medium text-danger' : ''}`}>{formatDue(p.dueDate)}</span>
                     )}
-                    <span>{printed}/{total} peças</span>
+                    {total > 0 && <span className="num">{printed}/{total} impressas</span>}
                   </div>
                 </Link>
               </li>

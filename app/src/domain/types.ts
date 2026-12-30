@@ -73,12 +73,38 @@ export interface CostSettings extends Syncable {
   pdfStyle?: PdfStyle
   /** Preenchimento efetivo da estimativa por volume (5 a 100); ausente = 40. */
   estimateFillPercent?: number
+  /** Preço mínimo por pedido; ausente ou 0 = desligado. */
+  minOrderCents?: number
+  /** Quando a pessoa concluiu ou pulou a configuração inicial; ausente = nunca (registros antigos também). */
+  onboardingDoneAt?: string
+}
+
+/** Quando a taxa fixa do canal é cobrada: uma vez por pedido ou a cada unidade vendida. */
+export type ChannelFeePer = 'order' | 'unit'
+
+/** Faixa de preço do canal: até `upToCents` (inclusive) valem esta comissão e esta taxa fixa. */
+export interface ChannelTier {
+  upToCents: number
+  commissionPct: number
+  fixedFeeCents: number
 }
 
 export interface SalesChannel extends Syncable {
   name: string
+  /** Com faixas, vale acima da última faixa. */
   commissionPct: number
+  /** Com faixas, vale acima da última faixa. */
   fixedFeeCents: number
+  /** Registros antigos não têm: 'order' (como sempre foi). */
+  feePer?: ChannelFeePer
+  /** Faixas por preço (unitário com `feePer: 'unit'`, do pedido com 'order'); ausente ou vazio = sem faixas. */
+  tiers?: ChannelTier[]
+}
+
+/** Desconto do orçamento: `value` em % (0 a 100) ou em centavos. */
+export interface QuoteDiscount {
+  kind: 'pct' | 'cents'
+  value: number
 }
 
 export interface QuoteMaterial {
@@ -112,6 +138,12 @@ export interface CalcBreakdown {
   commissionCents: number
   profitCents: number
   effectiveMarginPct: number
+  /** Preço antes do desconto; só aparece com desconto. */
+  listPriceCents?: number
+  /** Desconto em centavos; só aparece com desconto. */
+  discountCents?: number
+  /** O sugerido subiu para o preço mínimo por pedido (o valor do mínimo); ausente = não subiu. */
+  minimumCents?: number
 }
 
 export interface QuoteItem {
@@ -134,6 +166,9 @@ export interface ItemBreakdown {
   suggestedUnitCents: number
   unitPriceCents: number // final (editado ou sugerido)
   subtotalCents: number // unitPriceCents × quantity
+  /** Com desconto: unitário e subtotal antes dele (`unitPriceCents`/`subtotalCents` já vêm com o desconto). */
+  listUnitPriceCents?: number
+  listSubtotalCents?: number
 }
 
 // filament/energy/wear/labor = TOTAIS do pedido (somados e × quantidade, sem falha).
@@ -191,6 +226,10 @@ export interface Quote extends Syncable {
   showImages?: boolean
   /** null/ausente = padrão das Config. */
   pdfStyle?: PdfStyle | null
+  /** Cliente cadastrado ligado a este orçamento (ausente em orçamentos antigos ou sem cliente cadastrado). */
+  clientId?: string
+  /** null/ausente = sem desconto. */
+  discount?: QuoteDiscount | null
   createdAt: string
 }
 
@@ -265,6 +304,8 @@ export interface Part {
   fileIds: string[]
   /** Desperdício das canceladas: entra no custo da peça, fora de `partDeductions` (não conta como baixa da peça). */
   waste?: PartWaste[]
+  /** Unidades já impressas (0 a `quantity`). Ausente = 0, ou `quantity` se a peça está "impressa". */
+  printedCount?: number
 }
 
 export interface FileRef {
@@ -311,6 +352,8 @@ export interface ProjectSnapshot {
 export interface Project extends Syncable {
   name: string
   customer: string
+  /** Cliente cadastrado ligado ao projeto (ausente em projetos antigos: vale o nome em `customer`). */
+  clientId?: string
   quoteId: string | null
   status: ProjectStatus
   channelId: string
@@ -345,6 +388,8 @@ export interface Spool extends Syncable {
   tagUid: string | null
   notes: string
   createdAt: string
+  /** Preço pago por este rolo (centavos, pelo `initialNetG`). Ausente = usa o preço do filamento. */
+  pricePaidCents?: number
 }
 
 /** Rolo carregado numa impressora: um registro por slot (id `load:<printerId>:<tool>`). */
@@ -365,6 +410,8 @@ export interface ClientOrder {
   delivered: number
   /** valor do pedido em centavos; opcional (ausente ou 0 = sem valor) */
   valueCents?: number
+  /** Projeto criado a partir deste pedido ("Transformar em projeto"); o pedido fica guardado como estava. */
+  projectId?: string
 }
 
 /** Cliente da lista de pedidos. `position` é a prioridade manual (menor = primeiro). */
@@ -374,6 +421,8 @@ export interface Client extends Syncable {
   position: number
   orders: ClientOrder[]
   notes: string
+  /** WhatsApp do cliente, como foi digitado (opcional). Fica só na conta de quem usa o app. */
+  phone?: string
 }
 
 export type SpoolEventKind = 'create' | 'weigh' | 'consume' | 'move' | 'adjust'

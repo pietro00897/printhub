@@ -47,3 +47,9 @@ test('quantidade 1 não repete o preço por unidade; 10 unidades mostram quanto 
 test('whatsappUrl codifica o texto', () => {
   expect(whatsappUrl('a b\nc')).toBe('https://wa.me/?text=a%20b%0Ac')
 })
+
+test('whatsappUrl com número abre direto a conversa; número inválido cai no envio sem destinatário', () => {
+  expect(whatsappUrl('oi', '5532999991234')).toBe('https://wa.me/5532999991234?text=oi')
+  expect(whatsappUrl('oi', null)).toBe('https://wa.me/?text=oi')
+  expect(whatsappUrl('oi', '55 32')).toBe('https://wa.me/?text=oi')
+})

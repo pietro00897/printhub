@@ -50,7 +50,7 @@ test('mostra nome, cliente, status, prazo, progresso e marca vencido em vermelho
   renderScreen()
   expect(await screen.findByText('Vaso')).toBeInTheDocument()
   expect(screen.getByText('Ana')).toBeInTheDocument()
-  expect(screen.getByText('1/2 peças')).toBeInTheDocument()
+  expect(screen.getByText('1/2 impressas')).toBeInTheDocument()
   expect(screen.getByText('10/10')).toHaveClass('text-danger')
   expect(screen.getByText('20/10')).not.toHaveClass('text-danger')
 })
