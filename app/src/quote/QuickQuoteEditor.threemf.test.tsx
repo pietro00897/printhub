@@ -26,3 +26,24 @@ test('um .3mf não fatiado entra como estimado, com selo', async () => {
   expect(screen.getByText('estimado')).toBeInTheDocument()
   expect(screen.getByLabelText('Gramas 1')).toHaveValue('496')
 })
+
+test('#89: projeto do Orca/Flash Studio salvo sem fatiar abre a importação em vez de não preencher nada', async () => {
+  const info = '<config><header/><plate><metadata key="index" value="1"/><metadata key="prediction" value="0"/><filament id="1" type="PLA" color="#FFFFFF" used_g="0"/></plate></config>'
+  const zip = zipSync({ 'Metadata/slice_info.config': strToU8(info), '3D/3dmodel.model': strToU8('<model/>') })
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), new File([zip as BlobPart], 'projeto.3mf'))
+  await screen.findByRole('dialog', { name: 'Importar arquivos' })
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar ao orçamento' }))
+  expect(screen.getByText('estimado')).toBeInTheDocument()
+  expect(screen.getByLabelText('Gramas 1')).toHaveValue('496')
+})
+
+test('#89: 3MF fatiado no campo do topo preenche tempo e gramas', async () => {
+  const info = '<config><plate><metadata key="prediction" value="5400"/><filament id="1" type="PLA" color="#FFFFFF" used_g="21.5"/></plate></config>'
+  const zip = zipSync({ 'Metadata/slice_info.config': strToU8(info) })
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.upload(screen.getByLabelText('Escolher arquivos'), new File([zip as BlobPart], 'fatiado.gcode.3mf'))
+  expect(await screen.findByDisplayValue('1h30')).toBeInTheDocument()
+  expect(screen.getByLabelText('Gramas 1')).toHaveValue('21,5')
+  expect(screen.queryByRole('dialog')).toBeNull()
+})

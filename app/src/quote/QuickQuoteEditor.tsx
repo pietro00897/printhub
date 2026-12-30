@@ -5,7 +5,7 @@ import { WARNING_LABELS, findWarnings } from '../calc/warnings'
 import { STATUS_LABELS, type Agent, type CalcBreakdown, type ItemBreakdown, type ItemImage, type PdfStyle, type Quote, type QuoteItemsBreakdown, type QuoteMaterial } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { parseSlicedFile } from '../parser/parseSlicedFile'
-import { PARSE_WARNING_LABELS } from '../parser/types'
+import { PARSE_WARNING_LABELS, printerNotFoundLabel } from '../parser/types'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, ChevronRightIcon, PlusIcon, SlicedIcon, UploadIcon } from '../ui/icons'
 import { SlicedPickerDialog } from '../sliced/SlicedPicker'
@@ -52,6 +52,8 @@ export interface EditorState {
 }
 
 const noop = () => {}
+/** Quanto tempo a borda de "o arquivo não trouxe" fica antes do fade. */
+export const MISSING_HIGHLIGHT_MS = 3000
 const PDF_STYLES: { value: PdfStyle; label: string }[] = [
   { value: 'placa', label: 'Placa' },
   { value: 'claro', label: 'Claro' },
@@ -213,8 +215,16 @@ export function QuickQuoteEditor({
     const blank = emptyForm(ctx)
     const found = applyParsedSlice(blank, blank.items[0].id, parsed, ctx).missing
     setMissing((m) => ({ ...m, [itemId]: found }))
-    setParseWarnings(parsed.warnings)
+    // A borda some sozinha; o aviso em texto fica, para não perder o que faltou.
+    setParseWarnings(found.includes('printerId') ? [...parsed.warnings, printerNotFoundLabel(parsed.printerModel)] : parsed.warnings)
   }
+
+  // Issue #90: a borda amarela marca o que o arquivo não trouxe por alguns segundos e some com fade.
+  useEffect(() => {
+    if (!Object.values(missing).some((fields) => fields.length)) return
+    const t = window.setTimeout(() => setMissing({}), MISSING_HIGHLIGHT_MS)
+    return () => window.clearTimeout(t)
+  }, [missing])
 
   /** Exatos das linhas já fatiadas + o resultado da mesa. */
   function applyTable(parsed: ParsedSlice, itemId: string, t: TableSet) {

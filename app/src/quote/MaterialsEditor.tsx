@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Filament, QuoteMaterial } from '../domain/types'
-import { Field, NumberInput, inputCls } from '../ui/fields'
+import { Field, NumberInput, highlightCls, inputCls } from '../ui/fields'
 import { CloseIcon, PlusIcon } from '../ui/icons'
 import { formatG } from '../stock/format'
 import { useStock } from '../stock/useStock'
@@ -45,7 +45,7 @@ export function MaterialsEditor(props: {
   }
 
   return (
-    <div className={props.highlight ? 'rounded-lg p-1 ring-2 ring-amber-400' : ''}>
+    <div className={props.highlight === undefined ? '' : highlightCls(props.highlight)}>
       <div ref={listRef} className="space-y-2.5">
         {props.materials.map((m, i) => {
           const filament = props.filaments.find((f) => f.id === m.filamentId)
