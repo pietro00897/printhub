@@ -48,7 +48,9 @@ function useAskReady(at: number | null): boolean {
     const show = () => {
       if (document.visibilityState !== 'hidden' && Date.now() - at >= ASK_SENT_DELAY_MS) setReadyAt(at)
     }
-    const timer = setTimeout(show, Math.max(0, ASK_SENT_DELAY_MS - (Date.now() - at)))
+    // O timer pode disparar 1 ms antes do que Date.now() mede: confiar no próprio atraso, senão a pergunta
+    // só apareceria quando a pessoa saísse e voltasse ao app.
+    const timer = setTimeout(() => { if (document.visibilityState !== 'hidden') setReadyAt(at) }, Math.max(0, ASK_SENT_DELAY_MS - (Date.now() - at)))
     document.addEventListener('visibilitychange', show)
     window.addEventListener('focus', show)
     return () => {

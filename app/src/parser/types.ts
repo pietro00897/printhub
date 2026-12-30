@@ -19,6 +19,10 @@ export const toolChangesLabel = (n: number): string => `${n} ${n === 1 ? 'troca'
 
 export const PURGE_INCLUDED_NOTE = 'O peso e o tempo do arquivo já incluem a purga e a torre.'
 
+/** Aviso em texto quando a impressora do arquivo não bate com nenhuma das cadastradas. */
+export const printerNotFoundLabel = (model?: string): string =>
+  model ? `O arquivo é para ${model}, que não está nas suas impressoras: confira qual usar.` : 'O arquivo não diz a impressora: confira qual usar.'
+
 export const PARSE_WARNING_LABELS: Record<string, string> = {
   'hours-not-found': 'Não encontrei o tempo de impressão no arquivo: preencha à mão.',
   'grams-not-found': 'Não encontrei o peso do filamento no arquivo: preencha à mão.',

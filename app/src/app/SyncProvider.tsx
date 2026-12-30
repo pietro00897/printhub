@@ -9,6 +9,7 @@ import type { RemoteStore } from '../sync/types'
 import { SyncContext, type SyncStatus } from './syncContext'
 import { useOnline } from './useOnline'
 import { markFirstSync } from './firstSync'
+import { runQuoteCleanup } from '../quotes/cleanup'
 
 export function SyncProvider({ remote, intervalMs = 60_000, pushDelayMs = 1000, children }: { remote: RemoteStore; intervalMs?: number; pushDelayMs?: number; children: ReactNode }) {
   const online = useOnline()
@@ -34,6 +35,8 @@ export function SyncProvider({ remote, intervalMs = 60_000, pushDelayMs = 1000, 
           setStatus('idle')
           // limpeza não bloqueia nem derruba o sync
           void getDeviceId(db).then((id) => gcLocalFiles(id, db)).catch((e) => console.error('Falha ao limpar arquivos locais', e))
+          // Depois do sync (com os dados de todos os aparelhos): orçamentos parados, se a pessoa ligou em Config.
+          void runQuoteCleanup(db).catch((e) => console.error('Falha ao limpar orçamentos antigos', e))
         } catch (e) {
           console.error('Falha na sincronização', e)
           setStatus('error')

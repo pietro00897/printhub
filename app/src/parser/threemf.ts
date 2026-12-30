@@ -30,8 +30,12 @@ export function parse3mf(bytes: Uint8Array): ParsedSlice {
     for (const plate of Array.from(doc.getElementsByTagName('plate'))) {
       for (const md of Array.from(plate.getElementsByTagName('metadata'))) {
         if (md.getAttribute('key') === 'prediction') {
-          seconds += Number(md.getAttribute('value') ?? 0)
-          hasTime = true
+          const value = Number(md.getAttribute('value') ?? 0)
+          // Projeto salvo sem fatiar (Orca, Bambu Studio, Flash Studio) traz a placa com prediction 0.
+          if (Number.isFinite(value) && value > 0) {
+            seconds += value
+            hasTime = true
+          }
         }
       }
       for (const f of Array.from(plate.getElementsByTagName('filament'))) {
@@ -47,6 +51,9 @@ export function parse3mf(bytes: Uint8Array): ParsedSlice {
       }
     }
     const materials = [...byId.values()].filter((m) => (m.grams ?? 0) > 0)
+    // slice_info.config sem tempo nem peso = projeto não fatiado: tenta o G-code embutido e, sem ele, trata como não fatiado
+    // (assim o orçamento abre a importação com a estimativa pelo volume, em vez de não preencher nada).
+    if (!hasTime && !materials.length) return parseEmbeddedGcode(files)
     const warnings: string[] = []
     if (!hasTime) warnings.push('hours-not-found')
     if (!materials.length) warnings.push('grams-not-found')
@@ -56,8 +63,14 @@ export function parse3mf(bytes: Uint8Array): ParsedSlice {
     return { hours: hasTime ? seconds / 3600 : undefined, materials, printerModel: readPrinterModel(files), ...(toolChanges !== undefined && { toolChanges }), warnings }
   }
 
-  const gcodeName = Object.keys(files).find((n) => /^Metadata\/plate_\d+\.gcode$/.test(n))
-  if (gcodeName) return parseGcodeText(strFromU8(files[gcodeName]), { fullText: true })
+  return parseEmbeddedGcode(files)
+}
 
+function parseEmbeddedGcode(files: Record<string, Uint8Array>): ParsedSlice {
+  const gcodeName = Object.keys(files).find((n) => /^Metadata\/plate_\d+\.gcode$/.test(n))
+  if (gcodeName) {
+    const parsed = parseGcodeText(strFromU8(files[gcodeName]), { fullText: true })
+    if (parsed.hours !== undefined || parsed.materials.length) return parsed
+  }
   return { materials: [], warnings: ['not-sliced'] }
 }

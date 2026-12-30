@@ -50,3 +50,39 @@ test('3MF só com modelo avisa que não está fatiado', () => {
 test('bytes inválidos viram corrupt-file', () => {
   expect(parse3mf(new Uint8Array([1, 2, 3])).warnings).toEqual(['corrupt-file'])
 })
+
+// Issue #89: projeto do Orca/Flash Studio salvo sem fatiar tem slice_info.config, mas sem tempo nem peso.
+const UNSLICED_INFO = `<?xml version="1.0" encoding="UTF-8"?>
+<config>
+  <header><header_item key="X-BBL-Client-Type" value="slicer"/></header>
+  <plate>
+    <metadata key="index" value="1"/>
+    <metadata key="prediction" value="0"/>
+    <metadata key="weight" value="0.00"/>
+    <filament id="1" type="PLA" color="#FFFFFF" used_m="0" used_g="0"/>
+  </plate>
+</config>`
+
+test('projeto com slice_info.config vazio conta como não fatiado', () => {
+  const zip = zipSync({
+    'Metadata/slice_info.config': strToU8(UNSLICED_INFO),
+    'Metadata/project_settings.config': strToU8(JSON.stringify({ printer_model: 'Flashforge AD5X' })),
+    '3D/3dmodel.model': strToU8('<model/>'),
+  })
+  expect(parse3mf(zip).warnings).toEqual(['not-sliced'])
+})
+
+test('slice_info.config só com cabeçalho conta como não fatiado', () => {
+  const zip = zipSync({ 'Metadata/slice_info.config': strToU8('<config><header/></config>'), '3D/3dmodel.model': strToU8('<model/>') })
+  expect(parse3mf(zip).warnings).toEqual(['not-sliced'])
+})
+
+test('slice_info.config vazio usa o G-code embutido quando ele existe', () => {
+  const zip = zipSync({
+    'Metadata/slice_info.config': strToU8('<config><header/></config>'),
+    'Metadata/plate_1.gcode': strToU8('; total estimated time: 1h 30m 0s\n; filament used [g] = 12.5\n'),
+  })
+  const r = parse3mf(zip)
+  expect(r.hours).toBe(1.5)
+  expect(r.materials[0].grams).toBe(12.5)
+})

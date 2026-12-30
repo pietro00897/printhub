@@ -49,10 +49,19 @@ test('projeto inexistente mostra o aviso', async () => {
 })
 
 test('mostra o custo do projeto e o link do orçamento de origem', async () => {
+  await repo.quotes.save(quote)
   await renderProject()
   expect(await screen.findByDisplayValue('Vaso')).toBeInTheDocument()
   expect(norm(screen.getByTestId('stat-Custo').textContent)).toMatch(/^R\$ \d/)
-  expect(screen.getByRole('link', { name: 'Abrir orçamento de origem' })).toHaveAttribute('href', `/orcamento/${quote.id}`)
+  expect(await screen.findByRole('link', { name: 'Abrir orçamento de origem' })).toHaveAttribute('href', `/orcamento/${quote.id}`)
+})
+
+test('#88: orçamento de origem excluído tira o link', async () => {
+  await repo.quotes.save(quote)
+  await renderProject()
+  await screen.findByRole('link', { name: 'Abrir orçamento de origem' })
+  await repo.quotes.remove(quote.id)
+  await waitFor(() => expect(screen.queryByRole('link', { name: 'Abrir orçamento de origem' })).toBeNull())
 })
 
 test('nome salva no blur', async () => {

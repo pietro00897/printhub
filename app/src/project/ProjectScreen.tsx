@@ -36,6 +36,9 @@ function BlurText(props: { label: string; value: string; multiline?: boolean; on
 export function ProjectScreen() {
   const id = useParams().id ?? ''
   const project = useLiveQuery(async () => (await repo.projects.get(id)) ?? null, [id])
+  // O orçamento de origem pode ter sido excluído: aí o link some.
+  const quoteId = project?.quoteId ?? null
+  const sourceQuoteExists = useLiveQuery(async () => (quoteId ? !!(await repo.quotes.get(quoteId)) : false), [quoteId]) ?? false
   const ctx = useQuoteContext()
   const { requestSync } = useSync()
   const navigate = useNavigate()
@@ -121,7 +124,7 @@ export function ProjectScreen() {
       <FilesGallery project={project} deviceId={deviceId} disabled={frozen} ctx={ctx} partUpload={partUpload} onChange={save} />
 
       <div className="flex flex-wrap items-center gap-2 border-t border-zinc-300 pt-5 dark:border-zinc-700">
-        {project.quoteId && (
+        {project.quoteId && sourceQuoteExists && (
           <Link to={`/orcamento/${project.quoteId}`} className={secondaryButtonCls}>Abrir orçamento de origem</Link>
         )}
         {confirmingDelete ? (
