@@ -228,7 +228,7 @@ function privacyPage(md, fonts) {
 ${markdownToHtml(md)}
     </main>
     <footer class="foot">
-      <span>PrintHub · grátis e de código aberto</span>
+      <span>PrintHub · grátis</span>
       <a href="./">Página inicial</a>
     </footer>
   </body>
