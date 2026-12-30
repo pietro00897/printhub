@@ -56,7 +56,7 @@ test('com agente: nada fica recolhido', async () => {
 test('"Refazer configuração inicial" abre o assistente', async () => {
   renderSettings([])
   await userEvent.click(await screen.findByRole('button', { name: 'Refazer configuração inicial' }))
-  expect(await screen.findByRole('dialog', { name: 'Como seu nome ou da sua loja aparece pro cliente?' })).toBeInTheDocument()
+  expect(await screen.findByRole('dialog', { name: 'Qual a sua impressora?' })).toBeInTheDocument()
 })
 
 test('"Escolher modelo" cadastra a impressora com os valores típicos do modelo', async () => {
@@ -64,14 +64,16 @@ test('"Escolher modelo" cadastra a impressora com os valores típicos do modelo'
   await userEvent.click(await screen.findByRole('button', { name: 'Escolher modelo' }))
   const group = screen.getByRole('group', { name: 'Escolher modelo de impressora' })
   expect(within(group).getByRole('button', { name: 'Adicionar impressora' })).toBeDisabled()
-  await userEvent.selectOptions(within(group).getByLabelText('Modelo'), 'Creality K1C')
+  await userEvent.type(within(group).getByLabelText('Buscar impressora'), 'k1c')
+  expect(within(group).getAllByRole('radio')).toHaveLength(1)
+  await userEvent.click(within(group).getByRole('radio', { name: /Creality K1C/ }))
   expect(group).toHaveTextContent(/Valores típicos estimados/)
   await userEvent.click(within(group).getByRole('button', { name: 'Adicionar Creality K1C' }))
   const form = await screen.findByRole('form', { name: 'Impressora Creality K1C' })
   expect(within(form).getByLabelText('Potência média (W)')).toHaveValue('150')
-  expect(within(form).getByLabelText('Valor de compra')).toHaveValue('3500,00')
+  expect(within(form).getByLabelText('Valor de compra')).toHaveValue('4000,00')
   const saved = (await repo.printers.list()).find((p) => p.name === 'Creality K1C')!
-  expect(saved).toMatchObject({ powerW: 150, purchaseCents: 350000, lifeHours: 5000 })
+  expect(saved).toMatchObject({ powerW: 150, purchaseCents: 400000, lifeHours: 5000, gramsPerHour: 18 })
   expect(saved.ai?.enabled).toBe(false)
   expect(screen.queryByRole('group', { name: 'Escolher modelo de impressora' })).not.toBeInTheDocument()
 })

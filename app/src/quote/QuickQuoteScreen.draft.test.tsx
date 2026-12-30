@@ -98,3 +98,30 @@ test('orçamento em branco não salva nem envia; depois de preencher, salva e o 
   expect(JSON.parse(localStorage.getItem('printhub:lastQuoteDefaults')!)).toMatchObject({ channelId: 'seed-channel-shopee' })
   localStorage.removeItem('printhub:lastQuoteDefaults')
 })
+
+test('a impressora escolhida fica, mesmo fechando o app; "Começar outro" limpa o resto e mantém ela', async () => {
+  localStorage.removeItem('printhub:lastQuoteDefaults')
+  const printers = await repo.printers.list()
+  expect(printers.length).toBeGreaterThan(1)
+  const other = printers[1]
+  const first = renderApp()
+  await userEvent.selectOptions(await screen.findByLabelText('Impressora'), other.id)
+  await userEvent.type(screen.getByLabelText('Cliente'), 'Maria')
+  await userEvent.type(screen.getByLabelText('Descrição'), 'Vaso')
+  first.unmount()
+
+  // reabrir o app: o rascunho volta e a impressora também
+  resetDraftsForTest({ keepStorage: true })
+  renderApp()
+  expect(await screen.findByLabelText('Cliente')).toHaveValue('Maria')
+  expect(screen.getByText('Rascunho recuperado')).toBeInTheDocument()
+  expect(screen.getByLabelText('Impressora')).toHaveValue(other.id)
+
+  await userEvent.click(screen.getByRole('button', { name: 'Começar outro' }))
+  expect(screen.getByLabelText('Cliente')).toHaveValue('')
+  expect(screen.getByLabelText('Descrição')).toHaveValue('')
+  expect(screen.getByLabelText('Impressora')).toHaveValue(other.id)
+  expect(screen.queryByText('Rascunho recuperado')).toBeNull()
+  expect(getDraft('quote:new')).toBeNull()
+  await waitFor(() => expect(localStorage.getItem('printhub:draft:quote:new')).toBeNull())
+})
