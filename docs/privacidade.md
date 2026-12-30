@@ -15,9 +15,12 @@ Contato do responsável: **pa3dprint0@gmail.com**
 | O que você cadastra: orçamentos, clientes (nome e o que você escrever deles), impressoras, filamentos, estoque, custos e configurações | Mostrar e sincronizar seus dados entre celular e computador | No aparelho e no Supabase, na sua conta |
 | Arquivos: PDFs de orçamento, arquivos fatiados (3MF, G-code), fotos das câmeras das impressoras | Gerar e compartilhar orçamentos e acompanhar impressões | Supabase Storage, numa pasta só da sua conta |
 | Relatos de problema (o texto que você escreve e, se você deixar marcado, versão do app, sistema, tela aberta e os últimos erros do app, já sem e-mails, senhas e chaves) | Corrigir erros | Supabase; o responsável recebe um aviso pelo ntfy |
-| Palavras da busca de preço de filamento | Buscar preços | Enviadas ao Mercado Livre e à Shopee só no momento da busca |
+| Palavras da busca de preço de filamento e da comparação de preços de peças | Buscar preços | Enviadas ao Mercado Livre, à Shopee e à Amazon só no momento da busca |
+| Avisos das impressoras e da IA de falhas (nome da impressora e, no alerta de falha, uma foto da câmera) | Avisar você no celular | Servidor ntfy que você escolher em Config → Notificações (o padrão é o ntfy.sh) |
 
 O app não mostra anúncios, não vende dados e não usa rastreamento de publicidade.
+
+O apoio por Pix é opcional e acontece no app do seu banco: o PrintHub não recebe nem guarda dados de pagamento.
 
 ## Quem pode ver
 
