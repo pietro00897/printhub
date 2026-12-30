@@ -4,6 +4,7 @@ import { SEED_EPOCH, SEED_FILAMENTS, SEED_PRINTERS, SETTINGS_ID } from '../../db
 import { newId, nowIso } from '../../domain/ids'
 import { pricePerKgCents } from '../../domain/money'
 import { DEFAULT_PRINTER_AI, type Filament, type PrinterProfile } from '../../domain/types'
+import { rememberQuoteDefaults } from '../../quote/lastDefaults'
 import { FIRST_SYNC_KEY } from '../firstSync'
 
 const SEED_PRINTER_ID = SEED_PRINTERS[0].id
@@ -56,15 +57,32 @@ export interface PrinterChoice {
   purchaseCents: number
   lifeHours: number
   maintenanceCentsPerHour: number
+  gramsPerHour?: number
 }
 
-/** Troca a impressora de exemplo pela escolhida (mesmo id: rascunhos que já usam ela continuam valendo). */
-export async function savePrinterChoice(db: PrintHubDB, choice: PrinterChoice, hasAgent: boolean): Promise<PrinterProfile> {
+/**
+ * Troca a impressora de exemplo pela escolhida (mesmo id: rascunhos que já usam ela continuam valendo).
+ * `targetId`: a que este assistente já gravou antes (voltar e trocar de modelo não cria outra).
+ * A escolhida vira a padrão do orçamento novo, mesmo fechando o app.
+ */
+export async function savePrinterChoice(db: PrintHubDB, choice: PrinterChoice, hasAgent: boolean, targetId?: string): Promise<PrinterProfile> {
   const r = repos(db).printers
-  const target = onboardingPrinterTarget(await r.list())
+  const list = await r.list()
+  const target = (targetId && list.find((p) => p.id === targetId)) || onboardingPrinterTarget(list)
   const fields = { ...choice, name: choice.name.trim() || 'Minha impressora' }
-  if (target) return r.save({ ...target, ...fields })
-  return r.save({ id: newId(), ...fields, ai: { ...DEFAULT_PRINTER_AI, enabled: hasAgent }, updatedAt: '', deleted: false })
+  const saved = target
+    ? await r.save({ ...target, ...fields })
+    : await r.save({ id: newId(), ...fields, ai: { ...DEFAULT_PRINTER_AI, enabled: hasAgent }, updatedAt: '', deleted: false })
+  rememberQuoteDefaults({ printerId: saved.id })
+  return saved
+}
+
+/** Grava quanto a pessoa pagou na impressora (o resto do cadastro fica como está). */
+export async function savePrinterPaid(db: PrintHubDB, printerId: string, purchaseCents: number): Promise<void> {
+  const r = repos(db).printers
+  const p = (await r.list()).find((x) => x.id === printerId)
+  if (!p || p.purchaseCents === purchaseCents) return
+  await r.save({ ...p, purchaseCents })
 }
 
 /** Filamento do passo "Quanto você paga no kg": o de exemplo, se existe; senão o único ativo. */
