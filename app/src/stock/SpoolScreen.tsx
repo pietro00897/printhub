@@ -4,13 +4,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { repo } from '../db/repo'
 import type { Filament, Location, Spool, SpoolEvent, SpoolEventKind } from '../domain/types'
 import { filamentLabel } from '../quote/form'
-import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { Field, MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { focusFirstInvalid } from '../ui/formValidity'
 import { Swatch, WeightBar, h1Cls, listCls, rowCls, surfaceCls, SectionTitle } from '../ui/layout'
 import { ChevronLeftIcon } from '../ui/icons'
 import { formatG } from './format'
 import { SpoolActions } from './SpoolActions'
-import { buildSpoolViews } from './stock'
+import { buildSpoolViews, defaultSpoolPriceCents, spoolCentsPerGram } from './stock'
+import { formatBRL } from '../domain/money'
 import { deleteSpool, setInitialNetG, setSpoolStatus } from './stockService'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
@@ -70,6 +71,13 @@ function SpoolEditForm({ spool, filaments }: { spool: Spool; filaments: Filament
       <TextInput label="Código" value={form.code} onChange={(code) => patch({ code })} />
       <NumberInput label="Peso líquido inicial (g)" min={1} value={form.initialNetG} onChange={(initialNetG) => patch({ initialNetG })} />
       <NumberInput label="Tara (g)" min={0} value={form.tareG} onChange={(tareG) => patch({ tareG })} />
+      <MoneyInput
+        label="Preço pago por este rolo (R$)"
+        min={0}
+        cents={form.pricePaidCents ?? defaultSpoolPriceCents(filaments.find((f) => f.id === form.filamentId), form.initialNetG)}
+        help={form.pricePaidCents === undefined ? 'Sem preço próprio: usa o preço do catálogo.' : undefined}
+        onChange={(pricePaidCents) => patch({ pricePaidCents })}
+      />
       <div className="md:col-span-2">
         <TextInput label="Notas" value={form.notes} onChange={(notes) => patch({ notes })} />
       </div>
@@ -119,6 +127,9 @@ export function SpoolScreen() {
             {locationName(spool.locationId)} · <span className="num">{formatG(view.remainingG)} de {formatG(spool.initialNetG)}</span>
             {spool.status === 'empty' && ' · vazio'}
             {spool.status === 'archived' && ' · arquivado'}
+          </p>
+          <p className="num m-0 text-sm text-zinc-500" data-testid="spool-cost">
+            {formatBRL(spoolCentsPerGram(spool, filament) * 1000)}/kg · vale {formatBRL(view.remainingG * spoolCentsPerGram(spool, filament))}
           </p>
           <div className="max-w-xs">
             <WeightBar pct={Math.round(view.pct * 100)} color={filament?.colorHex ?? '#999999'} label={`Restante ${spool.code}`} />

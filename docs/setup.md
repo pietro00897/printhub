@@ -68,9 +68,9 @@ a página de apresentação (`site/`), o app em `/printhub/app/` (instalável co
 abre sem internet) e a política de privacidade em `/printhub/privacidade.html`.
 1. **Settings → Pages → Build and deployment → Source: GitHub Actions** (uma vez).
 2. Usa os mesmos secrets `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` do passo 4.
-3. Pix de apoio (opcional): em **Settings → Secrets and variables → Actions → Variables**, crie `PIX_KEY` com uma
-   chave aleatória. `PIX_NAME` e `PIX_CITY` são opcionais (o padrão é "PrintHub" e "BRASIL", sem dado pessoal).
-   Sem `PIX_KEY`, o lembrete e a seção de apoio não aparecem. O lembrete aparece só no site, a cada 5 orçamentos
+3. Pix de apoio: a chave aleatória já está no `pages.yml`. Para trocar, em **Settings → Secrets and variables → Actions → Variables**,
+   crie `PIX_KEY` com outra chave aleatória. `PIX_NAME` e `PIX_CITY` são opcionais (o padrão é "PrintHub" e "BRASIL", sem dado pessoal).
+   Sem chave, o lembrete e a seção de apoio não aparecem. O lembrete aparece só no site, a cada 5 orçamentos
    diferentes enviados, e tem "Não mostrar mais".
 4. Para testar a montagem na sua máquina: `cd app && npm run build -- --base=./ && cd .. && node site/build.mjs app/dist _site`.
 

@@ -4,7 +4,7 @@ import { formatHours } from '../domain/duration'
 import { newId, nowIso } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
 import { FROZEN_PROJECT_STATUSES } from '../domain/types'
-import type { Part, PartWaste, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
+import type { Part, PartStatus, PartWaste, Project, ProjectBreakdown, ProjectSnapshot, ProjectStatus, Quote } from '../domain/types'
 import type { ParsedSlice } from '../parser/types'
 import { normalizeQuote, quoteTitle } from '../quote/items'
 import { applyParsedSlice, emptyForm, emptyItem, filamentLabel, type QuoteContext } from '../quote/form'
@@ -58,6 +58,7 @@ export function projectFromQuote(q: Quote, now = nowIso()): Project {
     deleted: false,
     name: quoteTitle(nq) || 'Projeto',
     customer: q.customer,
+    ...(q.clientId ? { clientId: q.clientId } : {}),
     quoteId: q.id,
     status: 'approved',
     channelId: q.channelId,
@@ -91,6 +92,8 @@ export function buildProjectCalcInput(p: Project, ctx: QuoteContext): ProjectCal
     parts: p.parts.map((part) => ({
       id: part.id,
       copies: part.quantity + part.reprints,
+      // taxa por unidade do canal conta as peças pedidas, não as reimpressões
+      quantity: part.quantity,
       wasteCents: partWasteCents(part),
       machine: {
         materials: part.materials.map((m) => {
@@ -176,8 +179,40 @@ export function partFromParsed(part: Part, parsed: ParsedSlice, ctx: QuoteContex
   }
 }
 
+/** Unidades boas já impressas da peça: "impressa" vale todas; senão o contador, limitado a 0..quantidade. */
+export function unitsPrinted(part: Part): number {
+  const qty = Math.max(0, part.quantity)
+  if (part.status === 'printed') return qty
+  const n = Math.round(part.printedCount ?? 0)
+  return Number.isFinite(n) ? Math.min(qty, Math.max(0, n)) : 0
+}
+
+/** Progresso do projeto em unidades (8 de 20 impressas), não em linhas de peça. */
 export function progress(p: Project): { printed: number; total: number } {
-  return { printed: p.parts.filter((x) => x.status === 'printed').length, total: p.parts.length }
+  return p.parts.reduce(
+    (acc, part) => ({ printed: acc.printed + unitsPrinted(part), total: acc.total + Math.max(0, part.quantity) }),
+    { printed: 0, total: 0 },
+  )
+}
+
+/** Troca o status mantendo o contador coerente: "impressa" = todas; "a imprimir" zera; os outros ficam abaixo do total. */
+export function withPartStatus(part: Part, status: PartStatus): Part {
+  if (status === part.status) return part
+  if (status === 'printed') return { ...part, status, printedCount: part.quantity }
+  if (status === 'todo') return { ...part, status, printedCount: 0 }
+  return { ...part, status, printedCount: Math.min(unitsPrinted(part), Math.max(0, part.quantity - 1)) }
+}
+
+/**
+ * Grava quantas unidades foram impressas (abaixo do total). Chegar ao total é "impressa" e passa por `withPartStatus`
+ * (quem chama decide a baixa do estoque). Começar a contar tira de "a imprimir"/"falhou" para "imprimindo".
+ */
+export function withUnitsPrinted(part: Part, count: number): Part {
+  const qty = Math.max(0, part.quantity)
+  const n = Math.min(qty, Math.max(0, Math.round(Number.isFinite(count) ? count : 0)))
+  if (n >= qty && qty > 0) return withPartStatus(part, 'printed')
+  const status: PartStatus = part.status === 'printed' || ((part.status === 'todo' || part.status === 'failed') && n > 0) ? (n > 0 ? 'printing' : 'todo') : part.status
+  return { ...part, status, printedCount: n }
 }
 
 export const partGrams = (part: Part): number => part.materials.reduce((sum, m) => sum + m.grams, 0)

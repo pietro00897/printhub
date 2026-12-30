@@ -131,7 +131,9 @@ test('com 1 item a tela é a de hoje', () => {
   expect(screen.queryByRole('button', { name: /^Remover Item/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Adicionar item' })).toBeInTheDocument()
   expect(screen.getByLabelText('Preço final')).toBeInTheDocument()
-  expect(screen.getByLabelText('Horas de mão de obra')).toBeInTheDocument()
+  // Antes as horas de mão de obra ficavam nos Ajustes; agora o acabamento (min) fica à vista na peça.
+  expect(screen.getByLabelText('Acabamento, em minutos por unidade')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Horas de mão de obra')).toBeNull()
 })
 
 test('avisos identificam o item quando há vários', async () => {
@@ -240,13 +242,23 @@ test('preço final digitado com quantidade 3 ou 7 fica exatamente como digitado'
   }
 })
 
-test('sem mão de obra, "Incluir horas" abre os Ajustes e foca as horas', async () => {
+test('sem mão de obra, "Incluir acabamento" foca o campo de acabamento (min)', async () => {
   render(<QuickQuoteEditor ctx={ctx} />)
   await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
-  await userEvent.click(screen.getByRole('button', { name: 'Incluir horas' }))
-  expect(screen.getByLabelText('Horas de mão de obra')).toHaveFocus()
-  await userEvent.type(screen.getByLabelText('Horas de mão de obra'), '1')
+  await userEvent.click(screen.getByRole('button', { name: 'Incluir acabamento' }))
+  const field = screen.getByLabelText('Acabamento, em minutos por unidade')
+  expect(field).toHaveFocus()
+  await userEvent.clear(field)
+  await userEvent.type(field, '15')
   expect(screen.queryByTestId('no-labor')).toBeNull()
+})
+
+test('com vários itens, "Incluir acabamento" foca o acabamento do 1º item', async () => {
+  render(<QuickQuoteEditor ctx={ctx} />)
+  await userEvent.type(screen.getByLabelText('Gramas 1'), '100')
+  await userEvent.click(screen.getByRole('button', { name: 'Adicionar item' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Incluir acabamento' }))
+  expect(screen.getAllByLabelText('Acabamento, em minutos por unidade')[0]).toHaveFocus()
 })
 
 test('orçamento enviado explica como corrigir', () => {

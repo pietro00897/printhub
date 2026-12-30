@@ -8,6 +8,7 @@ import { syncOnce } from '../sync/syncEngine'
 import type { RemoteStore } from '../sync/types'
 import { SyncContext, type SyncStatus } from './syncContext'
 import { useOnline } from './useOnline'
+import { markFirstSync } from './firstSync'
 
 export function SyncProvider({ remote, intervalMs = 60_000, pushDelayMs = 1000, children }: { remote: RemoteStore; intervalMs?: number; pushDelayMs?: number; children: ReactNode }) {
   const online = useOnline()
@@ -29,6 +30,7 @@ export function SyncProvider({ remote, intervalMs = 60_000, pushDelayMs = 1000, 
         setStatus('syncing')
         try {
           await syncOnce(db, remote)
+          void markFirstSync(db).catch((e) => console.error('Falha ao marcar a primeira sincronização', e))
           setStatus('idle')
           // limpeza não bloqueia nem derruba o sync
           void getDeviceId(db).then((id) => gcLocalFiles(id, db)).catch((e) => console.error('Falha ao limpar arquivos locais', e))

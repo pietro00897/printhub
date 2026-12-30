@@ -83,3 +83,119 @@ describe('calculateQuoteItems', () => {
     expect(() => calculateQuoteItems({ ...base, channel: { commissionPct: 100, fixedFeeCents: 0 }, items: [] })).toThrow()
   })
 })
+
+describe('frete repassado sem margem', () => {
+  const one = (shippingCents: number, channel = { commissionPct: 0, fixedFeeCents: 0 }) =>
+    calculateQuoteItems({ ...base, shippingCents, channel, items: [{ id: 'a', quantity: 1, laborHours: 0, machine: machine(85, 4), unitPriceCents: null }] })
+
+  test('venda direta: frete de R$ 20 soma exatos R$ 20 ao preço e não muda o lucro', () => {
+    // Antes: (custo + 20) × 1,6, ou seja, os R$ 20 viravam R$ 32 no preço.
+    const sem = one(0)
+    const com = one(2000)
+    expect(com.suggestedPriceCents - sem.suggestedPriceCents).toBe(2000)
+    expect(com.profitCents).toBe(sem.profitCents)
+    expect(com.totalCostCents - sem.totalCostCents).toBe(2000)
+    expect(com.effectiveMarginPct).toBeCloseTo(60, 0)
+  })
+
+  test('com comissão, o frete só cobre a taxa sobre ele (sem margem)', () => {
+    const ch = { commissionPct: 20, fixedFeeCents: 0 }
+    const diff = one(2000, ch).suggestedPriceCents - one(0, ch).suggestedPriceCents
+    expect(diff).toBe(2500) // 20 ÷ 0,8
+    expect(Math.abs(one(2000, ch).profitCents - one(0, ch).profitCents)).toBeLessThanOrEqual(1)
+  })
+})
+
+describe('taxa por unidade e faixas', () => {
+  const shopee = {
+    commissionPct: 14, fixedFeeCents: 2600, feePer: 'unit' as const,
+    tiers: [
+      { upToCents: 7999, commissionPct: 20, fixedFeeCents: 450 },
+      { upToCents: 9999, commissionPct: 14, fixedFeeCents: 1600 },
+      { upToCents: 19999, commissionPct: 14, fixedFeeCents: 2000 },
+    ],
+  }
+
+  test('canal antigo (sem os campos novos) calcula como antes, taxa fixa uma vez no pedido', () => {
+    const items = [{ id: 'a', quantity: 5, laborHours: 0, machine: machine(20, 1), unitPriceCents: null }]
+    const r = calculateQuoteItems({ ...base, items })
+    const expected = Math.round(((r.unitCostCents + 200) * 1.6 + 675) / 0.86)
+    expect(Math.abs(r.suggestedPriceCents - expected)).toBeLessThanOrEqual(1)
+    expect(r.commissionCents).toBe(Math.round(r.finalPriceCents * 0.14 + 675))
+  })
+
+  test('por unidade: a taxa fixa é cobrada em cada unidade e o lucro continua na margem', () => {
+    const items = [{ id: 'a', quantity: 5, laborHours: 0, machine: machine(20, 1), unitPriceCents: null }]
+    const r = calculateQuoteItems({ ...base, channel: { commissionPct: 14, fixedFeeCents: 675, feePer: 'unit' }, items })
+    const unit = r.items[0].unitPriceCents
+    expect(Number.isInteger(unit)).toBe(true)
+    expect(r.finalPriceCents).toBe(unit * 5)
+    expect(r.commissionCents).toBe(Math.round(5 * (unit * 0.14 + 675)))
+    const target = (r.unitCostCents + 200) * 0.6
+    expect(r.profitCents).toBeGreaterThanOrEqual(Math.round(target) - 1)
+    expect(r.profitCents - target).toBeLessThan(5 * 1) // no máximo 1 centavo por unidade a mais (arredondado para cima)
+  })
+
+  test('faixas: o unitário sugerido cai na faixa que o gerou', () => {
+    for (const grams of [10, 60, 150, 300, 900]) {
+      const r = calculateQuoteItems({ ...base, packagingCents: 0, channel: shopee, items: [{ id: 'a', quantity: 2, laborHours: 0, machine: machine(grams, grams / 15), unitPriceCents: null }] })
+      const unit = r.items[0].unitPriceCents
+      const t = shopee.tiers.find((x) => unit <= x.upToCents) ?? { commissionPct: 14, fixedFeeCents: 2600 }
+      expect(r.commissionCents).toBe(Math.round(2 * (unit * t.commissionPct / 100 + t.fixedFeeCents)))
+      expect(r.profitCents).toBeGreaterThanOrEqual(Math.round(r.unitCostCents * 0.6) - 1)
+    }
+  })
+})
+
+describe('desconto', () => {
+  const items = [
+    { id: 'a', quantity: 2, laborHours: 0, machine: machine(20, 1), unitPriceCents: 1000 },
+    { id: 'b', quantity: 1, laborHours: 0, machine: machine(50, 2), unitPriceCents: 3000 },
+  ]
+  test('10% sobre R$ 50: total R$ 45, preço sem desconto guardado e itens somando o total', () => {
+    const r = calculateQuoteItems({ ...base, items, discount: { kind: 'pct', value: 10 } })
+    expect(r.listPriceCents).toBe(5000)
+    expect(r.discountCents).toBe(500)
+    expect(r.finalPriceCents).toBe(4500)
+    expect(r.items.reduce((s, x) => s + x.subtotalCents, 0)).toBe(4500)
+    expect(r.items[0].listSubtotalCents).toBe(2000)
+    expect(r.items[0].subtotalCents).toBe(1800)
+    expect(r.items[0].listUnitPriceCents).toBe(1000)
+    const sem = calculateQuoteItems({ ...base, items })
+    expect(sem.discountCents).toBeUndefined()
+    expect(sem.profitCents - r.profitCents).toBe(Math.round(500 * 0.86))
+  })
+
+  test('em R$ nunca passa do preço', () => {
+    const r = calculateQuoteItems({ ...base, items, discount: { kind: 'cents', value: 999999 } })
+    expect(r.finalPriceCents).toBe(0)
+    expect(r.discountCents).toBe(5000)
+    expect(r.profitCents).toBeLessThan(0)
+  })
+
+  test('desconto zero não muda nada', () => {
+    const a = calculateQuoteItems({ ...base, items, discount: { kind: 'pct', value: 0 } })
+    expect(a).toEqual(calculateQuoteItems({ ...base, items }))
+  })
+})
+
+describe('preço mínimo por pedido', () => {
+  const tiny = [{ id: 'a', quantity: 1, laborHours: 0, machine: machine(5, 0.2), unitPriceCents: null }]
+  test('sugerido abaixo do mínimo sobe para o mínimo e avisa', () => {
+    const r = calculateQuoteItems({ ...base, items: tiny, minOrderCents: 3000 })
+    expect(r.suggestedPriceCents).toBe(3000)
+    expect(r.finalPriceCents).toBe(3000)
+    expect(r.minimumCents).toBe(3000)
+  })
+  test('sugerido acima do mínimo, ou mínimo zero, não muda', () => {
+    const sem = calculateQuoteItems({ ...base, items: tiny })
+    expect(calculateQuoteItems({ ...base, items: tiny, minOrderCents: 0 })).toEqual(sem)
+    const r = calculateQuoteItems({ ...base, items: tiny, minOrderCents: 100 })
+    expect(r.minimumCents).toBeUndefined()
+    expect(r.suggestedPriceCents).toBe(sem.suggestedPriceCents)
+  })
+  test('com vários itens o mínimo é dividido e soma certo', () => {
+    const r = calculateQuoteItems({ ...base, minOrderCents: 5001, items: [...tiny, { ...tiny[0], id: 'b', quantity: 3 }] })
+    expect(r.items.reduce((s, x) => s + x.subtotalCents, 0)).toBe(5001)
+  })
+})

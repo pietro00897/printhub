@@ -5,6 +5,7 @@ import { repo } from '../db/repo'
 import { formatBRL } from '../domain/money'
 import { STATUS_LABELS, type QuoteStatus } from '../domain/types'
 import { normalizeQuote, quoteTitle } from '../quote/items'
+import { setQuoteStatus } from '../quote/quoteService'
 import { duplicateQuote } from '../quote/record'
 import { inputCls, secondaryButtonCls } from '../ui/fields'
 import { EmptyState, PageHeader, listCls, rowCls } from '../ui/layout'
@@ -49,7 +50,7 @@ export function QuotesScreen() {
                 aria-label={`Status de ${title}`}
                 className={`min-h-10 shrink-0 cursor-pointer rounded-full border-0 px-3 py-1 text-base font-semibold md:min-h-8 md:text-xs ${toneCls[STATUS_TONE[q.status]]}`}
                 value={q.status}
-                onChange={(e) => void repo.quotes.save({ ...q, status: e.target.value as QuoteStatus })}
+                onChange={(e) => void setQuoteStatus(q.id, e.target.value as QuoteStatus)}
               >
                 {Object.entries(STATUS_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>

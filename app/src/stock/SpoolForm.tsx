@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { Filament, Location, Spool } from '../domain/types'
 import { filamentLabel } from '../quote/form'
-import { Field, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { Field, MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
 import { focusFirstInvalid } from '../ui/formValidity'
 import { surfaceCls } from '../ui/layout'
 import { createSpools } from './stockService'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
 import { sortFilaments } from '../filaments/sort'
+import { defaultSpoolPriceCents } from './stock'
 
 const DEFAULT_TARE_G = 200
 const QUANTITY_ERROR = 'Use um número inteiro de 1 a 50.'
@@ -30,8 +31,11 @@ export function SpoolForm({
     tareG: null as number | null,
     quantity: 1,
     notes: '',
+    priceCents: null as number | null,
   }))
   const { filamentId, locationId, initialNetG, tareG, quantity, notes } = v
+  // Rascunho antigo não tem o campo: vale como "não mexido" (preço do filamento).
+  const priceCents = v.priceCents ?? null
   const patch = (p: Partial<typeof v>) => setV((cur) => ({ ...cur, ...p }))
   const setFilamentId = (id: string) => patch({ filamentId: id })
   const setLocationId = (id: string) => patch({ locationId: id })
@@ -47,6 +51,7 @@ export function SpoolForm({
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0]?.tareG
   const net = initialNetG ?? filament?.spoolWeightG ?? 1000
   const tare = tareG ?? lastTare ?? DEFAULT_TARE_G
+  const price = priceCents ?? defaultSpoolPriceCents(filament, net)
   // Quantidade de rolos: inteiro de 1 a 50 ("2,5" não passa; antes virava 2 sem aviso).
   const quantityOk = Number.isInteger(quantity) && quantity >= 1 && quantity <= 50
   const valid = !!filament && !!locationId && net > 0 && tare >= 0 && quantityOk
@@ -60,7 +65,7 @@ export function SpoolForm({
         if (!valid || busy || focusFirstInvalid(e.currentTarget)) return
         setBusy(true)
         void (async () => {
-          await createSpools({ filamentId, locationId, initialNetG: net, tareG: tare, notes, quantity })
+          await createSpools({ filamentId, locationId, initialNetG: net, tareG: tare, notes, quantity, pricePaidCents: price })
           clear()
           onDone()
         })()
@@ -75,6 +80,7 @@ export function SpoolForm({
             setFilamentId(e.target.value)
             setInitialNetG(null)
             setTareG(null)
+            patch({ priceCents: null })
           }}
         >
           {active.map((f) => <option key={f.id} value={f.id}>{filamentLabel(f)}</option>)}
@@ -87,6 +93,13 @@ export function SpoolForm({
       </Field>
       <NumberInput key={`net-${filamentId}`} label="Peso líquido inicial (g)" min={1} value={net} onChange={setInitialNetG} />
       <NumberInput key={`tare-${filamentId}`} label="Tara (g)" min={0} value={tare} onChange={setTareG} />
+      <MoneyInput
+        label="Preço pago por rolo (R$)"
+        min={0}
+        cents={price}
+        help="Fica guardado neste rolo; o preço do catálogo não muda."
+        onChange={(cents) => patch({ priceCents: cents })}
+      />
       <NumberInput label="Quantidade" value={quantity} onChange={setQuantity} error={quantityOk ? undefined : QUANTITY_ERROR} />
       <TextInput label="Notas" value={notes} onChange={setNotes} />
       <div className="flex flex-wrap items-center gap-2 md:col-span-2">

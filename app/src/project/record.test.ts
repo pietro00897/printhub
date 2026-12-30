@@ -9,6 +9,9 @@ import {
   partFromParsed,
   partGrams,
   progress,
+  unitsPrinted,
+  withPartStatus,
+  withUnitsPrinted,
   projectBreakdown,
   projectFromQuote,
   setProjectStatus,
@@ -251,14 +254,34 @@ describe('partFromParsed', () => {
 })
 
 describe('progress / partGrams', () => {
-  test('conta peças impressas, não cópias', () => {
+  test('conta unidades impressas, não linhas de peça', () => {
     const p = filled()
     p.parts = [
       { ...p.parts[0], quantity: 5, status: 'printed' },
-      { ...p.parts[0], id: 'b', status: 'todo' },
-      { ...p.parts[0], id: 'c', status: 'failed' },
+      { ...p.parts[0], id: 'b', quantity: 20, status: 'printing', printedCount: 8 },
+      { ...p.parts[0], id: 'c', quantity: 1, status: 'failed' },
     ]
-    expect(progress(p)).toEqual({ printed: 1, total: 3 })
+    expect(progress(p)).toEqual({ printed: 13, total: 26 })
+  })
+
+  test('peça antiga sem contador: impressa vale todas, as outras 0; contador fora do limite é cortado', () => {
+    const base = newPart(ctx)
+    expect(unitsPrinted({ ...base, quantity: 4, status: 'printed' })).toBe(4)
+    expect(unitsPrinted({ ...base, quantity: 4, status: 'todo' })).toBe(0)
+    expect(unitsPrinted({ ...base, quantity: 4, status: 'printing', printedCount: 9 })).toBe(4)
+    expect(unitsPrinted({ ...base, quantity: 4, status: 'printing', printedCount: -2 })).toBe(0)
+  })
+
+  test('contador e status andam juntos', () => {
+    const base = { ...newPart(ctx), quantity: 3 }
+    expect(withUnitsPrinted(base, 1)).toMatchObject({ status: 'printing', printedCount: 1 })
+    expect(withUnitsPrinted(base, 3)).toMatchObject({ status: 'printed', printedCount: 3 })
+    expect(withUnitsPrinted({ ...base, status: 'printed' }, 2)).toMatchObject({ status: 'printing', printedCount: 2 })
+    expect(withUnitsPrinted({ ...base, status: 'printed' }, 0)).toMatchObject({ status: 'todo', printedCount: 0 })
+    expect(withUnitsPrinted({ ...base, status: 'failed' }, 0)).toMatchObject({ status: 'failed', printedCount: 0 })
+    expect(withPartStatus({ ...base, status: 'printing', printedCount: 2 }, 'printed').printedCount).toBe(3)
+    expect(withPartStatus({ ...base, status: 'printed' }, 'todo').printedCount).toBe(0)
+    expect(withPartStatus({ ...base, status: 'printed' }, 'failed').printedCount).toBe(2)
   })
 
   test('soma gramas por unidade', () => {

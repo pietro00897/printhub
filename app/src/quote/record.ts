@@ -77,7 +77,7 @@ function keepsPdf(existing: Quote, form: QuoteForm, breakdown: QuoteItemsBreakdo
  * Campos da peça única, espelhados do item 1 e do total do pedido. Existem só para versões antigas do app
  * (que ainda leem esses campos ao sincronizar); `normalizeQuote` prefere sempre `items`.
  */
-function legacyMirror(items: QuoteItem[], orderFinalCents: number | null): Pick<Quote, 'quantity' | 'printerId' | 'printHours' | 'laborHours' | 'materials' | 'finalPriceCents'> {
+function legacyMirror(items: QuoteItem[], orderFinalCents: number | null, discounted = false): Pick<Quote, 'quantity' | 'printerId' | 'printHours' | 'laborHours' | 'materials' | 'finalPriceCents'> {
   const first = items[0]
   return {
     quantity: first.quantity,
@@ -85,7 +85,8 @@ function legacyMirror(items: QuoteItem[], orderFinalCents: number | null): Pick<
     printHours: first.printHours,
     laborHours: first.laborHours,
     materials: first.materials,
-    finalPriceCents: items.length >= 2 ? orderFinalCents : first.unitPriceCents != null ? Math.round(first.unitPriceCents * first.quantity) : null,
+    // Com desconto o preço do item é o de antes dele: apps antigos (e o projeto) recebem o total já com desconto.
+    finalPriceCents: items.length >= 2 || discounted ? orderFinalCents : first.unitPriceCents != null ? Math.round(first.unitPriceCents * first.quantity) : null,
   }
 }
 
@@ -119,7 +120,9 @@ export function buildQuoteRecord(form: QuoteForm, ctx: QuoteContext, breakdown: 
     items,
     ...(form.showImages != null && { showImages: form.showImages }),
     pdfStyle: form.pdfStyle,
-    ...legacyMirror(items, breakdown.finalPriceCents),
+    // Só grava quando há desconto: orçamentos sem desconto ficam iguais aos de antes.
+    ...(form.discount && form.discount.value > 0 && { discount: form.discount }),
+    ...legacyMirror(items, breakdown.finalPriceCents, !!breakdown.discountCents),
     snapshot: makeSnapshot(form, ctx, breakdown),
   }
 }
@@ -149,7 +152,7 @@ export function duplicateQuote(q: Quote, now = nowIso()): Quote {
     ...n,
     description,
     items,
-    ...legacyMirror(items, s?.breakdown.finalPriceCents ?? null),
+    ...legacyMirror(items, s?.breakdown.finalPriceCents ?? null, !!s?.breakdown.discountCents),
     snapshot,
     id: newId(),
     status: 'draft',

@@ -117,17 +117,43 @@ test('Escolher dos recentes chama onPickRecent e desabilita com o orçamento con
   expect(screen.getByRole('button', { name: 'Escolher dos fatiados recentes para Vaso' })).toBeDisabled()
 })
 
-test('Mão de obra mostra "h/un" e o leitor de tela ouve "em horas por unidade"', () => {
-  render(
-    <ItemEditor item={{ ...emptyItem(ctx), name: 'Vaso' }} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} />,
-  )
-  expect(screen.getByText('Mão de obra (h/un)')).toBeInTheDocument()
-  const input = screen.getByRole('textbox', { name: 'Mão de obra, em horas por unidade' })
-  expect(input).not.toHaveAttribute('aria-describedby')
-  expect(screen.queryByText('Por unidade.')).toBeNull()
+// Antes era "Mão de obra (h/un)" em horas; agora o campo é "Acabamento (min)" e guarda nas mesmas horas.
+test('Acabamento em minutos: mostra "min", o leitor de tela ouve "em minutos por unidade" e grava em horas', async () => {
+  function Host() {
+    const [item, setItem] = useState(() => ({ ...emptyItem(ctx), name: 'Vaso', laborHours: 0.5 }))
+    return (
+      <>
+        <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} breakdown={null} missing={[]} onRemove={null}
+          onChange={(patch) => setItem((cur) => ({ ...cur, ...patch }))} />
+        <output data-testid="horas">{item.laborHours}</output>
+      </>
+    )
+  }
+  render(<Host />)
+  expect(screen.getByText('Acabamento (min)')).toBeInTheDocument()
+  const input = screen.getByRole('textbox', { name: 'Acabamento, em minutos por unidade' })
+  expect(input).toHaveValue('30')
+  await userEvent.clear(input)
+  await userEvent.type(input, '15')
+  expect(screen.getByTestId('horas')).toHaveTextContent('0.25')
 })
 
-test('Quantidade mostra o valor usado (mínimo 1) ao sair do campo e Mão de obra não aceita negativo', async () => {
+test('Acabamento também aparece com um item só', () => {
+  render(<ItemEditor item={{ ...emptyItem(ctx), laborHours: 1 / 3 }} index={0} ctx={ctx} single frozen={false} breakdown={null} missing={[]} onChange={() => {}} onRemove={null} />)
+  expect(screen.getByRole('textbox', { name: 'Acabamento, em minutos por unidade' })).toHaveValue('20')
+})
+
+test('com desconto, Unitário e Subtotal do bloco são os de antes do desconto', () => {
+  const item = { ...emptyItem(ctx), name: 'Vaso', quantity: 2 }
+  render(
+    <ItemEditor item={item} index={0} ctx={ctx} single={false} frozen={false} missing={[]} onChange={() => {}} onRemove={null}
+      breakdown={{ itemId: item.id, costCents: 1000, suggestedUnitCents: 2000, unitPriceCents: 1800, subtotalCents: 3600, listUnitPriceCents: 2000, listSubtotalCents: 4000 }} />,
+  )
+  expect(screen.getByLabelText('Unitário')).toHaveValue('20,00')
+  expect(screen.getByTestId(`subtotal-${item.id}`)).toHaveTextContent('R$ 40,00')
+})
+
+test('Quantidade mostra o valor usado (mínimo 1) ao sair do campo e Acabamento não aceita negativo', async () => {
   function Host() {
     const [item, setItem] = useState(() => ({ ...emptyItem(ctx), name: 'Vaso', quantity: 1 }))
     return (
@@ -146,7 +172,7 @@ test('Quantidade mostra o valor usado (mínimo 1) ao sair do campo e Mão de obr
   await userEvent.tab()
   expect(qtd).toHaveValue('1')
   expect(screen.getByTestId('qtd')).toHaveTextContent('1')
-  const mao = screen.getByLabelText('Mão de obra, em horas por unidade')
+  const mao = screen.getByLabelText('Acabamento, em minutos por unidade')
   await userEvent.clear(mao)
   await userEvent.type(mao, '-3')
   expect(mao).toHaveAttribute('aria-invalid', 'true')

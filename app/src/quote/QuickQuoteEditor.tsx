@@ -9,11 +9,16 @@ import { PARSE_WARNING_LABELS } from '../parser/types'
 import { Field, MoneyInput, NumberInput, TextInput, inputCls, secondaryButtonCls } from '../ui/fields'
 import { AlertIcon, ChevronRightIcon, PlusIcon, SlicedIcon, UploadIcon } from '../ui/icons'
 import { SlicedPickerDialog } from '../sliced/SlicedPicker'
+import { ClientNameField } from '../clients/ClientNameField'
 import { applyParsedSlice, buildItemsCalcInput, emptyForm, emptyItem, formFromQuote, reestimate, type ItemForm, type MissingField, type QuoteContext, type QuoteForm } from './form'
 import { ImportFilesDialog } from './ImportFilesDialog'
 import { IMPORT_ACCEPT, rowFromParsed, type ImportRow } from './importFiles'
 import { formatHours } from '../domain/duration'
 import { ItemEditor } from './ItemEditor'
+import { FAILURE_HELP, LABOR_MINUTES_LABEL, MARGIN_HELP, SHIPPING_HELP } from './helpTexts'
+import { ChannelCompare } from './ChannelCompare'
+import { DiscountField } from './DiscountField'
+import { listFromFinal, roundUpPrice, type RoundMode } from '../calc/pricing'
 import { ItemImageField } from './ItemImageField'
 import { itemColorHex, itemDisplayName, normalizeQuote, quoteTitle } from './items'
 import { MaterialsEditor } from './MaterialsEditor'
@@ -21,6 +26,7 @@ import { applyImport, rowsToItems, type ImportMode } from './mergeImport'
 import { PricePlate } from './PricePlate'
 import { SliceControl } from './SliceControl'
 import { useSliceJobs } from './useSliceJobs'
+import { useHasAgent } from '../app/agentModeContext'
 import { DraftNotice } from '../draft/DraftNotice'
 import { useDraft } from '../draft/useDraft'
 
@@ -97,8 +103,6 @@ export function QuickQuoteEditor({
   const descRef = useRef<HTMLDivElement>(null)
   const focusItemId = useRef<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
-  const adjustRef = useRef<HTMLDetailsElement>(null)
-  const laborRef = useRef<HTMLDivElement>(null)
   const [duplicating, setDuplicating] = useState(false)
 
   const input = useMemo(() => buildItemsCalcInput(form, ctx), [form, ctx])
@@ -129,7 +133,7 @@ export function QuickQuoteEditor({
         warnings.push(`${prefix}${WARNING_LABELS[w]}`)
       }
     })
-    if (breakdown.profitCents < 0) warnings.push(WARNING_LABELS['negative-margin'])
+    if (breakdown.profitCents < 0) warnings.push(WARNING_LABELS[breakdown.discountCents ? 'discount-loss' : 'negative-margin'])
   }
 
   // Congelado: os valores do snapshot. Rascunho: o cálculo ao vivo.
@@ -153,6 +157,8 @@ export function QuickQuoteEditor({
   useEffect(() => {
     itemsRef.current = form.items
   })
+  // Modo simples: sem agente na conta, some o que só funciona com ele (fatiados recentes, fatiar no agente).
+  const hasAgent = useHasAgent()
   const slices = useSliceJobs(agents, (key, parsed) => {
     // Só aplica se a linha já virou item; senão o resultado fica no estado e entra exato no "Adicionar".
     if (!itemsRef.current.some((it) => it.id === key)) return
@@ -311,6 +317,7 @@ export function QuickQuoteEditor({
     const table = tables[it.id]
     const file = modelFiles[it.id]
     if (!printer || (!table && !file)) return null
+    if (!hasAgent && it.estimated) return null
     // Pronto: o item deixa de ser estimado, mas a mensagem do resultado continua visível.
     if (!it.estimated) return state?.status === 'done' ? { state, blocker: null, onStart: noop, onCancel: noop } : null
     if (table) {
@@ -380,17 +387,22 @@ export function QuickQuoteEditor({
     },
   }
 
-  /** "Incluir horas" da placa: abre o campo de mão de obra (nos Ajustes, ou no 1º item com vários itens). */
+  /** "Incluir acabamento" da placa: foca o campo de acabamento (do item, ou do 1º item com vários itens). */
   const focusLabor = () => {
-    let field: HTMLInputElement | null | undefined
-    if (multi) field = listRef.current?.querySelector<HTMLInputElement>('input[aria-label="Mão de obra, em horas por unidade"]')
-    else {
-      if (adjustRef.current) adjustRef.current.open = true
-      field = laborRef.current?.querySelector<HTMLInputElement>('input')
-    }
+    const field = descRef.current?.closest('fieldset')?.querySelector<HTMLInputElement>(`input[aria-label="${LABOR_MINUTES_LABEL}"]`)
     field?.scrollIntoView?.({ block: 'center' })
     field?.focus()
   }
+
+  /** "Inteiro" / ",90": arredonda para cima o unitário de cada item (antes do desconto). */
+  const roundPrices = (mode: RoundMode) => {
+    form.items.forEach((it, i) => {
+      const b = itemBreakdowns[i]
+      const unit = b?.listUnitPriceCents ?? b?.unitPriceCents
+      if (unit != null && unit > 0) updateItem(it.id, { unitPriceCents: roundUpPrice(unit, mode) })
+    })
+  }
+  const totalGrams = form.items.reduce((sum, it) => sum + it.quantity * it.materials.reduce((g, m) => g + (m.grams > 0 ? m.grams : 0), 0), 0)
 
   const state: EditorState = { form, breakdown, calc, frozen, empty, clearDraft }
   const footerNode = footer?.(state)
@@ -469,7 +481,7 @@ export function QuickQuoteEditor({
               />
             </label>
           )}
-          {!multi && (
+          {!multi && hasAgent && (
             <div className="-mt-4 mb-6 flex flex-wrap items-center gap-x-2 text-[13.5px] text-zinc-500">
               ou
               <button type="button" onClick={() => setPicker({ itemId: item.id, originId: item.id })} className="inline-flex min-h-11 items-center gap-1.5 rounded font-semibold text-orange-700 hover:underline dark:text-orange-300">
@@ -488,7 +500,7 @@ export function QuickQuoteEditor({
           <section aria-labelledby="quote-part">
             <h2 id="quote-part" className={H2_CLS}>{multi ? 'Itens' : 'A peça'}</h2>
             <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
-              <TextInput label="Cliente" value={form.customer} onChange={(customer) => update({ customer })} />
+              <ClientNameField label="Cliente" value={form.customer} onChange={(customer) => update({ customer })} />
               <div ref={descRef}>
                 <TextInput label="Descrição" value={form.description} onChange={(description) => update({ description })} />
               </div>
@@ -533,7 +545,7 @@ export function QuickQuoteEditor({
                   onChange={(patch) => updateItem(it.id, patch)}
                   onRemove={() => removeItem(it.id)}
                   onFiles={(picked) => void handleFiles(picked, picked.length === 1 ? it.id : null, it.id)}
-                  onPickRecent={() => setPicker({ itemId: it.id, originId: it.id })}
+                  onPickRecent={hasAgent ? () => setPicker({ itemId: it.id, originId: it.id }) : undefined}
                   shownImage={shownImages[i]}
                   slice={sliceFor(it)}
                   table={tableFor(it)}
@@ -575,7 +587,7 @@ export function QuickQuoteEditor({
                   onChange={(e) => { const picked = Array.from(e.target.files ?? []); e.target.value = ''; void handleFiles(picked, null) }} />
               </label>
             )}
-            {multi && (
+            {multi && hasAgent && (
               <button type="button" className={secondaryButtonCls} onClick={() => setPicker({ itemId: null, originId: null })}>
                 <SlicedIcon size={16} stroke={2} />
                 Escolher dos recentes
@@ -596,8 +608,18 @@ export function QuickQuoteEditor({
           </ul>
         )}
 
+        {input && breakdown && !frozen && !empty && ctx.channels.length > 1 && (
+          <ChannelCompare
+            input={input}
+            channels={ctx.channels}
+            currentId={form.channelId}
+            units={multi ? null : item.quantity}
+            onPick={(channelId) => update({ channelId })}
+          />
+        )}
+
         {breakdown && (
-          <details ref={adjustRef} className="group mt-7 border-t border-zinc-300 pt-3.5 dark:border-zinc-700">
+          <details className="group mt-7 border-t border-zinc-300 pt-3.5 dark:border-zinc-700">
             <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold [&::-webkit-details-marker]:hidden">
               <span className="inline-flex transition-transform duration-200 ease-[cubic-bezier(.16,1,.3,1)] group-open:rotate-90">
                 <ChevronRightIcon size={14} stroke={2.2} />
@@ -611,20 +633,20 @@ export function QuickQuoteEditor({
                 max={100}
                 value={form.overrides.failureRatePct ?? ctx.settings.failureRatePct}
                 onChange={(failureRatePct) => update({ overrides: { ...form.overrides, failureRatePct } })}
+                help={FAILURE_HELP}
               />
               <NumberInput
                 label="Margem (%)"
                 min={0}
                 value={form.overrides.marginPct ?? ctx.settings.marginPct}
                 onChange={(marginPct) => update({ overrides: { ...form.overrides, marginPct } })}
+                help={MARGIN_HELP}
               />
-              {!multi && (
-                <div ref={laborRef}>
-                  <NumberInput label="Horas de mão de obra" min={0} value={item.laborHours} onChange={(laborHours) => updateItem(item.id, { laborHours })} />
-                </div>
-              )}
               <MoneyInput label="Embalagem" min={0} cents={form.packagingCents} onChange={(packagingCents) => update({ packagingCents })} />
-              <MoneyInput label="Frete" min={0} cents={form.shippingCents} onChange={(shippingCents) => update({ shippingCents })} />
+              <MoneyInput label="Frete" min={0} cents={form.shippingCents} onChange={(shippingCents) => update({ shippingCents })} help={SHIPPING_HELP} />
+              <div className="col-span-2 md:col-span-1">
+                <DiscountField value={form.discount ?? null} onChange={(discount) => update({ discount })} />
+              </div>
               {anyImage && (
                 <label className="col-span-2 flex cursor-pointer items-center gap-2.5 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60">
                   <input
@@ -664,11 +686,14 @@ export function QuickQuoteEditor({
             items={plateItems}
             extrasCents={form.packagingCents + form.shippingCents}
             filamentColor={filamentColor}
-            onFinalPrice={multi ? noop : (cents) => updateItem(item.id, { unitPriceCents: cents / Math.max(1, item.quantity) })}
+            // O preço final digitado já é com desconto: o item guarda o preço de antes dele.
+            onFinalPrice={multi ? noop : (cents) => updateItem(item.id, { unitPriceCents: listFromFinal(cents, form.discount) / Math.max(1, item.quantity) })}
             onResetFinal={multi ? noop : () => updateItem(item.id, { unitPriceCents: null })}
             actions={actions?.(state)}
             pending={empty}
             onAddLabor={noLabor ? focusLabor : undefined}
+            onRound={frozen ? undefined : roundPrices}
+            totalGrams={totalGrams}
           />
         </div>
       )}
@@ -694,9 +719,9 @@ export function QuickQuoteEditor({
             const st = slices.states[row.id]
             return st?.status === 'done' ? rowFromParsed(row, st.parsed, ctx) : row
           }}
-          sliceBlocker={importPrinter ? slices.blocker(importPrinter) : null}
-          sliceBlockerLink={importPrinter ? slices.blockerLink(importPrinter) : null}
-          rowAction={(row, canSlice, blockerId) => {
+          sliceBlocker={importPrinter && hasAgent ? slices.blocker(importPrinter) : null}
+          sliceBlockerLink={importPrinter && hasAgent ? slices.blockerLink(importPrinter) : null}
+          rowAction={!hasAgent ? undefined : (row, canSlice, blockerId) => {
             if (row.kind !== 'model' || !canSlice) return null
             const printer = importPrinter
             if (!printer) return null
