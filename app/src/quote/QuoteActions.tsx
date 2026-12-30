@@ -7,6 +7,7 @@ import { ChunkLoadError } from '../platform/loadChunk'
 import { clearSentQuestion, useSentQuestion } from '../share/sentQuestion'
 import { FileIcon, WhatsAppIcon } from '../ui/icons'
 import { buttonCls } from '../ui/fields'
+import { SupportNudge } from '../support/SupportNudge'
 import { canAnimate, EASE_OUT, flashUntil, prefersReducedMotion } from './motion'
 
 type Handler = () => Promise<void>
@@ -241,6 +242,7 @@ export function QuoteActions(props: {
           Baixar PDF no aparelho
         </button>
       )}
+      <SupportNudge />
     </div>
   )
 }

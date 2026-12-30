@@ -20,6 +20,8 @@ jobs:
       - run: npm run lint
       - run: npm test -- --reporter=default --reporter=github-actions
       - run: npm run build
+      # Confere que o site instalável (página + app + service worker) monta
+      - run: node ../site/build.mjs dist "$RUNNER_TEMP/site"
 
   # Confere que a versão iPhone compila (simulador, sem assinatura). Não precisa de Mac em casa.
   ios:

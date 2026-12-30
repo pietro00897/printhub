@@ -11,6 +11,7 @@ import { openExternal } from '../platform/openExternal'
 import { generateQuotePdf } from '../share/pdf'
 import { askIfSent, clearSentQuestion } from '../share/sentQuestion'
 import { uploadQuotePdf } from '../share/upload'
+import { recordQuoteShared } from '../support/support'
 import { buildWhatsAppText, type ShareItem, whatsappUrl } from '../share/whatsapp'
 import type { QuoteContext, QuoteForm } from './form'
 import { effectivePdfStyle, itemDisplayName, normalizeQuote, quoteTitle, showImagesOf } from './items'
@@ -122,6 +123,7 @@ export async function downloadPdf(q: Quote, settings: CostSettings): Promise<Quo
   const blob = await generateQuotePdf(data, style)
   await exportFile(pdfFileName(q), 'application/pdf', await blob.arrayBuffer())
   if (q.status === 'draft' && Capacitor.isNativePlatform()) askIfSent(q.id, 'pdf')
+  else recordQuoteShared(q.id)
   return q
 }
 
@@ -150,7 +152,9 @@ export async function shareOnWhatsApp(q: Quote, settings: CostSettings, userId: 
       whatsappNumber(client?.phone),
     ),
   )
+  // Rascunho: conta para o lembrete de apoio quando a pessoa confirmar que enviou (markQuoteSent).
   if (quote.status === 'draft') askIfSent(quote.id, 'whatsapp')
+  else recordQuoteShared(quote.id)
   return quote
 }
 
@@ -159,6 +163,7 @@ export async function markQuoteSent(quoteId: string): Promise<Quote> {
   clearSentQuestion(quoteId)
   const q = await repo.quotes.update(quoteId, (cur) => (cur.status === 'draft' ? { ...cur, status: 'sent' } : cur))
   if (!q) throw new Error('Orçamento não encontrado.')
+  recordQuoteShared(q.id)
   return q
 }
 
@@ -172,5 +177,6 @@ export async function setQuoteStatus(quoteId: string, status: QuoteStatus): Prom
 export async function openPdf(q: Quote, settings: CostSettings, userId: string): Promise<Quote> {
   const quote = await ensurePdf(q, settings, userId)
   await openExternal(quote.pdfUrl!)
+  recordQuoteShared(quote.id)
   return quote
 }
