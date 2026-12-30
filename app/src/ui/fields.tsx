@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { formatBRL, parseBRL } from '../domain/money'
 import { parseBrNumber } from '../stock/importList'
+import { highlightCls } from './highlight'
 
 export const inputCls =
   'min-h-[42px] w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-zinc-500/70 hover:border-zinc-400 focus:border-bed-top focus:ring-[3px] focus:ring-orange-300/30 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:focus:border-orange-300'
@@ -11,7 +12,7 @@ export const secondaryButtonCls =
 
 export function Field({ label, highlight, children }: { label: string; highlight?: boolean; children: ReactNode }) {
   return (
-    <label className={`block space-y-1 ${highlight ? 'rounded-lg p-1 ring-2 ring-amber-400' : ''}`}>
+    <label className={`block space-y-1 ${highlight === undefined ? '' : highlightCls(highlight)}`}>
       <span className="text-[13px] font-medium text-zinc-500">{label}</span>
       {children}
     </label>

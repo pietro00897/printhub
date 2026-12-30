@@ -3,7 +3,7 @@
 Código: `settings/`, `app/LoginScreen.tsx`, `app/SyncProvider.tsx`, `draft/`, `feedback/`, `db/accountGuard.ts`.
 
 ## O que existe e como chegar
-Tudo em `#/config`, nesta ordem: Custos, Orçamento em PDF (nome, contato, estilo), Locais, Agentes (com as pastas dos fatiados), Impressoras, Notificações, Canais de venda, Trocar senha, Conta e privacidade (excluir conta), Sair.
+Tudo em `#/config`, nesta ordem: Custos, Orçamento em PDF (nome, contato, estilo), Orçamentos antigos (apagar sozinho: Nunca/60/90/180 dias/1 ano; padrão Nunca), Locais, Agentes (com as pastas dos fatiados), Impressoras, Notificações, Canais de venda, Trocar senha, Conta e privacidade (excluir conta), Sair.
 
 - **Links diretos**: `#/config?secao=impressoras`, `#/config?impressora=<id>`, `#/config?senha=nova`.
 - **Login**: e-mail e senha, Google, Apple (só no iPhone; não aparece na web), criar conta, reenviar confirmação, esqueci a senha.
@@ -23,7 +23,7 @@ Tudo em `#/config`, nesta ordem: Custos, Orçamento em PDF (nome, contato, estil
 ## O que engana
 - **Excluir conta apaga tudo na nuvem e não tem volta.** Nunca testar com conta real.
 - **Entrar com outra conta apaga os dados locais da anterior.** É proposital.
-- Cada formulário tem o seu botão Salvar. O estilo do PDF é exceção: grava ao escolher.
+- Cada formulário tem o seu botão Salvar. O estilo do PDF e "Apagar sozinho" são exceção: gravam ao escolher.
 - "Agente e IA (opcional)" vem fechado quando a conta não tem agente.
 - Senha não vira rascunho. Se aparecer em `localStorage`, é falha de segurança.
 - Rascunhos ficam em `localStorage`, chaves `printhub:draft:*`; os dados, no IndexedDB `printhub`.
