@@ -409,6 +409,8 @@ section + section {
 
 .steps article[data-current] h3::after {
   content: 'seu aparelho';
+  /* leitor de tela lê "Computador (seu aparelho)" em vez de "Computadorseu aparelho" */
+  content: 'seu aparelho' / '(seu aparelho)';
   margin-left: 8px;
   font-size: 12px;
   font-weight: 500;

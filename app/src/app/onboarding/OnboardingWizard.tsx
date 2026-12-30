@@ -110,7 +110,7 @@ export function OnboardingWizard({ db = defaultDb, onSkip, onFinish }: { db?: Pr
           setStep(2)
         }}
       >
-        <TextInput label="Nome no orçamento" value={value} onChange={setName} placeholder={`Ex.: Ateliê 3D da Ana (em branco fica “${DEFAULT_HEADER}”)`} autoCapitalize="words" />
+        <TextInput label="Nome no orçamento" value={value} onChange={setName} placeholder="Ex.: Ateliê 3D da Ana" help={`Em branco, fica “${DEFAULT_HEADER}”.`} autoCapitalize="words" />
       </StepForm>
     )
   } else if (loaded && step === 2) {
