@@ -18,3 +18,8 @@ test('preço do filamento zero', () => expect(warn({ ...ok, materials: [{ grams:
 test('tempo zero', () => expect(warn({ ...ok, printHours: 0 })).toContain('zero-hours'))
 test('impressão longa', () => expect(warn({ ...ok, printHours: 201 })).toContain('long-print'))
 test('prejuízo', () => expect(warn({ ...ok, finalPriceCents: 100 })).toContain('negative-margin'))
+test('prejuízo por causa do desconto tem aviso próprio', () => {
+  const b = { ...calculateQuote({ ...ok, finalPriceCents: 100 }), discountCents: 500 }
+  expect(findWarnings(ok, b)).toContain('discount-loss')
+  expect(findWarnings(ok, b)).not.toContain('negative-margin')
+})

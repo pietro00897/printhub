@@ -66,8 +66,44 @@ test('sem mão de obra mostra o aviso com atalho; sem o atalho, nada', async () 
   const onAddLabor = vi.fn()
   const { rerender } = render(<PricePlate {...props} items={[{ name: 'Suporte', quantity: 1, subtotalCents: 3814 }]} onAddLabor={onAddLabor} />)
   expect(screen.getByTestId('no-labor')).toHaveTextContent('Sem mão de obra: o seu tempo (tirar suporte, lixar, embalar) não está no preço.')
-  screen.getByRole('button', { name: 'Incluir horas' }).click()
+  screen.getByRole('button', { name: 'Incluir acabamento' }).click()
   expect(onAddLabor).toHaveBeenCalledOnce()
   rerender(<PricePlate {...props} items={[{ name: 'Suporte', quantity: 1, subtotalCents: 3814 }]} />)
   expect(screen.queryByTestId('no-labor')).toBeNull()
+})
+
+const one = [{ name: 'Suporte', quantity: 1, subtotalCents: 3814 }]
+const norm = (s: string | null) => (s ?? '').replace(/\s/g, ' ')
+
+test('com desconto mostra o preço sem desconto riscado e o valor do desconto', () => {
+  render(<PricePlate {...props} items={one} breakdown={{ ...b, finalPriceCents: 3433, listPriceCents: 3814, discountCents: 381 }} />)
+  const line = screen.getByTestId('price-discount')
+  expect(line.querySelector('s')).toHaveTextContent('38,14')
+  expect(norm(line.textContent)).toContain('desconto de R$ 3,81')
+  render(<PricePlate {...props} items={one} />)
+  expect(screen.getAllByTestId('price-discount')).toHaveLength(1)
+})
+
+test('mostra R$ por grama e o aviso de preço mínimo', () => {
+  render(<PricePlate {...props} items={one} totalGrams={100} breakdown={{ ...b, minimumCents: 3000 }} />)
+  expect(norm(screen.getByTestId('per-gram').textContent)).toBe('R$ 0,38/g')
+  expect(norm(screen.getByTestId('min-order').textContent)).toBe('Subiu pro mínimo de R$ 30,00')
+})
+
+test('sem gramas nem mínimo, a linha não aparece', () => {
+  render(<PricePlate {...props} items={one} />)
+  expect(screen.queryByTestId('per-gram')).toBeNull()
+  expect(screen.queryByTestId('min-order')).toBeNull()
+})
+
+test('botões de arredondar chamam o modo certo e somem congelado ou sem preço', () => {
+  const onRound = vi.fn()
+  const { rerender } = render(<PricePlate {...props} items={one} onRound={onRound} />)
+  screen.getByRole('button', { name: 'Inteiro' }).click()
+  screen.getByRole('button', { name: ',90' }).click()
+  expect(onRound.mock.calls).toEqual([['whole'], ['ninety']])
+  rerender(<PricePlate {...props} items={one} onRound={onRound} frozen />)
+  expect(screen.queryByRole('button', { name: 'Inteiro' })).toBeNull()
+  rerender(<PricePlate {...props} items={one} onRound={onRound} pending />)
+  expect(screen.queryByRole('button', { name: 'Inteiro' })).toBeNull()
 })

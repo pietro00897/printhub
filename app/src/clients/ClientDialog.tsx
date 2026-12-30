@@ -1,52 +1,22 @@
 import { useId, useState } from 'react'
-import type { Client, ClientOrder, ClientStage } from '../domain/types'
+import type { Client, ClientStage } from '../domain/types'
 import { CLIENT_STAGES } from '../domain/types'
-import { formatBRL } from '../domain/money'
-import { MoneyInput, NumberInput, TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { ClientProjects } from '../projects/ClientProjects'
+import { TextInput, buttonCls, inputCls, secondaryButtonCls } from '../ui/fields'
+import { phoneProblem } from './phone'
 import { CloseIcon } from '../ui/icons'
-import { SectionTitle, errorCls, surfaceCls } from '../ui/layout'
+import { errorCls } from '../ui/layout'
 import { Modal } from '../ui/Modal'
-import { STAGE_LABEL, deliveredText, newOrder, removeClient, setStage, toCollectCents, updateClient } from './clients'
+import { STAGE_LABEL, removeClient, setStage, updateClient } from './clients'
 
-function OrderCard({ order, onChange, onRemove }: { order: ClientOrder; onChange: (o: ClientOrder) => void; onRemove: () => void }) {
-  const over = order.delivered > order.total
-  const pct = order.total > 0 ? Math.min(100, Math.round((order.delivered / order.total) * 100)) : 0
-  return (
-    <li className={`${surfaceCls} space-y-3 p-3`}>
-      <TextInput label="Pedido" value={order.title} placeholder="Ex.: chaveiros" onChange={(title) => onChange({ ...order, title })} />
-      <div className="grid grid-cols-2 gap-3">
-        <NumberInput label="Entregues" min={0} value={order.delivered} error={over ? 'Passa do total' : undefined} onChange={(n) => onChange({ ...order, delivered: Math.max(0, Math.round(n)) })} />
-        <NumberInput label="Total" min={0} value={order.total} onChange={(n) => onChange({ ...order, total: Math.max(0, Math.round(n)) })} />
-      </div>
-      <MoneyInput label="Valor (R$, opcional)" min={0} cents={order.valueCents ?? 0} onChange={(valueCents) => onChange({ ...order, valueCents: Math.max(0, valueCents) })} />
-      <div className="flex items-center gap-3">
-        <div
-          role="progressbar"
-          aria-label={`Progresso de ${order.title || 'pedido'}`}
-          aria-valuemin={0}
-          aria-valuemax={order.total}
-          aria-valuenow={Math.min(order.delivered, order.total)}
-          className="h-2 flex-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-700"
-        >
-          <div className="h-full rounded-full bg-orange-300" style={{ width: `${pct}%` }} />
-        </div>
-        <span className="text-sm tabular-nums">{deliveredText(order)}</span>
-      </div>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={secondaryButtonCls} onClick={() => onChange({ ...order, delivered: order.delivered + 1 })}>+1 entregue</button>
-        <button type="button" className={secondaryButtonCls} disabled={order.total === 0 || order.delivered === order.total} onClick={() => onChange({ ...order, delivered: order.total })}>Tudo entregue</button>
-        <button type="button" className={`${secondaryButtonCls} text-danger`} onClick={onRemove}>Remover pedido</button>
-      </div>
-    </li>
-  )
-}
-
-/** Detalhes do cliente: nome, etapa, pedidos (entregues de total) e observações. Grava a cada alteração. */
+/** Detalhes do cliente: nome, etapa, projetos e orçamentos dele, pedidos antigos e observações. Grava a cada alteração. */
 export function ClientDialog({ client, onClose, onTop }: { client: Client; onClose: () => void; onTop: () => void }) {
   const titleId = useId()
   const [name, setName] = useState(client.name)
   const [notes, setNotes] = useState(client.notes)
-  const [orders, setOrders] = useState(client.orders)
+  const [phone, setPhone] = useState(client.phone ?? '')
+  const phoneId = useId()
+  const phoneError = phoneProblem(phone)
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState('')
 
@@ -64,13 +34,10 @@ export function ClientDialog({ client, onClose, onTop }: { client: Client; onClo
       const patch: Parameters<typeof updateClient>[1] = {}
       if (name.trim() && name.trim() !== client.name) patch.name = name.trim()
       if (notes !== client.notes) patch.notes = notes
-      if (patch.name !== undefined || patch.notes !== undefined) await updateClient(client.id, patch)
+      if (phone.trim() !== (client.phone ?? '')) patch.phone = phone.trim()
+      if (patch.name !== undefined || patch.notes !== undefined || patch.phone !== undefined) await updateClient(client.id, patch)
       onClose()
     })
-  }
-  const saveOrders = (next: ClientOrder[]) => {
-    setOrders(next)
-    void run(() => updateClient(client.id, { orders: next }))
   }
 
   return (
@@ -93,21 +60,36 @@ export function ClientDialog({ client, onClose, onTop }: { client: Client; onClo
             </select>
           </label>
         </div>
+        <div>
+          <label className="block space-y-1" htmlFor={phoneId}>
+            <span className="text-[13px] font-medium text-zinc-500">WhatsApp (opcional)</span>
+            <input
+              id={phoneId}
+              className={inputCls}
+              type="tel"
+              inputMode="tel"
+              // é o número do cliente: o navegador não deve sugerir o da própria pessoa
+              autoComplete="off"
+              placeholder="(32) 99999-1234"
+              value={phone}
+              aria-invalid={phoneError ? true : undefined}
+              aria-describedby={`${phoneId}-nota`}
+              onChange={(e) => setPhone(e.target.value)}
+              onBlur={() => {
+                if (phone.trim() !== (client.phone ?? '')) void run(() => updateClient(client.id, { phone: phone.trim() }))
+              }}
+            />
+          </label>
+          <p id={`${phoneId}-nota`} className={`mt-1 text-[12.5px] ${phoneError ? 'text-danger' : 'text-zinc-500'}`}>
+            {phoneError ?? 'Com o número, "Enviar WhatsApp" no orçamento abre a conversa direto. Fica só na sua conta.'}
+          </p>
+        </div>
         {name.trim() !== client.name && name.trim() !== '' && (
           <button type="button" className={secondaryButtonCls} onClick={() => void run(() => updateClient(client.id, { name: name.trim() }))}>Salvar nome</button>
         )}
 
-        <section className="space-y-3">
-          <SectionTitle>Pedidos</SectionTitle>
-          {orders.length === 0 && <p className="text-zinc-500">Nenhum pedido ainda.</p>}
-          <ul className="list-none space-y-3 p-0">
-            {orders.map((o) => (
-              <OrderCard key={o.id} order={o} onChange={(next) => saveOrders(orders.map((x) => (x.id === o.id ? next : x)))} onRemove={() => saveOrders(orders.filter((x) => x.id !== o.id))} />
-            ))}
-          </ul>
-          <button type="button" className={secondaryButtonCls} onClick={() => saveOrders([...orders, newOrder()])}>+ Adicionar pedido</button>
-          {toCollectCents({ orders }) > 0 && <p className="m-0 font-semibold">Total dos pedidos: {formatBRL(toCollectCents({ orders }))}</p>}
-        </section>
+        {/* Projetos e orçamentos do cliente; os pedidos antigos ficam só leitura, com "Transformar em projeto". */}
+        <ClientProjects clientId={client.id} onLeave={close} />
 
         <label className="block space-y-1">
           <span className="text-[13px] font-medium text-zinc-500">Observações</span>

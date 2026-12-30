@@ -2,7 +2,7 @@ import type { CalcItemsInput } from '../calc/calculateQuoteItems'
 import { formatHours, parseHoursInput } from '../domain/duration'
 import { newId } from '../domain/ids'
 import { pricePerKgCents } from '../domain/money'
-import type { CostSettings, Filament, ItemImage, PdfStyle, PrinterProfile, Quote, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
+import type { CostSettings, Filament, ItemImage, PdfStyle, PrinterProfile, Quote, QuoteDiscount, QuoteMaterial, QuoteOverrides, SalesChannel } from '../domain/types'
 import type { ParsedMaterial, ParsedSlice } from '../parser/types'
 import { colorDistance, normalizeType } from '../filaments/match'
 import { densityFor, gramsPerHourOf } from './estimate'
@@ -42,6 +42,8 @@ export interface QuoteForm {
   showImages: boolean | null
   /** null = padrão das Config. */
   pdfStyle: PdfStyle | null
+  /** null/ausente (rascunhos antigos) = sem desconto. */
+  discount?: QuoteDiscount | null
 }
 
 export type MissingField = 'printerId' | 'hoursText' | 'materials'
@@ -77,6 +79,7 @@ export function emptyForm(ctx: QuoteContext): QuoteForm {
     items: [emptyItem(ctx)],
     showImages: null,
     pdfStyle: null,
+    discount: null,
   }
 }
 
@@ -104,6 +107,7 @@ export function formFromQuote(q: Quote): QuoteForm {
     })),
     showImages: q.showImages ?? null,
     pdfStyle: q.pdfStyle ?? null,
+    discount: q.discount ?? null,
   }
 }
 
@@ -138,6 +142,8 @@ export function buildItemsCalcInput(form: QuoteForm, ctx: QuoteContext): CalcIte
     laborCentsPerHour: ctx.settings.laborCentsPerHour,
     failureRatePct: form.overrides.failureRatePct ?? ctx.settings.failureRatePct,
     marginPct: form.overrides.marginPct ?? ctx.settings.marginPct,
+    discount: form.discount ?? null,
+    minOrderCents: ctx.settings.minOrderCents ?? 0,
   }
 }
 

@@ -101,6 +101,8 @@ export async function launchStockImport(
         await r.spools.save({
           id, updatedAt: '', deleted: false, filamentId, locationId: row.locationId, code, initialNetG: row.netG, tareG: tare,
           status: 'active', tagUid: null, notes: '', createdAt: now.toISOString(),
+          // preço desta compra fica no rolo (o do filamento continua sendo o de referência para orçar)
+          ...(row.priceCents !== null && row.priceCents > 0 ? { pricePaidCents: row.priceCents } : {}),
         })
         await r.spoolEvents.save(blankEvent(id, 'create', now, { id: `${id}:create`, netG: row.netG, toLocationId: row.locationId }))
         spoolsDone.push(code)

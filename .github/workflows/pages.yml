@@ -2,7 +2,8 @@ name: Site (GitHub Pages)
 
 # Publica o PrintHub como site instalável em https://pietro00897.github.io/printhub/
 # Antes da primeira vez: Settings → Pages → Source: GitHub Actions.
-# Pix (opcional): Settings → Secrets and variables → Actions → Variables: PIX_KEY (e, se quiser, PIX_NAME e PIX_CITY).
+# Pix: a chave aleatória está abaixo. Para trocar, crie a variável PIX_KEY (e, se quiser, PIX_NAME e PIX_CITY)
+# em Settings → Secrets and variables → Actions → Variables.
 on:
   push:
     branches: [main]
@@ -23,7 +24,8 @@ jobs:
     env:
       VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
       VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
-      VITE_PIX_KEY: ${{ vars.PIX_KEY }}
+      # Chave Pix aleatória do apoio (pública de propósito: vai no QR do site). A variável PIX_KEY, se existir, tem prioridade.
+      VITE_PIX_KEY: ${{ vars.PIX_KEY || 'a91dcb7a-af15-4f0f-aaf7-a4decbfe84ff' }}
       VITE_PIX_NAME: ${{ vars.PIX_NAME }}
       VITE_PIX_CITY: ${{ vars.PIX_CITY }}
     steps:

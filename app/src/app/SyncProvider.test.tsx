@@ -94,3 +94,20 @@ test('registro pendente gravado em qualquer tela dispara o sync sem esperar o in
   await act(async () => { state.releases[1]() })
   await db.locations.delete('loc-pendente')
 })
+
+test('a primeira sincronização que dá certo deixa a marca para a configuração inicial', async () => {
+  const { db } = await import('../db/db')
+  const { FIRST_SYNC_KEY } = await import('./firstSync')
+  await db.meta.delete(FIRST_SYNC_KEY)
+  state.fail = true
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const { unmount } = render(<SyncProvider remote={remote}><Probe /></SyncProvider>)
+  await act(async () => { state.releases[0]() })
+  expect(await db.meta.get(FIRST_SYNC_KEY)).toBeUndefined()
+  unmount()
+  state.fail = false
+  render(<SyncProvider remote={remote}><Probe /></SyncProvider>)
+  await act(async () => { state.releases[1]() })
+  await waitFor(async () => expect(await db.meta.get(FIRST_SYNC_KEY)).toBeDefined())
+  vi.restoreAllMocks()
+})

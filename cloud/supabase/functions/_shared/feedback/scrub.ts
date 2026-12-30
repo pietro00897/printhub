@@ -1,5 +1,5 @@
 // Limpeza do que vai junto num relato de problema. Canônico aqui; o app importa por shared/feedbackScrub.ts.
-// Tira o que não precisa sair do aparelho: tokens, chaves, senhas, e-mails e o endereço do projeto Supabase.
+// Tira o que não precisa sair do aparelho: tokens, chaves, senhas, e-mails, telefones e o endereço do projeto Supabase.
 
 const RULES: Array<[RegExp, string]> = [
   // JWT (sessão do Supabase, chaves anon/service)
@@ -11,6 +11,10 @@ const RULES: Array<[RegExp, string]> = [
   [/\b(password|senha|secret|apikey|api_key|access_token|refresh_token|authorization|checkcode|check_code|serialnumber|serial_number)(["']?\s*[:=]\s*["']?)[^\s"',;}&]+/gi, '$1$2[removido]'],
   [/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '[e-mail]'],
   [/https?:\/\/[a-z0-9-]+\.supabase\.(co|in)\b/gi, 'https://[projeto].supabase.co'],
+  // telefones (WhatsApp de clientes): link do wa.me, internacional com + e o formato brasileiro com DDD
+  [/wa\.me\/\d+/gi, 'wa.me/[telefone]'],
+  [/\+\d[\d\s().-]{8,18}\d/g, '[telefone]'],
+  [/(?<![\w])(?:55[\s.-]?)?\(?0?[1-9]\d\)?[\s.-]?9?\d{4}[\s.-]?\d{4}(?![\w])/g, '[telefone]'],
   // sequências longas que parecem segredo (hex/base64 com 32+ caracteres)
   [/\b[A-Za-z0-9_-]{32,}\b/g, '[removido]'],
 ]
