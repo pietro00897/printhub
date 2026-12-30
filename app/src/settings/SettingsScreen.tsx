@@ -28,6 +28,7 @@ import { AddPrinterFromModel } from './AddPrinterFromModel'
 import { OnboardingRedoSection } from './OnboardingRedoSection'
 import { ChannelsSection } from './ChannelsSection'
 import { RemoveConfirm } from './RemoveConfirm'
+import { QuoteCleanupSection } from './QuoteCleanupSection'
 import { FAILURE_HELP, MARGIN_HELP } from '../quote/helpTexts'
 
 const grid = 'grid gap-x-4 gap-y-3 md:grid-cols-2'
@@ -394,6 +395,8 @@ export function SettingsScreen({ onLogout, changePassword, deleteAccount }: { on
       </section>
 
       <PdfSection initial={settings} />
+
+      <QuoteCleanupSection initial={settings} />
 
       <LocationsSection />
 

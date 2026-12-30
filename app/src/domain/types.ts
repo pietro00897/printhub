@@ -77,6 +77,8 @@ export interface CostSettings extends Syncable {
   minOrderCents?: number
   /** Quando a pessoa concluiu ou pulou a configuração inicial; ausente = nunca (registros antigos também). */
   onboardingDoneAt?: string
+  /** Apaga sozinho os orçamentos parados há mais que estes dias (não aprovados e sem projeto nem cliente); ausente ou 0 = nunca. */
+  quoteCleanupDays?: number
 }
 
 /** Quando a taxa fixa do canal é cobrada: uma vez por pedido ou a cada unidade vendida. */

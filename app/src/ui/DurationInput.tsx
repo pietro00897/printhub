@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import { formatHours, parseHoursInput } from '../domain/duration'
-import { highlightCls, inputCls } from './fields'
+import { inputCls } from './fields'
+import { highlightCls } from './highlight'
 
 export function DurationInput({
   label = 'Tempo de impressão',

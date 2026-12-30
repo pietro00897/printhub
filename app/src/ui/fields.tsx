@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from 'react'
 import { formatBRL, parseBRL } from '../domain/money'
 import { parseBrNumber } from '../stock/importList'
+import { highlightCls } from './highlight'
 
 export const inputCls =
   'min-h-[42px] w-full min-w-0 rounded-lg border border-zinc-300 bg-white px-3 py-2 text-base transition-[border-color,box-shadow] duration-150 outline-none placeholder:text-zinc-500/70 hover:border-zinc-400 focus:border-bed-top focus:ring-[3px] focus:ring-orange-300/30 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:border-zinc-600 dark:focus:border-orange-300'
@@ -8,14 +9,6 @@ export const buttonCls =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] bg-orange-300 px-4 py-2 font-semibold text-zinc-950 transition-[background-color,transform] duration-150 hover:bg-accent-hover active:translate-y-px disabled:opacity-40'
 export const secondaryButtonCls =
   'inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-zinc-300 px-4 py-2 font-semibold transition-[background-color,border-color,transform] duration-150 hover:border-zinc-400 hover:bg-zinc-900/5 active:translate-y-px disabled:opacity-40 dark:border-zinc-700 dark:hover:border-zinc-600 dark:hover:bg-white/5'
-
-/**
- * Borda amarela de "confira este campo" (ex.: o arquivo não trouxe o dado). É um contorno, que não mexe no layout,
- * e some com fade quando `on` vira false; com movimento reduzido, some sem animação.
- */
-export function highlightCls(on?: boolean): string {
-  return `rounded-lg outline-2 outline-offset-4 transition-[outline-color] duration-700 ease-out motion-reduce:transition-none ${on ? 'outline-solid outline-amber-400' : 'outline-solid outline-transparent'}`
-}
 
 export function Field({ label, highlight, children }: { label: string; highlight?: boolean; children: ReactNode }) {
   return (
